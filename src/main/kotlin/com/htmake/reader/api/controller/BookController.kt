@@ -66,7 +66,7 @@ import io.legado.app.model.Debugger
 import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.NetworkUtils
 import io.legado.app.utils.ZipUtils
-import io.vertx.core.http.CaseInsensitiveHeaders
+import io.vertx.core.MultiMap
 import io.vertx.core.http.HttpServerResponse
 import io.vertx.core.json.JsonArray
 import io.vertx.core.json.JsonObject
@@ -3058,8 +3058,8 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         if (options != null) {
             map.putAll(options)
         }
-        val multiMap = CaseInsensitiveHeaders()
-        fun add(headers: CaseInsensitiveHeaders, key: String, value: String) {
+        val multiMap = MultiMap.caseInsensitiveMultiMap()
+        fun add(headers: MultiMap, key: String, value: String) {
             headers.add(key, value)
         }
         map.forEach(multiMap::add)

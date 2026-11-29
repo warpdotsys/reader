@@ -3,17 +3,19 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 plugins {
     java
     application
-    kotlin("jvm") version "1.5.21"
-    kotlin("plugin.spring") version "1.5.21"
-    id("org.springframework.boot") version "2.1.6.RELEASE"
+    kotlin("jvm") version "2.0.21"
+    kotlin("plugin.spring") version "2.0.21"
+    id("org.springframework.boot") version "3.4.1"
 }
 
 group = "com.htmake"
 version = "3.2.14"
 
 java {
-    sourceCompatibility = JavaVersion.VERSION_1_8
-    targetCompatibility = JavaVersion.VERSION_1_8
+    // Spring Boot 3 要求 Java 17+，这里直接用 21
+    toolchain {
+        languageVersion.set(JavaLanguageVersion.of(21))
+    }
 }
 
 repositories {
@@ -24,50 +26,54 @@ repositories {
 // versions. Pin them to what BOOT-INF/lib actually shipped instead of letting
 // a transitive POM silently move the runtime.
 configurations.all {
+    // Spring Boot 3 改用 spring-jcl 做日志桥接，commons-logging 留在类路径上会冲突
+    exclude(group = "commons-logging", module = "commons-logging")
     resolutionStrategy {
         eachDependency {
             when {
                 requested.group == "io.netty" -> {
-                    useVersion("4.1.42.Final")
+                    useVersion("4.1.115.Final")
                     because("reader-pro-3.2.14.jar ships the Vert.x 3.8.5 Netty line")
-                }
-                requested.group == "com.fasterxml.jackson.core" -> {
-                    useVersion(if (requested.name == "jackson-annotations") "2.9.0" else "2.9.9")
-                    because("reader-pro-3.2.14.jar pairs jackson-databind 2.9.9 with jackson-module-kotlin 2.13.5")
                 }
             }
         }
         force(
-            // Every one of these resolves higher from a transitive POM otherwise.
-            "org.jetbrains.kotlin:kotlin-stdlib:1.5.21",
-            "org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.5.21",
-            "org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.5.21",
-            "org.jetbrains.kotlin:kotlin-reflect:1.5.21",
-            "org.jetbrains.kotlin:kotlin-stdlib-common:1.5.30",
-            "org.slf4j:slf4j-api:1.7.26",
-            "org.apache.commons:commons-lang3:3.8.1"
+            // Kotlin 侧必须和插件版本一致：Gradle 的 Kotlin 插件需要 1.9+ 的
+            // kotlin/enums/EnumEntriesKt，锁在 1.5.x 会 NoClassDefFoundError。
+            // kotlin-stdlib-common 在 1.9 之后已并入 stdlib，不再单独锁定。
+            "org.jetbrains.kotlin:kotlin-stdlib:2.0.21",
+            "org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.0.21",
+            "org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.0.21",
+            "org.jetbrains.kotlin:kotlin-reflect:2.0.21",
+            "org.slf4j:slf4j-api:2.0.16",
+            "org.apache.commons:commons-lang3:3.8.1",
+            // jackson 2.9.x 有多个反序列化 CVE，且与 jackson-module-kotlin 2.18 不匹配
+            "com.fasterxml.jackson.core:jackson-databind:2.18.2",
+            "com.fasterxml.jackson.core:jackson-core:2.18.2",
+            "com.fasterxml.jackson.core:jackson-annotations:2.18.2",
+            "com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.18.2"
         )
     }
 }
 
 dependencies {
-    implementation("org.springframework.boot:spring-boot-starter:2.1.6.RELEASE")
+    implementation("org.springframework.boot:spring-boot-starter:3.4.1")
 
     implementation("org.jetbrains.kotlin:kotlin-stdlib-jdk8")
     implementation("org.jetbrains.kotlin:kotlin-reflect:1.5.21")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-slf4j:1.5.2")
 
     // Vert.x 3.8.5 HTTP/WebSocket service
-    implementation("io.vertx:vertx-core:3.8.5")
-    implementation("io.vertx:vertx-web:3.8.5")
-    implementation("io.vertx:vertx-web-client:3.8.5")
-    implementation("io.vertx:vertx-auth-common:3.8.5")
-    implementation("io.vertx:vertx-lang-kotlin:3.8.5")
-    implementation("io.vertx:vertx-lang-kotlin-coroutines:3.8.5")
+    implementation("io.vertx:vertx-core:4.5.13")
+    implementation("io.vertx:vertx-web:4.5.13")
+    implementation("io.vertx:vertx-web-client:4.5.13")
+    implementation("io.vertx:vertx-auth-common:4.5.13")
+    implementation("io.vertx:vertx-lang-kotlin:4.5.13")
+    implementation("io.vertx:vertx-lang-kotlin-coroutines:4.5.13")
 
     // serialization
-    implementation("com.google.code.gson:gson:2.8.5")
-    implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.13.5")
+    implementation("com.google.code.gson:gson:2.11.0")
+    implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.18.2")
 
     // logging
     implementation("io.github.microutils:kotlin-logging:1.6.24")
@@ -76,18 +82,19 @@ dependencies {
     implementation("com.google.guava:guava:28.0-jre")
 
     // HTTP client stack
-    implementation("com.squareup.okhttp3:okhttp:4.9.1")
-    implementation("com.squareup.okhttp3:logging-interceptor:4.1.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
     implementation("com.squareup.retrofit2:retrofit:2.6.1")
     implementation("com.julienviet:retrofit-vertx:1.1.3")
 
-    // Rule-engine script host. Neither artifact is published for this coordinate
-    // in a usable form, so the exact jars from the reference artifact are vendored.
+    // Rule-engine script host. 必须用 vendored jar：这份 rhino 比 Maven 上的
+    // org.mozilla:rhino 多了 com.script.* 那 25 个类（JSR-223 脚本 API 的镜像），
+    // 换成 Maven 坐标会 Unresolved reference: ScriptException。
     implementation(fileTree("src/lib") { include("rhino-*.jar") })
     implementation(fileTree("src/lib") { include("xmlpull-*.jar") })
 
     // source-rule parsing
-    implementation("org.jsoup:jsoup:1.14.1")
+    implementation("org.jsoup:jsoup:1.18.3")
     implementation("cn.wanghaomiao:JsoupXpath:2.5.0")
     implementation("com.jayway.jsonpath:json-path:2.6.0")
     implementation("org.antlr:antlr4-runtime:4.7.2")
@@ -99,7 +106,7 @@ dependencies {
     implementation("org.mongodb:mongodb-driver-sync:3.8.2")
     implementation("org.apache.pdfbox:pdfbox:2.0.27")
 
-    testImplementation("org.springframework.boot:spring-boot-starter-test:2.1.6.RELEASE")
+    testImplementation("org.springframework.boot:spring-boot-starter-test:3.4.1")
 }
 
 // 恢复期编译引导。传 -PrestoreBootstrap=<解包后的 BOOT-INF/classes 目录> 时，把参考制品的
@@ -122,7 +129,7 @@ if (restoreBootstrap != null) {
 
 tasks.withType<KotlinCompile> {
     kotlinOptions {
-        jvmTarget = "1.8"
+        jvmTarget = "21"
         freeCompilerArgs = listOf("-Xsam-conversions=indy")
     }
 }
@@ -137,11 +144,11 @@ tasks.withType<JavaCompile> {
 }
 
 application {
-    mainClassName = "com.htmake.reader.ReaderApplicationKt"
+    mainClass.set("com.htmake.reader.ReaderApplicationKt")
 }
 
 tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
-    mainClassName = "com.htmake.reader.ReaderApplicationKt"
+    mainClass.set("com.htmake.reader.ReaderApplicationKt")
     isPreserveFileTimestamps = false
     isReproducibleFileOrder = true
     manifest.attributes(

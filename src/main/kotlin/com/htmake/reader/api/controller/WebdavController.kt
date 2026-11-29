@@ -51,7 +51,7 @@ class WebdavController(
                     res.putHeader("WWW-Authenticate", "Basic realm=\"Default realm\"")
                 }
             }
-            val rawMethod = it.request().rawMethod()
+            val rawMethod = it.request().method().name()
             if (!checkAuthorization(it)) {
                 if (
                     rawMethod.equals("PROPFIND") ||

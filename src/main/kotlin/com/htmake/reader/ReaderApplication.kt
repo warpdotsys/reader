@@ -6,7 +6,7 @@ import com.fasterxml.jackson.module.kotlin.registerKotlinModule
 import com.htmake.reader.api.YueduApi
 import io.vertx.core.Vertx
 import io.vertx.core.http.HttpClientOptions
-import io.vertx.core.json.Json
+import io.vertx.core.json.jackson.DatabindCodec
 import io.vertx.ext.web.client.WebClient
 import io.vertx.ext.web.client.WebClientOptions
 import mu.KLogger
@@ -18,7 +18,7 @@ import org.springframework.boot.autoconfigure.data.mongo.MongoDataAutoConfigurat
 import org.springframework.boot.autoconfigure.mongo.MongoAutoConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.scheduling.annotation.EnableScheduling
-import javax.annotation.PostConstruct
+import jakarta.annotation.PostConstruct
 
 private val logger: KLogger = KotlinLogging.logger { }
 
@@ -36,13 +36,14 @@ open class ReaderApplication {
 
     @PostConstruct
     open fun deployVerticle() {
-        Json.mapper.apply {
+        // Vert.x 4 把 Json.mapper / prettyMapper 迁到了 DatabindCodec
+        DatabindCodec.mapper().apply {
+            registerKotlinModule()
+            configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
+        }
+        DatabindCodec.prettyMapper().apply {
             registerKotlinModule()
         }
-        Json.prettyMapper.apply {
-            registerKotlinModule()
-        }
-        Json.mapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
         vertx().deployVerticle(yueduApi)
     }
 

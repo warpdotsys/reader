@@ -79,7 +79,7 @@ abstract class RestVerticle : CoroutineVerticle() {
         router.route().globalHandler(BodyHandler.create())
         router.route().globalHandler(LoggerHandler.create(LoggerFormat.DEFAULT))
         router.route("/reader3/*").globalHandler { it: RoutingContext ->
-            val rawMethod = it.request().rawMethod()
+            val rawMethod = it.request().method().name()
             logger.info(
                 "{} {}",
                 rawMethod,
