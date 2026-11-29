@@ -16,6 +16,7 @@ import io.legado.app.utils.EncoderUtils
 import io.legado.app.utils.EncodingDetect
 import io.legado.app.utils.FileUtils
 import io.legado.app.utils.HtmlFormatter
+import io.legado.app.utils.toStringArray
 import io.legado.app.utils.MD5Utils
 import io.legado.app.utils.NetworkUtils
 import io.legado.app.utils.StringUtils
@@ -439,21 +440,49 @@ interface JsExtensions {
         return qTTF
     }
 
-    fun replaceFont(text: String, font1: QueryTTF?, font2: QueryTTF?): String {
-        if (font1 == null || font2 == null) {
-            return text
-        }
-        val contentArray = text.toCharArray()
-        contentArray.forEachIndexed { index, c ->
-            if (font1.inLimit(c)) {
-                val code = font2.getCodeByGlyf(font1.getGlyfByCode(c.code))
-                if (code != 0) {
-                    contentArray[index] = code.toChar()
-                }
+    /** 把 text 里用 errorQueryTTF 编码的字符，换成 correctQueryTTF 里同轮廓的字 */
+    fun replaceFont(
+        text: String,
+        errorQueryTTF: QueryTTF?,
+        correctQueryTTF: QueryTTF?,
+        filter: Boolean
+    ): String {
+        if (errorQueryTTF == null || correctQueryTTF == null) return text
+        // 用 toStringArray 而不是 toCharArray：生僻字与 emoji 占多个 char，
+        // 按 char 切会把一个字符拆成两半，替换后变成乱码。
+        val contentArray = text.toStringArray()
+        val intArray = IntArray(1)
+        contentArray.forEachIndexed { index, s ->
+            val oldCode = s.codePointAt(0)
+            // 空白字符原样保留，不参与映射
+            if (errorQueryTTF.isBlankUnicode(oldCode)) {
+                return@forEachIndexed
+            }
+            var glyf = errorQueryTTF.getGlyfByUnicode(oldCode)
+            // 轮廓数据指向保留索引时按缺失处理
+            if (errorQueryTTF.getGlyfIdByUnicode(oldCode) == 0) glyf = null
+            if (filter && glyf == null) {
+                contentArray[index] = ""
+                return@forEachIndexed
+            }
+            val code = correctQueryTTF.getUnicodeByGlyf(glyf)
+            if (code != 0) {
+                intArray[0] = code
+                contentArray[index] = String(intArray, 0, 1)
             }
         }
         return contentArray.joinToString("")
     }
+
+    /** 三参数版本，保持与书源调用兼容（内部 filter=false） */
+    fun replaceFont(
+        text: String,
+        errorQueryTTF: QueryTTF?,
+        correctQueryTTF: QueryTTF?
+    ): String {
+        return replaceFont(text, errorQueryTTF, correctQueryTTF, false)
+    }
+
 
     fun toast(msg: Any?) {
         logger?.log("toast: $msg")
