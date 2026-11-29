@@ -502,6 +502,90 @@ body {
 .result-group .rh .nm { font-size: 12.5px; font-weight: 600; }
 .result-group .rh .st { font-size: 11px; color: var(--ink-3); font-family: var(--mono); }
 
+/* ---------- 搜索页 ---------- */
+.searchbar {
+  flex-shrink: 0; padding: 14px 18px;
+  border-bottom: 1px solid rgba(20,22,26,.05);
+  background: rgba(255,255,255,.72);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+}
+.searchbar .row { display: flex; gap: 8px; align-items: center; }
+.searchbar .inp { flex: 1; min-height: 36px; font-size: 13.5px; }
+.searchbar .btn.pri { min-height: 36px; padding: 0 18px; }
+.searchbar .opts {
+  display: flex; gap: 8px; margin-top: 11px;
+  align-items: center; flex-wrap: wrap;
+}
+.olabel { font-size: 11.5px; color: var(--ink-3); }
+
+/* 单源/多源：复用 .seg2，不再用内联 style */
+.seg2 { display: inline-flex; gap: 2px; padding: 2px; background: var(--sunken); border-radius: 8px; }
+.seg2 button {
+  min-height: 26px; padding: 0 12px; border: 0; cursor: pointer; font: inherit;
+  font-size: 12px; color: var(--ink-2); background: transparent; border-radius: 6px;
+  transition: all .14s ease;
+}
+.seg2 button:hover { color: var(--ink); }
+.seg2 button.on { background: #fff; color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(20,22,26,.08); }
+.seg2 button:active { transform: scale(.96); }
+
+/* 源选择器 */
+.srcpick {
+  position: relative; display: inline-flex; align-items: center; gap: 7px;
+  min-height: 28px; padding: 0 11px; cursor: pointer;
+  background: #fff; border: 1px solid var(--line); border-radius: 8px;
+  font-size: 12px; transition: all .14s ease;
+}
+.srcpick:hover { border-color: var(--ink-4); }
+.srcpick .ch { color: var(--ink-4); font-size: 10px; }
+.srcpick .menu {
+  position: absolute; top: calc(100% + 5px); left: 0; min-width: 190px;
+  background: #fff; border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: var(--shadow-3); padding: 5px; z-index: 30;
+  opacity: 0; pointer-events: none; transform: translateY(-4px);
+  transition: all .16s cubic-bezier(.34,1.2,.64,1);
+}
+.srcpick .menu.open { opacity: 1; pointer-events: auto; transform: translateY(0); }
+.srcpick .mi {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 10px; border-radius: 7px; font-size: 12.5px; cursor: pointer;
+}
+.srcpick .mi:hover { background: var(--hover); }
+.srcpick .mi.on { background: var(--accent-2); color: var(--accent); font-weight: 600; }
+.srcpick .mi .ms { font-size: 10.5px; color: var(--ink-4); font-family: var(--mono); }
+
+/* 结果分组 */
+.rgroup { margin-bottom: 6px; }
+.rgh {
+  display: flex; align-items: center; gap: 8px;
+  padding: 11px 18px 7px;
+}
+.rgh .snm { font-size: 12.5px; font-weight: 600; letter-spacing: -.01em; }
+.rgh .rgms { font-size: 10.5px; color: var(--ink-4); font-family: var(--mono); }
+.rgempty { padding: 4px 18px 12px; font-size: 11.5px; color: var(--ink-4); }
+.rrow {
+  display: flex; align-items: center; gap: 12px;
+  padding: 9px 18px; cursor: pointer; transition: background .12s ease;
+}
+.rrow:hover { background: var(--hover); }
+.rrow:active { background: var(--sunken); transform: scale(.995); }
+.rrow .cv {
+  width: 36px; height: 48px; border-radius: 2px 4px 4px 2px; flex-shrink: 0;
+  position: relative; overflow: hidden;
+  box-shadow: 0 1px 2px rgba(20,22,26,.2), 0 4px 10px -2px rgba(20,22,26,.18),
+              inset 0 0 0 1px rgba(255,255,255,.06);
+}
+.rrow .cv::before {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(90deg, rgba(0,0,0,.4) 0%, transparent 14%),
+              linear-gradient(100deg, rgba(255,255,255,.1) 0%, transparent 30%);
+}
+.rrow .tx { flex: 1; min-width: 0; }
+.rrow .tx .n { font-size: 13px; font-weight: 500; }
+.rrow .tx .d { font-size: 11px; color: var(--ink-3); margin-top: 3px; }
+.rrow .rt { font-size: 10.5px; color: var(--ink-4); font-family: var(--mono); }
+
 /* ---------- 书源页 ---------- */
 .srclist { padding: 12px 18px 18px; }
 .srcitem {
@@ -969,7 +1053,8 @@ let state = {
   curChapter: 0,
   query: '',
   searchMode: 'multi',
-  searchResults: null,
+  searchResult: null,
+  searchSingleSrc: 2,
   bookmarks: [],
   readFont: 17,
   readLh: 2.0,
@@ -1575,28 +1660,121 @@ function openReader(book, chIdx = 0, initialSheet) {
 /* ============================================================
    搜索
    ============================================================ */
+/* 用字符串 hash 决定结果，而不是 Math.random()。
+   随机会让同一关键词每次搜出不同结果，看着像坏了。 */
+function hash(s) {
+  let h = 2166136261
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i)
+    h = Math.imul(h, 16777619) >>> 0
+  }
+  return h >>> 0
+}
+
+function runSearch(q, mode, singleSrcId) {
+  const ql = q.trim().toLowerCase()
+  if (!ql) return { groups: [], total: 0, tookMs: 0 }
+
+  const pool = mode === 'single'
+    ? SOURCES.filter(s => s.id === singleSrcId && s.on)
+    : SOURCES.filter(s => s.on)
+
+  const t0 = performance.now()
+  const groups = pool.map(s => {
+    // 该源在这本书上有没有 → 用 hash(源+书名) 决定，稳定且可复现
+    const items = BOOKS.filter(b => {
+      const hitName = b.n.toLowerCase().includes(ql) || b.a.toLowerCase().includes(ql) || b.g.includes(ql)
+      if (!hitName) return false
+      // 每本书在每个源上的可得性固定
+      return hash(s.id + '|' + b.id + '|' + b.n) % 100 < 72
+    }).map(b => ({
+      ...b,
+      // 该源上的章节数与耗时都固定下来
+      srcCh: Math.max(1, Math.round(b.ch * (0.85 + (hash(s.id + '|' + b.id) % 30) / 100))),
+      srcMs: 80 + (hash(s.id + '|' + b.id) % 600),
+    }))
+    return {
+      src: s,
+      items,
+      ms: s.ms || (100 + (hash(s.id + q) % 500)),
+      // 源本身状态：hash 决定是否超时，稳定
+      state: (hash(s.id + '|' + q) % 100) < 92 ? 'ok' : 'timeout',
+    }
+  })
+
+  return {
+    groups: groups.filter(g => g.items.length || g.state !== 'ok' || mode === 'multi'),
+    total: groups.reduce((a, g) => a + g.items.length, 0),
+    tookMs: Math.round(performance.now() - t0),
+  }
+}
+
 function renderSearch() {
+  const onSrc = SOURCES.filter(s => s.on)
+  const single = SOURCES.find(s => s.id === state.searchSingleSrc) || onSrc[0]
+  const r = state.searchResult
+
   const content = `
     <div class="phead">
       <span class="ttl">搜索</span>
       <div class="grow"></div>
+      ${r ? `<span class="sub">${r.total} 个结果 · ${r.tookMs}ms</span>` : ''}
     </div>
+
     <div class="searchbar">
       <div class="row">
-        <input class="inp" id="q" placeholder="输入书名或作者" value="${esc(state.query)}">
+        <input class="inp" id="q" placeholder="输入书名、作者或分类" value="${esc(state.query)}">
         <button class="btn pri" id="doSearch">搜索</button>
       </div>
       <div class="opts">
-        <span style="font-size:11.5px;color:var(--ink-3)">范围</span>
-        <div class="seg2" style="display:inline-flex;gap:2px;padding:2px;background:var(--sunken);border-radius:7px">
-          <button data-mode="single"${state.searchMode === 'single' ? ' style="background:#fff;box-shadow:var(--shadow-1)"' : ''}>单源</button>
-          <button data-mode="multi"${state.searchMode === 'multi' ? ' style="background:#fff;box-shadow:var(--shadow-1)"' : ''}>多源</button>
+        <span class="olabel">范围</span>
+        <div class="seg2" id="modeSeg">
+          <button data-mode="single" class="${state.searchMode === 'single' ? 'on' : ''}">单源</button>
+          <button data-mode="multi" class="${state.searchMode === 'multi' ? 'on' : ''}">多源</button>
         </div>
-        <span style="font-size:11.5px;color:var(--ink-3)">共 ${SOURCES.filter(s => s.on).length} 个启用源</span>
+        ${state.searchMode === 'single'
+          ? `<div class="srcpick" id="srcPick">
+               <span class="nm">${esc(single ? single.n : '无可用源')}</span>
+               <span class="ch">▾</span>
+               <div class="menu" id="srcMenu">
+                 ${onSrc.map(s => `<div class="mi${s.id === single?.id ? ' on' : ''}" data-src="${s.id}">
+                   ${esc(s.n)}<span class="ms">${s.ms}ms</span></div>`).join('')}
+               </div>
+             </div>`
+          : `<span class="olabel" style="margin-left:4px">共 ${onSrc.length} 个启用源</span>`}
       </div>
     </div>
+
     <div class="body scroll" id="searchBody">
-      ${state.searchResults === null ? '<div class="empty"><div class="ic">⌕</div><div>输入关键词开始搜索</div><div style="font-size:11.5px">会在所有启用的书源里找</div></div>' : renderResults()}
+      ${!r
+        ? `<div class="empty"><div class="ic">⌕</div>
+             <div>输入关键词开始搜索</div>
+             <div style="font-size:11.5px">当前范围：${state.searchMode === 'single' ? '仅「' + esc(single ? single.n : '—') + '」' : '全部 ' + onSrc.length + ' 个启用源'}</div>
+           </div>`
+        : r.groups.length === 0
+          ? `<div class="empty"><div class="ic">⌕</div><div>「${esc(state.query)}」没有找到结果</div>
+               <div style="font-size:11.5px">试试换个关键词，或切到多源</div></div>`
+          : r.groups.map(g => `
+              <div class="rgroup">
+                <div class="rgh">
+                  <span class="snm">${esc(g.src.n)}</span>
+                  ${g.state === 'timeout'
+                    ? '<span class="tagx err">超时</span>'
+                    : `<span class="tagx ok">${g.items.length} 个</span>`}
+                  <span class="rgms">${g.ms}ms</span>
+                </div>
+                ${g.items.length === 0
+                  ? `<div class="rgempty">该源没有匹配结果</div>`
+                  : g.items.map(b => `
+                      <div class="rrow" data-book="${b.id}">
+                        <div class="cv" style="background:${b.c}"></div>
+                        <div class="tx">
+                          <div class="n">${esc(b.n)}</div>
+                          <div class="d">${esc(b.a)} · ${b.srcCh} 章 · ${esc(b.st)}</div>
+                        </div>
+                        <div class="rt">${b.srcMs}ms</div>
+                      </div>`).join('')}
+              </div>`).join('')}
     </div>`
 
   stage.innerHTML = shell(content, 'search')
@@ -1604,55 +1782,51 @@ function renderSearch() {
 
   const input = $('#q')
   const doIt = () => {
-    state.query = input.value.trim()
-    if (!state.query) { toast('请输入关键词'); return }
-    state.searchResults = runSearch(state.query)
+    const q = input.value.trim()
+    if (!q) { toast('请输入关键词'); return }
+    state.query = q
+    state.searchResult = runSearch(q, state.searchMode, state.searchSingleSrc)
     render()
   }
   $('#doSearch').addEventListener('click', doIt)
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') doIt() })
-  $$('[data-mode]').forEach(x => x.addEventListener('click', () => {
-    state.searchMode = x.dataset.mode
+
+  $$('#modeSeg button').forEach(b => b.addEventListener('click', () => {
+    state.searchMode = b.dataset.mode
+    // 切到单源时若当前源被禁用，回退到第一个可用源
+    if (state.searchMode === 'single') {
+      const cur = SOURCES.find(s => s.id === state.searchSingleSrc)
+      if (!cur || !cur.on) state.searchSingleSrc = onSrc[0]?.id
+    }
+    state.searchResult = null
     render()
   }))
+
+  // 源选择器
+  const pick = $('#srcPick')
+  if (pick) {
+    pick.addEventListener('click', (e) => {
+      e.stopPropagation()
+      $('#srcMenu').classList.toggle('open')
+    })
+    $$('#srcMenu .mi').forEach(mi => mi.addEventListener('click', (e) => {
+      e.stopPropagation()
+      state.searchSingleSrc = Number(mi.dataset.src)
+      state.searchResult = null
+      render()
+    }))
+    document.addEventListener('click', function close() {
+      const m = $('#srcMenu'); if (m) m.classList.remove('open')
+      document.removeEventListener('click', close)
+    })
+  }
+
   $$('[data-book]').forEach(el => el.addEventListener('click', () => {
     state.curBook = BOOKS.find(b => b.id === Number(el.dataset.book))
     route = 'detail'
     render()
   }))
 }
-
-function runSearch(q) {
-  const hit = BOOKS.filter(b => b.n.includes(q) || b.a.includes(q) || b.g.includes(q))
-  const srcs = state.searchMode === 'single' ? [SOURCES[1]] : SOURCES.filter(s => s.on)
-  return srcs.map(s => ({
-    src: s,
-    items: hit.filter(() => Math.random() > 0.35),
-  })).filter(g => g.items.length || state.searchMode === 'multi')
-}
-
-function renderResults() {
-  const groups = state.searchResults || []
-  const total = groups.reduce((a, g) => a + g.items.length, 0)
-  if (!total) return '<div class="empty"><div class="ic">⌕</div><div>没有找到结果</div></div>'
-  return groups.map(g => `
-    <div class="result-group">
-      <div class="rh">
-        <span class="nm">${esc(g.src.n)}</span>
-        <span class="st">${g.items.length} 个结果 · ${g.src.ms}ms</span>
-      </div>
-      ${g.items.map(b => `
-        <div class="lrow" data-book="${b.id}">
-          <div class="cv" style="background:${b.c}"></div>
-          <div class="tx">
-            <div class="n">${esc(b.n)}</div>
-            <div class="d">${esc(b.a)} · ${b.ch} 章 · ${esc(b.st)}</div>
-          </div>
-          <div class="rt">${b.p > 0 ? b.p + '%' : '新'}</div>
-        </div>`).join('')}
-    </div>`).join('')
-}
-
 /* ============================================================
    书源
    ============================================================ */
