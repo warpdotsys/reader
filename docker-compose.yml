@@ -1,0 +1,76 @@
+# Reader 部署编排
+#
+# 用法：
+#   1. cp .env.example .env   然后填自己的密码
+#   2. docker compose up -d
+#
+# .env 里全是敏感值，已在 .gitignore 中排除，不要提交。
+
+services:
+  # 主服务
+  reader:
+    image: ${READER_IMAGE:-ghcr.io/warpdotsys/reader:latest}
+    # 本地构建时改用下面两行
+    # build: .
+    # image: reader:local
+    container_name: reader
+    restart: unless-stopped
+    depends_on:
+      webview:
+        condition: service_started
+    ports:
+      - "${READER_PORT:-4396}:8080"
+    volumes:
+      # 书籍、封面、缓存、日志、用户数据都在这里
+      - "${READER_DATA:-./data/storage}:/storage"
+      # 用户空间单独一个卷，方便单独备份与迁移
+      - reader-userdata:/storage/data/transwarp
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      READER_APP_WORKDIR: /
+      # ---- 鉴权 ----
+      READER_APP_SECURE: ${READER_APP_SECURE:-true}
+      READER_APP_SECUREKEY: ${READER_APP_SECUREKEY:?请在 .env 里设置 READER_APP_SECUREKEY}
+      READER_APP_INVITECODE: ${READER_APP_INVITECODE:-}
+      # ---- 渲染服务 ----
+      READER_APP_REMOTEWEBVIEWAPI: http://webview:8050
+      # ---- 配额 ----
+      READER_APP_USERLIMIT: ${READER_APP_USERLIMIT:-50}
+      READER_APP_USERBOOKLIMIT: ${READER_APP_USERBOOKLIMIT:-500}
+      READER_APP_DEFAULTUSERBOOKLIMIT: ${READER_APP_DEFAULTUSERBOOKLIMIT:-500}
+      READER_APP_DEFAULTUSERBOOKSOURCELIMIT: ${READER_APP_DEFAULTUSERBOOKSOURCELIMIT:-500}
+      # ---- 缓存 ----
+      READER_APP_CACHECHAPTERCONTENT: "true"
+      # 临时文件放到挂载卷里，避免容器重启丢失解析中间态
+      JAVA_TOOL_OPTIONS: "-Djava.io.tmpdir=/storage/.tmp -XX:MaxRAMPercentage=75 -XX:+UseG1GC"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/reader3/getUserInfo || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+
+  # 渲染服务：部分书源需要真实浏览器执行 JS 才能取到正文
+  #
+  # 源码在 webview/，默认用官方镜像；要自建就把 image 换成自己构建的，
+  # 或取消 build 两行的注释。
+  webview:
+    image: ${WEBVIEW_IMAGE:-hectorqin/remote-webview:latest}
+    # build: ./webview
+    # image: remote-webview:local
+    container_name: readerwebview
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      # 并发上限：默认 4，每路都是一个独立 WebKit 实例，别开太大
+      MAX_CONCURRENT: ${WEBVIEW_MAX_CONCURRENT:-4}
+      MAX_QUEUE: ${WEBVIEW_MAX_QUEUE:-64}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8050/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  reader-userdata:
