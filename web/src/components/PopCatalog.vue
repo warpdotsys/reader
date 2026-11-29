@@ -49,23 +49,20 @@
       :class="{ night: $store.getters.isNight, day: !$store.getters.isNight, expand: expand }"
     >
       <div class="cata">
-        <div
-          class="log"
-          v-for="(note, index) in cataList"
-          :class="{ selected: isSelected(index) }"
-          :key="note.index"
-          @click="gotoChapter(note)"
-          ref="cata"
-        >
-          <div
-            :class="{
-              'log-text': true,
-              cached: cachedCataMap[note.index]
-            }"
-          >
-            {{ note.title }}
-          </div>
-        </div>
+        <VirtList :item-key="'index'" :list="cataList" :min-size="30" item-class="log">
+          <template slot-scope="{ itemData: note, index }">
+            <div :class="{ selected: isSelected(index) }" @click="gotoChapter(note)">
+              <div
+                :class="{
+                  'log-text': true,
+                  cached: cachedCataMap[note.index]
+                }"
+              >
+                {{ note.title }}
+              </div>
+            </div>
+          </template>
+        </VirtList>
       </div>
     </div>
   </div>
@@ -73,11 +70,13 @@
 
 <script>
 import jump from "../plugins/jump";
+import VirtList from "./VirtList";
 import Axios from "../plugins/axios";
 import Vue from "vue";
 
 export default {
   name: "PopCata",
+  components: { VirtList },
   data() {
     return {
       refreshLoading: false,

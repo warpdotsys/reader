@@ -141,6 +141,16 @@ module.exports = {
   optimization: {
     splitChunks: {
       cacheGroups: {
+        // 业务代码里被两个及以上路由 chunk 共用的模块（如 VirtList），
+        // 单独拆成 index~reader，避免每个路由各下载一份
+        shared: {
+          name: 'index~reader',
+          minChunks: 2,
+          chunks: 'all',
+          priority: -5,
+          enforce: true,
+          reuseExistingChunk: true,
+        },
         vendors: {
           test: /[\\/]node_modules[\\/]/,
           name: 'chunk-vendors',

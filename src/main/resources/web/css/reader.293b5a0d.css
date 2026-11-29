@@ -1,11 +1,11 @@
-.popup-wrapper[data-v-036799f6] {
+.popup-wrapper[data-v-24d9c927] {
   margin: -16px;
   margin-bottom: -13px;
   padding: 24px;
   padding-top: calc(24px + constant(safe-area-inset-top));
   padding-top: calc(24px + env(safe-area-inset-top));
 }
-.popup-wrapper .title-zone[data-v-036799f6] {
+.popup-wrapper .title-zone[data-v-24d9c927] {
   margin: 0 0 20px 0;
   width: 100%;
   display: flex;
@@ -13,7 +13,7 @@
   flex-wrap: wrap;
   justify-content: space-between;
 }
-.popup-wrapper .title[data-v-036799f6] {
+.popup-wrapper .title[data-v-24d9c927] {
   font-size: 18px;
   font-weight: 400;
   font-family: -apple-system, "Noto Sans", "Helvetica Neue", Helvetica, "Nimbus Sans L", Arial, "Liberation Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "Source Han Sans CN", "Microsoft YaHei", "Wenquanyi Micro Hei", "WenQuanYi Zen Hei", "ST Heiti", SimHei, "WenQuanYi Zen Hei Sharp", sans-serif;
@@ -21,84 +21,84 @@
   border-bottom: 1px solid #ed4259;
   width: fit-content;
 }
-.popup-wrapper .title-btn[data-v-036799f6] {
+.popup-wrapper .title-btn[data-v-24d9c927] {
   font-size: 14px;
   line-height: 26px;
   color: #606266;
 }
-.popup-wrapper .title-btn .progress-percent[data-v-036799f6] {
+.popup-wrapper .title-btn .progress-percent[data-v-24d9c927] {
   display: inline-block;
   margin-right: 25px;
 }
-.popup-wrapper .title-btn .span-btn[data-v-036799f6] {
+.popup-wrapper .title-btn .span-btn[data-v-24d9c927] {
   display: inline-block;
   color: #ed4259;
   margin-left: 15px;
   cursor: pointer;
 }
-.popup-wrapper .title-btn .refresh-btn[data-v-036799f6] {
+.popup-wrapper .title-btn .refresh-btn[data-v-24d9c927] {
   display: inline-block;
   margin-left: 15px;
   color: #ed4259;
   cursor: pointer;
 }
-.popup-wrapper .title-btn .refresh-btn.loading[data-v-036799f6] {
+.popup-wrapper .title-btn .refresh-btn.loading[data-v-24d9c927] {
   color: #606266;
 }
-.popup-wrapper .title-btn .booksource-filter-input[data-v-036799f6] {
+.popup-wrapper .title-btn .booksource-filter-input[data-v-24d9c927] {
   width: 200px;
   display: inline-block;
   margin-left: 15px;
 }
-.popup-wrapper .data-wrapper[data-v-036799f6] {
+.popup-wrapper .data-wrapper[data-v-24d9c927] {
   height: 300px;
   overflow: auto;
 }
-.popup-wrapper .data-wrapper.expand[data-v-036799f6] {
+.popup-wrapper .data-wrapper.expand[data-v-24d9c927] {
   height: 85vh;
 }
-.popup-wrapper .data-wrapper .cata[data-v-036799f6] {
+.popup-wrapper .data-wrapper .cata[data-v-24d9c927] {
   display: flex;
   flex-direction: row;
   flex-wrap: wrap;
   justify-content: space-between;
 }
-.popup-wrapper .data-wrapper .cata .cached[data-v-036799f6] {
+.popup-wrapper .data-wrapper .cata .cached[data-v-24d9c927] {
   color: #444;
 }
-.popup-wrapper .data-wrapper .cata .selected .log-text[data-v-036799f6] {
+.popup-wrapper .data-wrapper .cata .selected .log-text[data-v-24d9c927] {
   color: #eb4259 !important;
 }
-.popup-wrapper .data-wrapper .cata .log[data-v-036799f6] {
+.popup-wrapper .data-wrapper .cata .log[data-v-24d9c927] {
   width: 50%;
   height: 40px;
   cursor: pointer;
   float: left;
   font: 16px/40px PingFangSC-Regular, HelveticaNeue-Light, 'Helvetica Neue Light', 'Microsoft YaHei', sans-serif;
 }
-.popup-wrapper .data-wrapper .cata .log .log-text[data-v-036799f6] {
+.popup-wrapper .data-wrapper .cata .log .log-text[data-v-24d9c927] {
   margin-right: 26px;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.popup-wrapper .data-wrapper[data-v-036799f6]::-webkit-scrollbar {
+.popup-wrapper .data-wrapper[data-v-24d9c927]::-webkit-scrollbar {
   width: 0 !important;
 }
-.popup-wrapper .night[data-v-036799f6] .log {
+.popup-wrapper .night[data-v-24d9c927] .log {
   border-bottom: 1px solid #333;
 }
-.popup-wrapper .day[data-v-036799f6] .log {
+.popup-wrapper .day[data-v-24d9c927] .log {
   border-bottom: 1px solid #eee;
 }
-.popup-wrapper .day[data-v-036799f6] .cached {
+.popup-wrapper .day[data-v-24d9c927] .cached {
   color: #bbb !important;
 }
 @media screen and (max-width: 500px) {
-.popup-wrapper .data-wrapper .cata .log[data-v-036799f6] {
+.popup-wrapper .data-wrapper .cata .log[data-v-24d9c927] {
     width: 100%;
 }
-.popup-wrapper .data-wrapper .cata .log .log-text[data-v-036799f6] {
+.popup-wrapper .data-wrapper .cata .log .log-text[data-v-24d9c927] {
     margin-right: 0;
 }
 }
