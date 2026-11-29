@@ -66,6 +66,21 @@ open class YueduApi : RestVerticle() {
         }
         ReaderAdapterHelper.setAdapter(ReaderAdapter)
         migration()
+        /* index.html 和 service-worker.js 绝对不能长缓存 —— 它们是「入口」
+           和「更新检查器」。Vert.x 的 StaticHandler 默认 maxAgeSeconds=86400
+           且 cachingEnabled=true（新版还会加 immutable），会让浏览器 24 小时
+           内连重新验证都不做。而前端用的是 [contenthash] 文件名，
+           入口 HTML 不更新 = 用户永远拿不到新版本。
+
+           所以：这两个路径单独注册一条不缓存的 handler，放在兜底的通配路由
+           之前（Vert.x 按注册顺序匹配）。其余静态资源文件名带 hash，
+           用默认的 immutable 长缓存是正确且高效的。 */
+        val noCacheStatic = StaticHandler.create("web")
+            .setDefaultContentEncoding("UTF-8")
+            .setCachingEnabled(false)
+        router.route("/").handler(noCacheStatic)
+        router.route("/index.html").handler(noCacheStatic)
+        router.route("/service-worker.js").handler(noCacheStatic)
         router.route("/*").handler(StaticHandler.create("web").setDefaultContentEncoding("UTF-8"))
         val assetsDir = getWorkDir("storage", "assets")
         val assetsDirFile = File(assetsDir)
