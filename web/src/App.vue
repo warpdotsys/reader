@@ -1,5 +1,14 @@
 <template>
   <div id="app">
+    <!-- 跳转链接：键盘用户不用按 30 次 Tab 穿过整个侧栏才能到书列表。
+         平时跑到屏幕外，第一个 Tab 时出现在左上角。 -->
+    <a
+      v-if="$route.path === '/'"
+      href="#shelf-list"
+      class="skip-link"
+      @click.prevent="skipToShelfList"
+      >跳到书籍列表</a
+    >
     <keep-alive>
       <router-view></router-view>
     </keep-alive>
@@ -555,6 +564,19 @@ export default {
     }
   },
   methods: {
+    /* 跳转链接的落点：找书列表里第一个可聚焦项并聚焦它。
+       不做成 <a href="#id">，因为书架容器有三套模板分支
+       （列表视图 / 网格视图 / VirtList），加 id 要改三处且容易改错。 */
+    skipToShelfList() {
+      const first =
+        document.querySelector(".shelf-wrapper .virt-list__item .info") ||
+        document.querySelector(".shelf-wrapper .virt-list__item .cover-img") ||
+        document.querySelector(".shelf-wrapper .virt-list__item");
+      if (first) {
+        if (!first.hasAttribute("tabindex")) first.setAttribute("tabindex", "-1");
+        first.focus();
+      }
+    },
     autoSetTheme(autoTheme) {
       if (autoTheme) {
         if (window.matchMedia("(prefers-color-scheme: dark)").matches) {
@@ -2103,6 +2125,42 @@ body .lang {
     animation: none;
     opacity: 1;
   }
+}
+
+
+/* ------------------------------------------------------------------ */
+/* 跳转链接（skip link）                                               */
+/*                                                                     */
+/* 键盘可达性补完之后有个顺序问题：侧栏 30 个按钮全排在书列表前面，   */
+/* 要按约 37 次 Tab 才能到第一本书。标准做法是在页首放一个跳转链接，  */
+/* 第一个 Tab 就出现，回车直接跳到书列表。                             */
+/*                                                                     */
+/* 平时跑到屏幕外（left: -9999px），只在意时可见 —— 用的是      */
+/* 「视觉隐藏但仍在可访问性树里」的写法，不是 display:none。          */
+/* ------------------------------------------------------------------ */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 10000;
+  padding: 10px 18px;
+  background-color: var(--c-primary-active);
+  color: var(--c-text-inverse);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  transition: none;
+}
+
+.skip-link:focus,
+.skip-link:focus-visible {
+  left: 12px;
+  top: 12px;
+  outline: 2px solid var(--c-text-inverse);
+  outline-offset: 2px;
 }
 
 </style>
