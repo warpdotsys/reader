@@ -1569,6 +1569,29 @@ export default {
   background-color: var(--c-primary);
 }
 
+
+/* ------------------------------------------------------------------ */
+/* 浮层的阴影（原则 12：用材质重量编码层级）                          */
+/*                                                                     */
+/* 之前 el-popover / el-dialog 都是 box-shadow: none，在深色背景下    */
+/* 与页面完全平铺，看不出「浮在上面」。                                */
+/* 阅读器的设置面板（791x498 的 popover）尤其明显。                    */
+/* ------------------------------------------------------------------ */
+#app .el-popover,
+#app .el-dropdown-menu,
+#app .el-select-dropdown {
+  box-shadow: var(--shadow-md);
+}
+
+#app .el-dialog {
+  box-shadow: var(--shadow-lg);
+}
+
+/* 卡片类也抬一档，与背景区分 */
+#app .el-card {
+  box-shadow: var(--shadow-sm);
+}
+
 </style>
 <style lang="stylus">
 .popper-component {
