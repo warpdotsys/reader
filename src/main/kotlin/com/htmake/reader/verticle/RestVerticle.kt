@@ -4,6 +4,7 @@ import com.htmake.reader.utils.error
 import com.htmake.reader.utils.globalHandler
 import com.htmake.reader.utils.success
 import com.htmake.reader.utils.toDir
+import com.htmake.reader.api.WebviewLiveProxy
 import io.vertx.core.http.HttpMethod
 import io.vertx.ext.web.Route
 import io.vertx.ext.web.Router
@@ -108,9 +109,21 @@ abstract class RestVerticle : CoroutineVerticle() {
             router
         }
         logger.info("port: {}", port)
-        vertx.createHttpServer()
+        val httpServer = vertx.createHttpServer()
             .requestHandler(mainRouter)
             .exceptionHandler { error -> onException(error) }
+
+        // 浏览器直通走 WebSocket。放在 router 之外是必须的：
+        // 全局 BodyHandler 会消费请求体，导致 router 里的 toWebSocket 失败。
+        httpServer.webSocketHandler { ws ->
+            if (ws.path().startsWith("/api/webview/live")) {
+                WebviewLiveProxy.handleUpgrade(vertx, ws)
+            } else {
+                runCatching { ws.reject() }
+            }
+        }
+
+        httpServer
             .listen(port) { res ->
                 if (res.succeeded()) {
                     logger.info("Server running at: http://localhost:{}", port)

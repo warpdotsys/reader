@@ -122,7 +122,8 @@ export default {
         `url=${encodeURIComponent(this.url)}`,
       ];
       if (this.startUrl) q.push(`startUrl=${encodeURIComponent(this.startUrl)}`);
-      return `${base}/live?${q.join("&")}`;
+      // base 已经是 .../live，直接拼查询串
+      return `${base}?${q.join("&")}`;
     },
   },
   watch: {
@@ -136,11 +137,11 @@ export default {
   },
   methods: {
     guessWsBase() {
-      // 渲染服务默认在 8050。生产环境应由后端转发，这里给一个可用的默认值，
-      // 实际部署时通过 wsBase 传入。
-      const { protocol, hostname } = window.location;
+      // 走主服务的同源转发 /api/webview/live —— 渲染服务在容器网络里监听 8050，
+      // 宿主机和浏览器都访问不到，必须由后端做双向管道。
+      const { protocol, host } = window.location;
       const p = protocol === "https:" ? "wss" : "ws";
-      return `${p}://${hostname}:8050`;
+      return `${p}://${host}/api/webview/live`;
     },
 
     connect() {

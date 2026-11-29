@@ -61,6 +61,8 @@ open class YueduApi : RestVerticle() {
         }
         if (!appConfig.remoteWebviewApi.isNullOrEmpty()) {
             RemoteWebview.setRemoteApi(appConfig.remoteWebviewApi)
+            // 浏览器直通的 WebSocket 转发在 RestVerticle 的 webSocketHandler 里处理，
+            // 那里能绕过全局 BodyHandler，router 里做不到。
         }
         ReaderAdapterHelper.setAdapter(ReaderAdapter)
         migration()
