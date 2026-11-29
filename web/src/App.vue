@@ -94,6 +94,10 @@
 
     <BookConfig v-model="showBookConfigDialog" />
 
+    <License v-model="showLicenseDialog" />
+
+    <ActiveLicense v-model="showActiveLicenseDialog" />
+
     <RemoteBookSourceSub v-model="showRemoteBookSourceSubDialog" />
 
     <RssSourceList v-model="showRssSourceListDialog" />
@@ -137,6 +141,8 @@ import BookGroup from "./components/BookGroup.vue";
 import HttpTTS from "./components/HttpTTS.vue";
 import FileManager from "./components/FileManager.vue";
 import BookConfig from "./components/BookConfig.vue";
+import License from './components/License.vue'
+import ActiveLicense from './components/ActiveLicense.vue'
 import RemoteBookSourceSub from "./components/RemoteBookSourceSub.vue";
 import RssSourceList from "./components/RssSourceList.vue";
 import RssArticleList from "./components/RssArticleList.vue";
@@ -227,10 +233,14 @@ export default {
     RssArticle,
     SearchBookContent,
     Bookmark,
+    License,
+    ActiveLicense,
     BookmarkForm
   },
   data() {
     return {
+      showLicenseDialog: false,
+      showActiveLicenseDialog: false,
       remember: true,
       loginForm: {
         username: "",
@@ -366,6 +376,8 @@ export default {
     this.setMiniInterfaceClass();
     this.setPageTypeClass();
     this.eventBus = eventBus;
+    eventBus.$on("showLicenseDialog", () => { this.showLicenseDialog = true });
+    eventBus.$on("showActiveLicenseDialog", () => { this.showActiveLicenseDialog = true });
     eventBus.$on("showEditor", this.showEditorListener);
     eventBus.$on("showReplaceRuleForm", this.showReplaceRuleFormListener);
     eventBus.$on("showReplaceRuleDialog", () => {

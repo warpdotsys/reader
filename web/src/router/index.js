@@ -21,6 +21,12 @@ const routes = [
     name: "Reader",
     component: () =>
       import(/* webpackChunkName: "reader" */ "../views/Reader.vue")
+  },
+  {
+    path: "/setting",
+    name: "Setting",
+    component: () =>
+      import(/* webpackChunkName: "setting" */ "../views/Setting.vue")
   }
 ];
 

@@ -77,6 +77,8 @@
             <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" @click="restoreUserConfig" v-if="localStorageAvaliable"> 同步我的配置 </el-tag>
             <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" @click="showFileManagerDialog('__HOME__', '用户数据管理')"> 我的数据管理 </el-tag>
             <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" @click="downloadBackupFile"> 下载数据备份 </el-tag>
+            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" v-if="isShowActiveLicenseBtn" @click="showActiveLicenseDialog"> 授权管理 </el-tag>
+            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" @click="showLicense"> 查看授权信息 </el-tag>
             <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" v-if="$store.state.showManagerMode && !$store.state.isManagerMode" @click="loadUserList"> 进入管理模式 </el-tag>
             <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" v-if="$store.state.isManagerMode" @click="showUserManageDialog()"> 用户权限管理 </el-tag>
             <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" v-if="$store.state.isManagerMode" @click="showFileManagerDialog('__STORAGE__', '数据目录管理')"> 数据目录管理 </el-tag>
@@ -1727,6 +1729,13 @@ export default {
     }
   },
   methods: {
+    // 触发授权弹窗（实际显示由 App.vue 的 eventBus 监听控制）
+    showLicense() {
+      eventBus.$emit("showLicenseDialog");
+    },
+    showActiveLicenseDialog() {
+      eventBus.$emit("showActiveLicenseDialog");
+    },
     init(refresh) {
       this.$root.$children[0].init(refresh);
     },
@@ -3341,6 +3350,14 @@ export default {
     }
   },
   computed: {
+    // 原版逻辑：管理员模式 + 官方域名才显示「授权管理」入口，
+    // 自建部署下恒为 false（「查看授权信息」不受此限制）
+    isShowActiveLicenseBtn() {
+      return (
+        this.$store.state.isManagerMode &&
+        window.location.host.indexOf("htmake") >= 0
+      );
+    },
     ...mapGetters([
       "collapseMenu",
       "dialogWidth",
