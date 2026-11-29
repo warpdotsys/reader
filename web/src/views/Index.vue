@@ -4021,8 +4021,10 @@ export default {
 }
 .wrapper .book .info .name {
   width: fit-content;
-  font-size: 16px;
+  font-size: var(--type-title-size);
   font-weight: 700;
+  line-height: var(--type-title-lh);
+  letter-spacing: var(--type-title-ls);
   color: var(--c-text);
   margin-right: 38px;
   max-height: 45px;
@@ -4072,7 +4074,9 @@ export default {
   margin-right: auto;
 }
 .night .book .info .name {
-  color: var(--c-text-disabled) !important;
+  /* 原来写的是 --c-text-disabled(#555)，在 #121212 的底上几乎看不见 ——
+     书名是这条列表里最重要的信息，反而比其他文字更暗，这是明显的可读性 bug。 */
+  color: var(--c-text);
 }
 .night .book .info .book-operation,
 .night .book .info .sub {
