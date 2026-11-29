@@ -3374,11 +3374,13 @@ export default {
 
     .search-wrapper {
       .search-input {
-        border-radius: 50%;
+        /* 原来是 50%（外层）和 50px（内层）两套写法，效果都是胶囊形。
+           统一用 --radius-pill（999px），语义清晰，观感不变。 */
+        border-radius: var(--radius-pill);
         margin-top: 24px;
 
         >>> .el-input__inner {
-          border-radius: 50px;
+          border-radius: var(--radius-pill);
           border-color: var(--c-border);
         }
       }

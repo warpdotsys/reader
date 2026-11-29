@@ -1999,6 +1999,15 @@ body .lang {
   }
 }
 
+
+/* 搜索框是胶囊形（.search-input 的 border-radius 是 --radius-pill），
+   但内层 .el-input__inner 被上面那条 #app .el-input__inner 的统一规则
+   压成了 --radius-md（6px）—— 胶囊里嵌一个方角输入框，聚焦时圆角会打架。
+   这里给搜索框内层提一档优先级，跟着容器一起圆。 */
+#app .search-input .el-input__inner {
+  border-radius: var(--radius-pill);
+}
+
 </style>
 <style lang="stylus">
 .popper-component {
