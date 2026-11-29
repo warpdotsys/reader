@@ -9,7 +9,7 @@ plugins {
 }
 
 group = "com.htmake"
-version = "3.2.14"
+version = "3.2.16"
 
 java {
     // Spring Boot 3 要求 Java 17+，这里直接用 21

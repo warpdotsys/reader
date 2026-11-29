@@ -3,22 +3,28 @@
 # 用法：
 #   1. cp .env.example .env   然后填自己的密码
 #   2. docker compose up -d
+#   3. docker compose logs -f reader
 #
 # .env 里全是敏感值，已在 .gitignore 中排除，不要提交。
 
 services:
-  # 主服务
+  # ---------------------------------------------------------------------------
+  # 主服务：书源解析、书架、阅读进度、用户管理都在这儿
+  # ---------------------------------------------------------------------------
   reader:
+    # 用远端镜像；想从本仓库源码构建就注释掉 image，改用下面两行 build
     image: ${READER_IMAGE:-ghcr.io/warpdotsys/reader:latest}
-    # 本地构建时改用下面两行
     # build: .
     # image: reader:local
     container_name: reader
+    # 除手动 stop 外总是重启，机器重启后自动起
     restart: unless-stopped
     depends_on:
       webview:
+        # 渲染服务先起，主服务后起；主服务自身对渲染服务不可用是容忍的
         condition: service_started
     ports:
+      # 宿主机端口:容器端口。容器内固定 8080，只改前面的
       - "${READER_PORT:-4396}:8080"
     volumes:
       # 整目录挂载。书籍、封面、缓存、日志，以及 /storage/data 下
@@ -27,33 +33,55 @@ services:
       - "${READER_DATA:-./data/storage}:/storage"
     environment:
       TZ: ${TZ:-Asia/Shanghai}
+
+      # 工作目录。容器里固定为 /，也就是 /storage 那一层
       READER_APP_WORKDIR: /
+
       # ---- 鉴权 ----
+      # 是否开启登录鉴权。公网部署必须开，内网自用可以关
       READER_APP_SECURE: ${READER_APP_SECURE:-true}
+      # 管理员密码。至少 8 位，必填
       READER_APP_SECUREKEY: ${READER_APP_SECUREKEY:?请在 .env 里设置 READER_APP_SECUREKEY}
+      # 注册邀请码。留空则任何人拿到地址都能注册
       READER_APP_INVITECODE: ${READER_APP_INVITECODE:-}
+
       # ---- 渲染服务 ----
+      # 指向下面那个 webview 容器。留空则依赖浏览器的书源不可用
       READER_APP_REMOTEWEBVIEWAPI: http://webview:8050
+
       # ---- 配额 ----
+      # 最多允许多少用户
       READER_APP_USERLIMIT: ${READER_APP_USERLIMIT:-50}
+      # 每个用户最多多少本书
       READER_APP_USERBOOKLIMIT: ${READER_APP_USERBOOKLIMIT:-500}
+      # 新用户默认书籍上限
       READER_APP_DEFAULTUSERBOOKLIMIT: ${READER_APP_DEFAULTUSERBOOKLIMIT:-500}
+      # 新用户默认书源上限
       READER_APP_DEFAULTUSERBOOKSOURCELIMIT: ${READER_APP_DEFAULTUSERBOOKSOURCELIMIT:-500}
+
       # ---- 缓存 ----
+      # 缓存章节正文，省掉重复抓取
       READER_APP_CACHECHAPTERCONTENT: "true"
-      # 临时文件放到挂载卷里，避免容器重启丢失解析中间态
+
+      # JVM 参数：
+      #   java.io.tmpdir 指到挂载卷，容器重启不丢解析中间态
+      #   MaxRAMPercentage 按容器内存上限自动算堆，不必手写 -Xmx
+      #   UseG1GC 在大堆下停顿更稳
       JAVA_TOOL_OPTIONS: "-Djava.io.tmpdir=/storage/.tmp -XX:MaxRAMPercentage=75 -XX:+UseG1GC"
     healthcheck:
+      # 探 /getUserInfo：只要服务能响应就算健康，不要求已登录
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/reader3/getUserInfo || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 3
+      # 给 JVM 启动留 40 秒，不然一上来就被判定为 unhealthy
       start_period: 40s
 
-  # 渲染服务：部分书源需要真实浏览器执行 JS 才能取到正文
+  # ---------------------------------------------------------------------------
+  # 渲染服务：部分书源要真实浏览器执行 JS 才能取到正文
   #
-  # 默认从本仓库 webview/ 构建（compose 会自动构建）。
-  # 想用现成镜像就注释掉 build，改 image 为远端地址。
+  # 默认从本仓库 webview/ 构建。想用现成镜像就注释掉 build，把 image 换成远端地址。
+  # ---------------------------------------------------------------------------
   webview:
     build:
       context: ./webview
@@ -62,10 +90,12 @@ services:
     restart: unless-stopped
     environment:
       TZ: ${TZ:-Asia/Shanghai}
-      # 并发上限：默认 4，每路都是一个独立 WebKit 实例，别开太大
+      # 同时渲染数上限。每路是一个独立 WebKit 实例，4 路大约吃 1.5G 内存
       MAX_CONCURRENT: ${WEBVIEW_MAX_CONCURRENT:-4}
+      # 排队上限。超过这个数直接返回 503，避免请求堆积把内存吃光
       MAX_QUEUE: ${WEBVIEW_MAX_QUEUE:-64}
     healthcheck:
+      # 探 /health，返回当前与累计渲染数
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8050/health || exit 1"]
       interval: 30s
       timeout: 5s

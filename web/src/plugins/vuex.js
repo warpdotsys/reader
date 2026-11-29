@@ -48,7 +48,7 @@ export default new Vuex.Store({
     userList: [].concat(defaultNS),
     userNS: "default",
     showManagerMode: false,
-    version: process.env.VUE_APP_APP_VERSION || "v3.2.14",
+    version: process.env.VUE_APP_APP_VERSION || "v3.2.16",
     filterRules: [],
     speechVoiceConfig: { ...settings.speechVoiceConfig },
     safeArea: {
