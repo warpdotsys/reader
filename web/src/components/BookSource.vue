@@ -3,7 +3,7 @@
     <div class="title-zone">
       <div class="title">来源({{ showBookSourceList.length }})</div>
       <div
-        class="title-btn"
+        class="title-btn" tabindex="0" role="button"
         v-show="!isSearching"
         :class="{ loading: loading }"
       >
@@ -41,7 +41,7 @@
         }}</span>
       </div>
       <div
-        class="title-btn"
+        class="title-btn" tabindex="0" role="button"
         v-show="isSearching"
         :class="{ loading: loadingMore }"
       >

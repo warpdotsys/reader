@@ -17,7 +17,7 @@
             <el-select v-else size="mini" v-model="searchConfig.bookSourceUrl" class="setting-select" filterable placeholder="请选择搜索书源"><el-option v-for="(item, index) in bookSourceList" :key="'source-' + index" :label="item.bookSourceName" :value="item.bookSourceUrl"></el-option></el-select>
           </div>
           <div class="setting-item" v-show="searchConfig.searchType === 'single'">
-            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" @click="searchBookManual"> 精确搜书 </el-tag><el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" @click="saveBookManual"> 手动加书 </el-tag>
+            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="searchBookManual"> 精确搜书 </el-tag><el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="saveBookManual"> 手动加书 </el-tag>
           </div>
           <div class="setting-item" v-show="searchConfig.searchType !== 'single'">
             <el-select size="mini" v-model="searchConfig.bookSourceGroup" class="setting-select" filterable placeholder="请选择搜索书源分组"><el-option v-for="(item, index) in bookSourceGroupList" :key="'source-group-' + index" :label="item.name + ' (' + item.count + ')'" :value="item.value"></el-option></el-select>
@@ -41,31 +41,31 @@
         <div class="setting-wrapper" v-show="$store.getters.hasLogin">
           <div class="setting-title"> 书源设置 </div>
           <div class="setting-item">
-            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" @click="showBookSourceManageDialog = true"> 书源管理 </el-tag>
+            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="showBookSourceManageDialog = true"> 书源管理 </el-tag>
             <el-popover placement="right" :width="popupWidth" trigger="click" :visible-arrow="false" v-model="popExploreVisible" popper-class="popper-component explore-popover">
               <Explore ref="popExplore" class="popup" :visible="popExploreVisible" :bookSourceList="bookSourceList" @showSearchList="showSearchList" @close="popExploreVisible = false" />
-              <el-tag type="info" :effect="isNight ? 'dark' : 'light'" slot="reference" ref="exploreBtn" class="setting-btn" @click="showNavigation = false"> 探索书源 </el-tag>
+              <el-tag type="info" :effect="isNight ? 'dark' : 'light'" slot="reference" ref="exploreBtn" class="setting-btn" tabindex="0" role="button" @click="showNavigation = false"> 探索书源 </el-tag>
             </el-popover>
-            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" @click="uploadBookSource"> 导入书源 </el-tag>
-            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" @click="showRemoteBookSourceSubDialog"> 书源订阅 </el-tag>
-            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" @click="showFailureBookSource()"> 失效书源 </el-tag>
-            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" @click="debugBookSource()"> 调试书源 </el-tag>
-            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" @click="openWebviewLoginFor()"> 直通登录 </el-tag>
+            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="uploadBookSource"> 导入书源 </el-tag>
+            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="showRemoteBookSourceSubDialog"> 书源订阅 </el-tag>
+            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="showFailureBookSource()"> 失效书源 </el-tag>
+            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="debugBookSource()"> 调试书源 </el-tag>
+            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="openWebviewLoginFor()"> 直通登录 </el-tag>
             <input ref="fileRef" type="file" @change="onSourceFileChange" style="display:none" />
           </div>
         </div>
         <div class="setting-wrapper" v-show="$store.getters.hasLogin">
           <div class="setting-title"> 书架设置 </div>
           <div class="setting-item">
-            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" @click="showShelfSettingsDialog = !showShelfSettingsDialog"> 书架设置 </el-tag>
-            <el-tag type="info" :effect="$store.getters.isNight ? 'dark' : 'light'" class="setting-btn" @click="showBookManage"> 书籍管理 </el-tag>
-            <el-tag type="info" :effect="$store.getters.isNight ? 'dark' : 'light'" class="setting-btn" @click="showManageBookGroup"> 分组管理 </el-tag>
-            <el-tag type="info" :effect="$store.getters.isNight ? 'dark' : 'light'" class="setting-btn" @click="importLocalBook"> 导入书籍 </el-tag>
+            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="showShelfSettingsDialog = !showShelfSettingsDialog"> 书架设置 </el-tag>
+            <el-tag type="info" :effect="$store.getters.isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="showBookManage"> 书籍管理 </el-tag>
+            <el-tag type="info" :effect="$store.getters.isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="showManageBookGroup"> 分组管理 </el-tag>
+            <el-tag type="info" :effect="$store.getters.isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="importLocalBook"> 导入书籍 </el-tag>
             <input ref="bookRef" type="file" multiple="multiple" @change="onBookFileChange" style="display:none" />
-            <el-tag type="info" :effect="$store.getters.isNight ? 'dark' : 'light'" class="setting-btn" @click="showFileManagerDialog('__LOCAL_STORE__', '书仓文件管理')" v-if="!$store.state.isSecureMode || $store.state.userInfo.enableLocalStore"> 浏览书仓 </el-tag>
-            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" @click="showBookmarkDialog"> 书签管理 </el-tag>
-            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" @click="showReplaceRuleDialog"> 替换规则 </el-tag>
-            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" @click="init(true)"> 刷新缓存 </el-tag>
+            <el-tag type="info" :effect="$store.getters.isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="showFileManagerDialog('__LOCAL_STORE__', '书仓文件管理')" v-if="!$store.state.isSecureMode || $store.state.userInfo.enableLocalStore"> 浏览书仓 </el-tag>
+            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="showBookmarkDialog"> 书签管理 </el-tag>
+            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="showReplaceRuleDialog"> 替换规则 </el-tag>
+            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="init(true)"> 刷新缓存 </el-tag>
           </div>
         </div>
         <div class="setting-wrapper">
@@ -74,33 +74,33 @@
             <el-select size="mini" v-model="userNS" class="setting-select" filterable placeholder="请选择用户空间"><el-option v-for="(item, index) in userList" :key="'source-' + index" :label="item.username" :value="item.userNS"></el-option></el-select>
           </div>
           <div class="setting-item" v-show="$store.getters.hasLogin">
-            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" @click="saveUserConfig" v-if="localStorageAvaliable"> 备份我的配置 </el-tag>
-            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" @click="restoreUserConfig" v-if="localStorageAvaliable"> 同步我的配置 </el-tag>
-            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" @click="showFileManagerDialog('__HOME__', '用户数据管理')"> 我的数据管理 </el-tag>
-            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" @click="downloadBackupFile"> 下载数据备份 </el-tag>
-            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" v-if="isShowActiveLicenseBtn" @click="showActiveLicenseDialog"> 授权管理 </el-tag>
-            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" @click="showLicense"> 查看授权信息 </el-tag>
-            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" v-if="$store.state.showManagerMode && !$store.state.isManagerMode" @click="loadUserList"> 进入管理模式 </el-tag>
-            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" v-if="$store.state.isManagerMode" @click="showUserManageDialog()"> 用户权限管理 </el-tag>
-            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" v-if="$store.state.isManagerMode" @click="showFileManagerDialog('__STORAGE__', '数据目录管理')"> 数据目录管理 </el-tag>
-            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" v-if="$store.state.isManagerMode" @click="exitSecureMode"> 退出管理模式 </el-tag>
+            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="saveUserConfig" v-if="localStorageAvaliable"> 备份我的配置 </el-tag>
+            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="restoreUserConfig" v-if="localStorageAvaliable"> 同步我的配置 </el-tag>
+            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="showFileManagerDialog('__HOME__', '用户数据管理')"> 我的数据管理 </el-tag>
+            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="downloadBackupFile"> 下载数据备份 </el-tag>
+            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" v-if="isShowActiveLicenseBtn" @click="showActiveLicenseDialog"> 授权管理 </el-tag>
+            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="showLicense"> 查看授权信息 </el-tag>
+            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" v-if="$store.state.showManagerMode && !$store.state.isManagerMode" @click="loadUserList"> 进入管理模式 </el-tag>
+            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" v-if="$store.state.isManagerMode" @click="showUserManageDialog()"> 用户权限管理 </el-tag>
+            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" v-if="$store.state.isManagerMode" @click="showFileManagerDialog('__STORAGE__', '数据目录管理')"> 数据目录管理 </el-tag>
+            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" v-if="$store.state.isManagerMode" @click="exitSecureMode"> 退出管理模式 </el-tag>
           </div>
         </div>
         <div class="setting-wrapper" v-if="!$store.state.isSecureMode || $store.state.userInfo.enableWebdav">
           <div class="setting-title" v-show="$store.getters.hasLogin"> WebDAV </div>
           <div class="setting-item">
-            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" @click="showFileManagerDialog('__WEBDAV__', 'WebDAV文件管理')"> 文件管理 </el-tag>
-            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" @click="backupToWebdav"> 保存备份 </el-tag>
+            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="showFileManagerDialog('__WEBDAV__', 'WebDAV文件管理')"> 文件管理 </el-tag>
+            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="backupToWebdav"> 保存备份 </el-tag>
           </div>
         </div>
         <div class="setting-wrapper">
           <div class="setting-title"> 本地缓存 <span class="right-text">{{localCacheStats.total}}</span></div>
           <div class="setting-item">
-            <el-tag type="info" :effect="$store.getters.isNight ? 'dark' : 'light'" class="setting-btn" @click="clearCache('bookSourceList')"> 清空书源缓存 <span>{{localCacheStats.bookSourceList}}</span></el-tag>
-            <el-tag type="info" :effect="$store.getters.isNight ? 'dark' : 'light'" class="setting-btn" @click="clearCache('rssSources')"> 清空RSS源缓存 <span>{{localCacheStats.rssSources}}</span></el-tag>
-            <el-tag type="info" :effect="$store.getters.isNight ? 'dark' : 'light'" class="setting-btn" @click="clearCache('chapterList')"> 清空章节列表缓存 <span>{{localCacheStats.chapterList}}</span></el-tag>
-            <el-tag type="info" :effect="$store.getters.isNight ? 'dark' : 'light'" class="setting-btn" @click="clearCache('chapterContent')"> 清空章节内容缓存 <span>{{localCacheStats.chapterContent}}</span></el-tag>
-            <el-tag type="info" :effect="$store.getters.isNight ? 'dark' : 'light'" class="setting-btn" @click="clearCache('ttsData')"> 清空TTS缓存 <span>{{localCacheStats.ttsData}}</span></el-tag>
+            <el-tag type="info" :effect="$store.getters.isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="clearCache('bookSourceList')"> 清空书源缓存 <span>{{localCacheStats.bookSourceList}}</span></el-tag>
+            <el-tag type="info" :effect="$store.getters.isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="clearCache('rssSources')"> 清空RSS源缓存 <span>{{localCacheStats.rssSources}}</span></el-tag>
+            <el-tag type="info" :effect="$store.getters.isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="clearCache('chapterList')"> 清空章节列表缓存 <span>{{localCacheStats.chapterList}}</span></el-tag>
+            <el-tag type="info" :effect="$store.getters.isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="clearCache('chapterContent')"> 清空章节内容缓存 <span>{{localCacheStats.chapterContent}}</span></el-tag>
+            <el-tag type="info" :effect="$store.getters.isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="clearCache('ttsData')"> 清空TTS缓存 <span>{{localCacheStats.ttsData}}</span></el-tag>
           </div>
         </div>
       </div>
@@ -112,13 +112,13 @@
     <div class="shelf-wrapper" :class="isWebApp && !isNight ? 'status-bar-light-bg' : ''" ref="shelfWrapper" @click="hideMenu">
       <div class="shelf-title">
         <i class="el-icon-menu" v-if="$store.getters.isNormalPage && collapseMenu" role="button" tabindex="0" title="搜索与设置" aria-label="打开搜索与设置面板" @click.stop="toggleMenu" @keydown.enter.prevent="toggleMenu" @keydown.space.prevent="toggleMenu"></i> {{ isSearchResult ? isExploreResult ? "探索" : isShowSearchBookSourceListDesc ? "书源" : "搜索" : "书架" }} ({{ bookList.length }})
-        <div class="title-btn" v-if="$store.getters.isNormalPage && isSearchResult" @click="backToShelf"> 书架 </div>
-        <div class="title-btn" v-if="$store.getters.isNormalPage && isSearchResult && !isShowSearchBookSourceListDesc" @click="loadMore"><i class="el-icon-loading" v-if="loadingMore"></i> {{ loadingMore ? "加载中..." : "加载更多" }} </div>
-        <div class="title-btn" v-if="$store.getters.isNormalPage && isSearchResult && isShowSearchBookSourceListDesc" @click="displaySearchResult"> {{ "返回搜索" }} </div>
-        <div class="title-btn" v-if="$store.getters.isNormalPage && !isSearchResult" @click="showBookEditButton = !showBookEditButton"> {{ showBookEditButton ? "取消" : "编辑" }} </div>
-        <div class="title-btn" v-if="!isSearchResult" @click="refreshShelf"><i class="el-icon-loading" v-if="refreshLoading"></i> {{ refreshLoading ? "刷新中..." : "刷新" }} </div>
-        <div class="title-btn" v-if="$store.getters.isNormalPage && !isSearchResult" @click="showRssDialog"> RSS </div>
-        <div class="title-btn" @click="showExplorePop" v-if="$store.getters.isNormalPage && !(isSearchResult && !isExploreResult)"> 书海 </div>
+        <div class="title-btn" tabindex="0" role="button" v-if="$store.getters.isNormalPage && isSearchResult" @click="backToShelf"> 书架 </div>
+        <div class="title-btn" tabindex="0" role="button" v-if="$store.getters.isNormalPage && isSearchResult && !isShowSearchBookSourceListDesc" @click="loadMore"><i class="el-icon-loading" v-if="loadingMore"></i> {{ loadingMore ? "加载中..." : "加载更多" }} </div>
+        <div class="title-btn" tabindex="0" role="button" v-if="$store.getters.isNormalPage && isSearchResult && isShowSearchBookSourceListDesc" @click="displaySearchResult"> {{ "返回搜索" }} </div>
+        <div class="title-btn" tabindex="0" role="button" v-if="$store.getters.isNormalPage && !isSearchResult" @click="showBookEditButton = !showBookEditButton"> {{ showBookEditButton ? "取消" : "编辑" }} </div>
+        <div class="title-btn" tabindex="0" role="button" v-if="!isSearchResult" @click="refreshShelf"><i class="el-icon-loading" v-if="refreshLoading"></i> {{ refreshLoading ? "刷新中..." : "刷新" }} </div>
+        <div class="title-btn" tabindex="0" role="button" v-if="$store.getters.isNormalPage && !isSearchResult" @click="showRssDialog"> RSS </div>
+        <div class="title-btn" tabindex="0" role="button" @click="showExplorePop" v-if="$store.getters.isNormalPage && !(isSearchResult && !isExploreResult)"> 书海 </div>
         <el-input v-if="showBookEditButton" v-model="keyword" placeholder="搜索书架" size="mini"></el-input>
       </div>
       <div class="book-group-wrapper" v-if="!isSearchResult">

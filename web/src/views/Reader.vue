@@ -417,7 +417,7 @@
                   @change="changeSpeechRate"
                 ></el-slider>
               </div>
-              <span class="setting-btn" @click="changeSpeechRate(1)">重置</span>
+              <span class="setting-btn" tabindex="0" role="button" @click="changeSpeechRate(1)">重置</span>
             </div>
             <div class="progress" v-show="ttsType !== 'httpTTS'">
               <span class="progress-tip">语调</span>
@@ -431,7 +431,7 @@
                   @change="changeSpeechPitch"
                 ></el-slider>
               </div>
-              <span class="setting-btn" @click="changeSpeechPitch(1)"
+              <span class="setting-btn" tabindex="0" role="button" @click="changeSpeechPitch(1)"
                 >重置</span
               >
             </div>
@@ -447,7 +447,7 @@
                   @change="changeSpeechMinutes"
                 ></el-slider>
               </div>
-              <span class="setting-btn">{{ speechMinutes }}分钟</span>
+              <span class="setting-btn" tabindex="0" role="button">{{ speechMinutes }}分钟</span>
             </div>
           </div>
         </div>

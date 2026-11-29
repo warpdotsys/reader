@@ -6,10 +6,10 @@
   >
     <div class="settings-title">
       设置
-      <div class="title-btn" @click="resetConfig">重置</div>
-      <div class="title-btn" @click="restoreConfig">同步</div>
-      <div class="title-btn" @click="backupConfig">保存</div>
-      <div class="title-btn" @click="toggleNotAutoSync">
+      <div class="title-btn" tabindex="0" role="button" @click="resetConfig">重置</div>
+      <div class="title-btn" tabindex="0" role="button" @click="restoreConfig">同步</div>
+      <div class="title-btn" tabindex="0" role="button" @click="backupConfig">保存</div>
+      <div class="title-btn" tabindex="0" role="button" @click="toggleNotAutoSync">
         {{ notAutoSync ? "自动同步" : "取消自动同步" }}
       </div>
     </div>

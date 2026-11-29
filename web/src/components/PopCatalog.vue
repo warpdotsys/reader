@@ -31,7 +31,7 @@
           isSearching ? "取消" : "搜索"
         }}</span>
       </div>
-      <div class="title-btn" v-show="isSearching">
+      <div class="title-btn" tabindex="0" role="button" v-show="isSearching">
         <el-input
           class="booksource-filter-input"
           size="mini"

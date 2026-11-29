@@ -454,6 +454,28 @@ export default {
       `${window.innerHeight * 0.01}px`
     );
     window.reader = this;
+
+    /* 键盘激活：.setting-btn / .title-btn 在模板里统一加了
+       tabindex="0" role="button"，但它们有的是 el-tag 渲染的 span、
+       有的是 div，浏览器不会自己把 Enter/Space 变成 click。
+       这里用一个全局监听器统一处理，避免在 50 个元素上各绑一遍。
+       （Vue 2 的 @click 是 addEventListener，所以 el.click() 能触发它。） */
+    this._kbActivate = (e) => {
+      if (e.key !== "Enter" && e.key !== " " && e.key !== "Spacebar") return;
+      const t = e.target;
+      if (!t || typeof t.matches !== "function") return;
+      if (!t.matches(".setting-btn, .title-btn")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      t.click();
+    };
+    document.addEventListener("keydown", this._kbActivate);
+  },
+  beforeDestroy() {
+    if (this._kbActivate) {
+      document.removeEventListener("keydown", this._kbActivate);
+      this._kbActivate = null;
+    }
   },
   computed: {
     isNight() {
