@@ -3556,11 +3556,27 @@ export default {
 
       .title-btn {
         font-size: 14px;
+        /* 原来是 line-height: 28px，实测点击区只有 28x28 ——
+           手机上手抖点不中。用 padding 把高度撑到 44，
+           再用负 margin 把这 8px 的额外高度抵掉，视觉行高不变。 */
         line-height: 28px;
+        padding: 8px 3px;
+        margin-top: -8px;
+        margin-bottom: -8px;
         float: right;
         cursor: pointer;
         user-select: none;
         margin-left: 10px;
+        border-radius: var(--radius-sm);
+        transition: background-color 0.14s var(--ease-out-soft);
+
+        &:hover {
+          background-color: var(--c-bg-soft);
+        }
+
+        &:active {
+          background-color: var(--c-primary-weak);
+        }
 
         >>>.el-icon-loading {
           font-size: 16px;
