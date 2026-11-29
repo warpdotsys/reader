@@ -193,6 +193,12 @@ module.exports = {
     }),
   ],
   optimization: {
+    /* webpack 4 默认 moduleIds 是 'natural' —— 按模块被解析到的顺序编号。
+       这个顺序在 Windows 上不稳定（受文件系统读取顺序影响），
+       同样的源码两次构建会得到不同的模块 ID，进而 contenthash 也不同。
+       改成 'hashed'：ID 由模块路径的哈希决定，与解析顺序无关。 */
+    moduleIds: 'hashed',
+    chunkIds: 'named',
     splitChunks: {
       cacheGroups: {
         // 业务代码里被两个及以上路由 chunk 共用的模块（如 VirtList），
