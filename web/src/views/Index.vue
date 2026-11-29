@@ -3328,7 +3328,9 @@ export default {
     padding-top: env(safe-area-inset-top) !important;
 
     .navigation-inner-wrapper {
-      padding: 48px 36px 66px 36px;
+      /* 48/36 的留白在 260px 宽的侧栏里太奢侈，可用宽度只剩 188px，
+         下拉框和按钮都被挤窄。收到 32/20，可用宽度提到 220px。 */
+      padding: 32px 20px 56px 20px;
       height: 100%;
       overflow-y: auto;
       box-sizing: border-box;
