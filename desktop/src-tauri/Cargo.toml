@@ -1,6 +1,6 @@
 [package]
 name = "reader-desktop"
-version = "3.2.17"
+version = "3.2.18"
 description = "Reader 桌面客户端"
 authors = ["reader"]
 edition = "2021"

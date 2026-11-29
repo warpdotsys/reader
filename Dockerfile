@@ -3,7 +3,7 @@
 # 两阶段：JDK 21 打 bootJar → JRE 21 运行。
 #
 # 构建：
-#   docker build -t reader:3.2.17 .
+#   docker build -t reader:3.2.18 .
 #
 # 敏感配置（secureKey / inviteCode / 账号 / 代理密码）一律不进镜像，
 # 运行时用 -e 或 compose 的 env_file 传入。参见 README「部署」一节。
@@ -43,7 +43,7 @@ ENV TZ=Asia/Shanghai \
 
 WORKDIR /app
 
-COPY --from=build /src/build/libs/reader-pro-3.2.14.jar /app/bin/reader.jar
+COPY --from=build /src/build/libs/reader-3.2.17.jar /app/bin/reader.jar
 
 # 数据目录外挂：books / covers / cache / logs / 用户数据都在这里
 VOLUME ["/storage"]

@@ -83,9 +83,12 @@ module.exports = {
       'process.env.VUE_APP_APP_VERSION': JSON.stringify(
         'v' +
           (() => {
+            // 版本号唯一源头是 gradle.properties（build.gradle.kts 也从那里读）
             try {
-              const g = require('fs').readFileSync(require('path').join(__dirname, '..', 'build.gradle.kts'), 'utf-8')
-              const m = g.match(/^version\s*=\s*"([^"]+)"/m)
+              const fs = require('fs')
+              const path = require('path')
+              const gp = path.join(__dirname, '..', 'gradle.properties')
+              const m = fs.readFileSync(gp, 'utf-8').match(/^version=([0-9.]+)$/m)
               return m ? m[1] : '0.0.0'
             } catch (e) {
               return '0.0.0'

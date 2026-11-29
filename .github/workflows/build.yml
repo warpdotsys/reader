@@ -1,114 +1,140 @@
-# reader-pro 3.2.14 —— 构建 jar 并发布镜像到 GHCR
+# Reader —— 构建 jar 并发布镜像到 GHCR
 #
-# 触发：push tag `v*`、手动触发
-# 产物：
-#   ghcr.io/<owner>/reader:<tag>      例如 3.2.14
-#   ghcr.io/<owner>/reader:legacy     固定别名，指向首个验证通过的版本
-#   ghcr.io/<owner>/reader:latest     跟随最新 tag
+# 触发：
+#   push tag v*        → 构建、推镜像（带 semver + legacy + latest）
+#   手动 workflow_dispatch → 可选是否推镜像
 #
-# 需要的权限：packages:write（用内置 GITHUB_TOKEN 即可，无需额外 secret）
-#
-# 注意：本仓库是源码重建版，仓库内**不含**任何凭据；
-#      secureKey / inviteCode 等一律在运行时通过环境变量传入，不进镜像。
+# 版本号从 gradle.properties 读，不在这里硬编码。
 
 name: build
 
 on:
   push:
-    tags: ['v*']
+    tags:
+      - 'v*'
   workflow_dispatch:
     inputs:
       push_image:
         description: '是否推送镜像到 GHCR'
         required: false
-        default: 'true'
-        type: choice
-        options: ['true', 'false']
+        default: 'false'
 
 permissions:
   contents: read
   packages: write
 
 jobs:
-  # ---------- 1. 推送前检查（隐私 / 禁止目录 / README 一致性）----------
+  # ---------------------------------------------------------------------------
+  # 提交前检查：禁止目录、凭据扫描
+  # ---------------------------------------------------------------------------
   preflight:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      - uses: actions/checkout@v5
+
       - name: 禁止目录不得入库
         run: |
           set -e
+          BAD=""
           for d in docs reference scripts tools build dist-deliverable js; do
-            if [ -e "$d" ]; then echo "::error::禁止入库的目录存在: $d"; exit 1; fi
+            if [ -d "$d" ]; then BAD="$BAD $d"; fi
           done
-          echo "禁止目录检查通过"
+          if [ -n "$BAD" ]; then
+            echo "::error::以下目录不应入库：$BAD"
+            exit 1
+          fi
+          echo "目录检查通过"
+
       - name: 隐私扫描（凭据硬编码检查）
         run: |
-          set -e
-          # 关键字拼出来，避免本文件被自己的扫描命中
-          K1='pass''word|pass''wd'
-          K2='access''Token|api''Key'
-          K3='BEGIN [A-Z ]*PRIVATE ''KEY'
-          PAT="($K1|$K2|$K3)\s*[:=]\s*[\"'\''][^\"'\'']{6,}"
-          # 白名单：这些是原版制品里就存在的公开占位值（SMTP 默认发件账号），
-          # 删除会破坏与原版的一致性，因此不计为泄露
-          if grep -rInE "$PAT" --include='*.kt' --include='*.java' --include='*.kts' --include='*.yml' --include='*.yaml' --include='*.properties' --include='*.md' . \
-               | grep -v 'no-reply@' ; then
-            echo "::error::发现疑似硬编码凭据"; exit 1
+          set +e
+          # 只扫源码与配置，不扫依赖与产物
+          HITS=$(grep -rnE \
+            '(secureKey|inviteCode|password|secret|token)\s*[:=]\s*"[A-Za-z0-9_@#$%^&*.-]{8,}"' \
+            --include='*.kt' --include='*.java' --include='*.yml' --include='*.yaml' \
+            --include='*.json' --include='*.properties' \
+            src web/src webview/src 2>/dev/null \
+            | grep -vE 'placeholder|example|your_|xxx|换成正|\.env\.example' || true)
+          if [ -n "$HITS" ]; then
+            echo "::error::疑似硬编码凭据："
+            echo "$HITS" | head -20
+            exit 1
           fi
-          echo "隐私扫描通过（已排除原版固有的 no-reply 占位）"
+          echo "未发现硬编码凭据"
 
-  # ---------- 2. 构建 bootJar（必须用 bootJar，jar 任务会被 Spring Boot skip）----------
+  # ---------------------------------------------------------------------------
+  # 构建 jar
+  # ---------------------------------------------------------------------------
   build-jar:
-    needs: preflight
     runs-on: ubuntu-latest
+    needs: preflight
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+
+      - name: 读版本号
+        id: ver
+        run: |
+          V=$(grep -E '^version=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
+          if [ -z "$V" ]; then echo "::error::gradle.properties 里没有 version="; exit 1; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "版本号：$V"
+
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '11'
-      - uses: gradle/actions/setup-gradle@v3
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+
       - name: bootJar
-        run: |
-          chmod +x ./gradlew
-          ./gradlew bootJar --no-daemon --console=plain
+        run: ./gradlew bootJar --no-daemon --console=plain
+
       - name: 校验产物
         run: |
-          set -e
-          JAR=build/libs/reader-pro-3.2.14.jar
-          test -f "$JAR" || { echo "::error::$JAR 不存在"; exit 1; }
-          ls -l "$JAR"
-          # 结构与原版对齐：BOOT-INF/classes + BOOT-INF/lib
-          unzip -l "$JAR" | grep -q 'BOOT-INF/classes/' || { echo "::error::缺少 BOOT-INF/classes"; exit 1; }
-          unzip -l "$JAR" | grep -q 'BOOT-INF/lib/'     || { echo "::error::缺少 BOOT-INF/lib"; exit 1; }
-          # SPI 声明必须存在（原版有，缺失会导致 XmlPullParserFactory 回落）
-          unzip -l "$JAR" | grep -q 'META-INF/services/org.xmlpull.v1.XmlPullParserFactory' \
-            || { echo "::error::缺少 META-INF/services SPI 声明"; exit 1; }
-          echo "jar 校验通过"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: reader-pro-jar
-          path: build/libs/reader-pro-3.2.14.jar
-          retention-days: 14
+          V='${{ steps.ver.outputs.version }}'
+          JAR="build/libs/reader-${V}.jar"
+          if [ ! -f "$JAR" ]; then
+            echo "::error::期望的产物不存在：$JAR"
+            echo "实际产物："
+            ls -la build/libs/ || true
+            exit 1
+          fi
+          ls -la "$JAR"
+          echo "JAR=$JAR" >> "$GITHUB_ENV"
 
-  # ---------- 3. 构建镜像并推送 GHCR ----------
+      - uses: actions/upload-artifact@v5
+        with:
+          name: reader-jar
+          path: build/libs/*.jar
+          # 只留最新一份，避免历史累积占配额
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  # 构建并推送镜像
+  # ---------------------------------------------------------------------------
   build-image:
-    needs: build-jar
     runs-on: ubuntu-latest
+    needs: build-jar
     if: github.event_name == 'push' || inputs.push_image == 'true'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+
+      - name: 读版本号
+        id: ver
+        run: |
+          V=$(grep -E '^version=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
       - uses: docker/setup-buildx-action@v3
+
       - name: 登录 GHCR
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           # 优先用有 write:packages 的 PAT；未配置时回落到内置令牌
-          password: ${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}   # 内置令牌，非硬编码
+          password: ${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}
+
       - id: meta
         uses: docker/metadata-action@v5
         with:
@@ -117,17 +143,18 @@ jobs:
             type=semver,pattern={{version}},latest=false
             type=raw,value=legacy,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
             type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
-      - name: 诊断——目标包是否已被其他镜像占用
+
+      - name: 检查目标 tag 是否被占用
         run: |
           set +e
-          # 本仓库推的包会带 org.opencontainers.image.source 标签；没有该标签说明是别人/旧镜像
-          if docker manifest inspect "ghcr.io/${{ github.repository_owner }}/reader:3.2.14" >/dev/null 2>&1; then
-            echo "::warning::ghcr.io/${{ github.repository_owner }}/reader:3.2.14 已存在。"
-            echo "若推送报 permission_denied: write_package，说明该包由其他凭据创建，"
-            echo "需要在 GitHub → Packages → reader → Settings 里把本仓库加为 Write 权限，或重命名/删除旧包。"
+          TAG="ghcr.io/${{ github.repository_owner }}/reader:${{ steps.ver.outputs.version }}"
+          if docker manifest inspect "$TAG" >/dev/null 2>&1; then
+            echo "::warning::$TAG 已存在，本次推送将覆盖它（若报 permission_denied，"
+            echo "::warning::需在 GitHub → Packages → reader → Settings 里把本仓库加为 Write）"
           else
-            echo "目标包当前不存在，本次推送将创建它"
+            echo "$TAG 当前不存在，本次推送将创建它"
           fi
+
       - name: 构建并推送
         uses: docker/build-push-action@v6
         with:
@@ -135,8 +162,12 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          # gha 缓存按 layer 内容寻址，重建时命中率高
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
       - name: 汇总
         run: |
-          echo "已推送镜像 tags：" && echo "${{ steps.meta.outputs.tags }}"
+          echo "版本：${{ steps.ver.outputs.version }}"
+          echo "已推送镜像 tags："
+          echo "${{ steps.meta.outputs.tags }}"

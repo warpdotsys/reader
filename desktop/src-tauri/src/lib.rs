@@ -9,6 +9,7 @@
 mod config;
 mod java;
 mod server;
+mod window;
 
 use config::LauncherConfig;
 use server::ServerState;
@@ -100,7 +101,8 @@ pub fn run() {
             server_url
         ])
         .setup(|app| {
-            let cfg = config::load();
+            // 记住的尺寸/位置覆盖配置里的固定值
+            let cfg = window::apply_remembered(config::load());
             let jar = jar_path(app.handle())?;
 
             // 端口上已经有服务（比如手动起的容器），就不再重复拉一份
@@ -144,6 +146,12 @@ pub fn run() {
         .on_window_event(|window, event| {
             // 关窗时收掉 java 进程，否则会留下孤儿
             if let tauri::WindowEvent::Destroyed = event {
+                // 先把窗口尺寸/位置存下来，再收进程
+                if let Some(w) = window.app_handle().get_webview_window("main") {
+                    if let Err(e) = window::remember(&w) {
+                        eprintln!("[window] 保存窗口状态失败: {e}");
+                    }
+                }
                 if let Some(state) = window.app_handle().try_state::<ServerState>() {
                     state.stop();
                 }

@@ -5,4 +5,4 @@ pluginManagement {
     }
 }
 
-rootProject.name = "reader-pro"
+rootProject.name = "reader"
