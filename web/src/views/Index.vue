@@ -336,10 +336,10 @@ const BookList = {
   template: `
     <div class="wrapper">
       <div class="book" v-for="book in bookList" :key="book.bookUrl" :style="showNavigation ? { minWidth: '360px !important' } : {}">
-        <div class="cover-img" @click.stop="$emit('showBookInfoDialog', book)">
+        <div class="cover-img" tabindex="0" role="button" :aria-label="'查看《' + book.name + '》的详情'" @click.stop="$emit('showBookInfoDialog', book)" @keydown.enter.prevent.stop="$emit('showBookInfoDialog', book)" @keydown.space.prevent.stop="$emit('showBookInfoDialog', book)">
           <el-image ref="bookCoverList" class="cover" :src="getCover(getBookCoverUrl(book), true)" fit="cover" lazy><div slot="error" class="cover-fallback"><span class="cf-title">{{ book.name }}</span></div></el-image>
         </div>
-        <div class="info" @click.stop="$emit('toDetail', book)">
+        <div class="info" tabindex="0" role="button" :aria-label="'阅读《' + book.name + '》'" @click.stop="$emit('toDetail', book)" @keydown.enter.prevent.stop="$emit('toDetail', book)" @keydown.space.prevent.stop="$emit('toDetail', book)">
           <div class="book-operation">
             <i class="el-icon-close" v-if="!isSearchResult && showBookEditButton" @click.stop="$emit('deleteBook', book)"></i>
             <i class="el-icon-edit" v-if="!isSearchResult && showBookEditButton" @click.stop="$emit('editBook', book)"></i>
@@ -422,7 +422,12 @@ const BookVirtualList = {
         <template slot-scope="{ itemData }">
           <div
             class="cover-img"
+            tabindex="0"
+            role="button"
+            :aria-label="'查看《' + itemData.name + '》的详情'"
             @click.stop="$emit('showBookInfoDialog', itemData)"
+            @keydown.enter.prevent.stop="$emit('showBookInfoDialog', itemData)"
+            @keydown.space.prevent.stop="$emit('showBookInfoDialog', itemData)"
           >
             <el-image
               ref="bookCoverList"
@@ -436,7 +441,7 @@ const BookVirtualList = {
               </div>
             </el-image>
           </div>
-          <div class="info" @click.stop="$emit('toDetail', itemData)">
+          <div class="info" tabindex="0" role="button" :aria-label="'阅读《' + itemData.name + '》'" @click.stop="$emit('toDetail', itemData)" @keydown.enter.prevent.stop="$emit('toDetail', itemData)" @keydown.space.prevent.stop="$emit('toDetail', itemData)">
             <div class="book-operation">
               <i
                 class="el-icon-close"
