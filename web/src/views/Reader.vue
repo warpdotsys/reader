@@ -5040,8 +5040,12 @@ html.mobile-scroll-read::-webkit-scrollbar
       box-shadow: none !important;
     }
     .el-radio-button__inner {
-      background-color: var(--c-text-disabled);
-      border-color: var(--c-text-disabled);
+      /* 原来用 --c-text-disabled(#555) 当背景和边框 —— 那是文字色，
+         在 #121212 的底上比页面本身还亮，一列选项像一排灰块。
+         未选中态应该是 background 用 elevated 一档、边框用 border。 */
+      background-color: var(--c-bg-elevated);
+      border-color: var(--c-border);
+      color: var(--c-text-secondary);
     }
     .el-radio-button__inner:hover {
       color: var(--c-link);
