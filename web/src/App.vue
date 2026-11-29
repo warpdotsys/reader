@@ -1974,6 +1974,31 @@ body .lang {
   }
 }
 
+
+/* 真实封面也加一点书脊感：左侧一道内阴影模拟书脊折角，
+   右侧极淡的一道模拟背面收光。不加这两道的话，封面就是一张贴图。 */
+#app .cover-img .el-image__inner,
+#app .wrapper .book .el-image__inner {
+  box-shadow:
+    inset 7px 0 12px -8px rgba(0, 0, 0, 0.6),
+    inset -2px 0 6px -3px rgba(0, 0, 0, 0.35);
+}
+
+/* 封面悬停时极轻微提亮，作为可点击的暗示（原则 1） */
+#app .cover-img:hover .el-image__inner {
+  filter: brightness(1.06);
+}
+
+#app .cover-img .el-image__inner {
+  transition: filter 0.16s var(--ease-out-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #app .cover-img .el-image__inner {
+    transition-duration: 0.01ms !important;
+  }
+}
+
 </style>
 <style lang="stylus">
 .popper-component {
