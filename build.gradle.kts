@@ -215,3 +215,31 @@ tasks.register("verifyDependencyParity") {
 tasks.named("check") {
     dependsOn("verifyDependencyParity")
 }
+
+// ---------------------------------------------------------------------------
+// 桌面端打包资源同步
+//
+// Tauri 的 bundle.resources 指向 desktop/resources/reader.jar。
+// 用一个任务把它接到 bootJar 上，避免出现「jar 升级了但桌面端还打包旧版本」
+// 这种手工同步漏掉的情况。
+//
+// 首次构建 or jar 变化时自动拷，未变化则跳过（Gradle 增量）。
+// ---------------------------------------------------------------------------
+val syncDesktopJar by tasks.registering(Copy::class) {
+    group = "distribution"
+    description = "把 bootJar 产物同步到 desktop/resources/reader.jar"
+
+    val jarTask = tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar")
+    from(jarTask.flatMap { it.archiveFile })
+    into(layout.projectDirectory.dir("desktop/resources"))
+    rename { "reader.jar" }
+
+    // 目标目录不存在时自动建
+    doFirst {
+        layout.projectDirectory.dir("desktop/resources").asFile.mkdirs()
+    }
+}
+
+tasks.named("bootJar") {
+    finalizedBy(syncDesktopJar)
+}
