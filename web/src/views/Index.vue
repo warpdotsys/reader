@@ -3535,6 +3535,23 @@ export default {
 
       .el-icon-menu {
         cursor: pointer;
+        /* 实测图标本身只有 20x20，手机上很难点中（无障碍要求 ≥44px）。
+           用 padding 扩点击区、负 margin 抵掉布局位移，
+           视觉位置与大小都不变，只有可点范围变大。
+           顺带补 hover / active 反馈（原则 1 与 10）。 */
+        display: inline-block;
+        padding: 12px;
+        margin: -12px;
+        border-radius: var(--radius-md);
+        transition: background-color 0.14s var(--ease-out-soft);
+
+        &:hover {
+          background-color: var(--c-bg-soft);
+        }
+
+        &:active {
+          background-color: var(--c-primary-weak);
+        }
       }
 
       .title-btn {
