@@ -1166,6 +1166,95 @@ export default {
   }
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Element 组件的夜间补丁                                              */
+/*                                                                     */
+/* Element 的 message / notification / dialog 默认是浅色底，           */
+/* 在 body.night-theme 下不会自动变深 —— 实测夜间弹出的              */
+/* 「请登录后使用」还是一片白底粉红边框，非常突兀。                    */
+/*                                                                     */
+/* 这里只补最常出现的几个组件，颜色全部走 token。                      */
+/* ------------------------------------------------------------------ */
+.night-theme .el-message,
+.night-theme .el-message-box,
+.night-theme .el-notification {
+  background-color: var(--c-bg-elevated);
+  border-color: var(--c-border);
+  color: var(--c-text);
+}
+
+.night-theme .el-message__content,
+.night-theme .el-notification__content,
+.night-theme .el-message-box__message,
+.night-theme .el-message-box__title {
+  color: var(--c-text);
+}
+
+.night-theme .el-message-box__headerbtn .el-message-box__close {
+  color: var(--c-text-tertiary);
+}
+
+.night-theme .el-message--success {
+  background-color: color-mix(in srgb, var(--c-success) 12%, var(--c-bg-elevated));
+  border-color: color-mix(in srgb, var(--c-success) 30%, transparent);
+}
+.night-theme .el-message--warning {
+  background-color: color-mix(in srgb, var(--c-warning) 12%, var(--c-bg-elevated));
+  border-color: color-mix(in srgb, var(--c-warning) 30%, transparent);
+}
+.night-theme .el-message--error {
+  background-color: color-mix(in srgb, var(--c-danger) 12%, var(--c-bg-elevated));
+  border-color: color-mix(in srgb, var(--c-danger) 30%, transparent);
+}
+.night-theme .el-message--info {
+  background-color: var(--c-bg-elevated);
+  border-color: var(--c-border);
+}
+
+/* 夜间下 select / dropdown / popover 的浮层也是浅色 */
+.night-theme .el-select-dropdown,
+.night-theme .el-dropdown-menu,
+.night-theme .el-popover {
+  background-color: var(--c-bg-elevated);
+  border-color: var(--c-border);
+}
+.night-theme .el-select-dropdown__item,
+.night-theme .el-dropdown-menu__item {
+  color: var(--c-text);
+}
+.night-theme .el-select-dropdown__item.hover,
+.night-theme .el-select-dropdown__item:hover,
+.night-theme .el-dropdown-menu__item:not(.is-disabled):hover {
+  background-color: var(--c-bg-soft);
+}
+
+/* 夜间下的 popper 箭头 */
+.night-theme .el-popper[x-placement^="bottom"] .popper__arrow,
+.night-theme .el-popper[x-placement^="bottom"] .popper__arrow::after {
+  border-bottom-color: var(--c-bg-elevated);
+}
+.night-theme .el-popper[x-placement^="top"] .popper__arrow,
+.night-theme .el-popper[x-placement^="top"] .popper__arrow::after {
+  border-top-color: var(--c-bg-elevated);
+}
+
+/* 夜间下的表格 */
+.night-theme .el-table,
+.night-theme .el-table tr,
+.night-theme .el-table th.el-table__cell,
+.night-theme .el-table td.el-table__cell {
+  background-color: var(--c-bg);
+  color: var(--c-text);
+  border-bottom-color: var(--c-border-soft);
+}
+.night-theme .el-table th.el-table__cell {
+  background-color: var(--c-bg-soft);
+}
+.night-theme .el-table--enable-row-hover .el-table__body tr:hover > td.el-table__cell {
+  background-color: var(--c-bg-soft);
+}
+
 </style>
 <style lang="stylus">
 .popper-component {
