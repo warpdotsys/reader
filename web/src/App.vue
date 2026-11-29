@@ -1719,6 +1719,84 @@ body.night-theme #app .el-image__placeholder {
   color: var(--c-primary);
 }
 
+
+/* ------------------------------------------------------------------ */
+/* 把 Element 的默认主色统一成项目主色                                  */
+/*                                                                     */
+/* Element 的 @color-primary 是 #409EFF（蓝），而项目自己的主色是      */
+/* #ed4259（红）。两者同时出现的结果是：标题、选中态、边框用红，      */
+/* 主按钮和文字按钮用蓝 —— 一个界面里两种「主色」。                    */
+/*                                                                     */
+/* 实测对比度：                                                        */
+/*   白字 / #409EFF = 2.88:1   ← 不达 AA                              */
+/*   白字 / #ed4259 = 3.85:1   ← 仍不达 AA                            */
+/*   白字 / #d33549 = 4.84:1   ← 达 AA（--c-primary-active）           */
+/*                                                                     */
+/* 所以主按钮底色用 --c-primary-active，hover 时提亮到 --c-primary。    */
+/* ------------------------------------------------------------------ */
+#app .el-button--primary {
+  background-color: var(--c-primary-active);
+  border-color: var(--c-primary-active);
+  color: #fff;
+}
+
+#app .el-button--primary:hover,
+#app .el-button--primary:focus {
+  background-color: var(--c-primary);
+  border-color: var(--c-primary);
+}
+
+#app .el-button--primary:active {
+  background-color: var(--c-primary-active);
+  border-color: var(--c-primary-active);
+}
+
+/* 文字按钮：Element 用蓝色，统一成项目的 link 色 */
+#app .el-button--text {
+  color: var(--c-link);
+}
+
+#app .el-button--text:hover,
+#app .el-button--text:focus {
+  color: var(--c-link-hover);
+}
+
+/* 夜间的主色本身偏亮（#ed4259），在深底上做文字只有 4.08:1，
+   用 hover 档 #f26579 才能过 AA */
+body.night-theme #app .el-tabs__item.is-active,
+body.night-theme .el-tabs__item.is-active {
+  color: var(--c-primary-hover);
+}
+
+/* ------------------------------------------------------------------ */
+/* 分页（夜间漏掉了，实测「共 2885 条」是 #606266 on #222 = 2.54:1） */
+/* ------------------------------------------------------------------ */
+.night-theme .el-pagination,
+.night-theme .el-pagination button,
+.night-theme .el-pagination span,
+.night-theme .el-pagination .el-pager li {
+  color: var(--c-text-secondary);
+  background-color: transparent;
+}
+
+.night-theme .el-pagination .el-pager li.active {
+  color: var(--c-primary-hover);
+}
+
+.night-theme .el-pagination .el-pager li:hover {
+  color: var(--c-text);
+}
+
+.night-theme .el-pagination button:disabled {
+  color: var(--c-text-disabled);
+}
+
+/* 加载更多 / 空状态这类 Element 内建文案 */
+.night-theme .el-table__empty-text,
+.night-theme .el-select-dropdown__empty {
+  color: var(--c-text-tertiary);
+}
+
 </style>
 <style lang="stylus">
 .popper-component {
