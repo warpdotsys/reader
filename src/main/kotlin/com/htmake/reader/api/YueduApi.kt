@@ -75,12 +75,20 @@ open class YueduApi : RestVerticle() {
            所以：这两个路径单独注册一条不缓存的 handler，放在兜底的通配路由
            之前（Vert.x 按注册顺序匹配）。其余静态资源文件名带 hash，
            用默认的 immutable 长缓存是正确且高效的。 */
+        val noCacheHeader = io.vertx.core.Handler<RoutingContext> { ctx ->
+            ctx.response().putHeader(
+                "Cache-Control",
+                "no-cache, no-store, must-revalidate"
+            )
+            ctx.response().putHeader("Pragma", "no-cache")
+            ctx.next()
+        }
         val noCacheStatic = StaticHandler.create("web")
             .setDefaultContentEncoding("UTF-8")
             .setCachingEnabled(false)
-        router.route("/").handler(noCacheStatic)
-        router.route("/index.html").handler(noCacheStatic)
-        router.route("/service-worker.js").handler(noCacheStatic)
+        router.route("/").handler(noCacheHeader).handler(noCacheStatic)
+        router.route("/index.html").handler(noCacheHeader).handler(noCacheStatic)
+        router.route("/service-worker.js").handler(noCacheHeader).handler(noCacheStatic)
         router.route("/*").handler(StaticHandler.create("web").setDefaultContentEncoding("UTF-8"))
         val assetsDir = getWorkDir("storage", "assets")
         val assetsDirFile = File(assetsDir)
