@@ -38,7 +38,7 @@ desktop/                      桌面客户端（Tauri 2）
 
 ```bash
 ./gradlew bootJar
-# 产物：build/libs/reader-pro-3.2.16.jar
+# 产物：build/libs/reader-pro-3.2.17.jar
 ```
 
 `bootJar` 结束后会自动把产物同步到 `desktop/resources/reader.jar`（`syncDesktopJar` 任务），
@@ -47,14 +47,14 @@ desktop/                      桌面客户端（Tauri 2）
 ### 运行
 
 ```bash
-java -jar build/libs/reader-pro-3.2.16.jar
+java -jar build/libs/reader-pro-3.2.17.jar
 # 默认 http://localhost:8080
 ```
 
 指定端口与数据目录：
 
 ```bash
-java -jar reader-pro-3.2.16.jar \
+java -jar reader-pro-3.2.17.jar \
   --reader.server.port=8080 \
   --reader.app.workDir=/path/to/work
 ```
@@ -330,7 +330,7 @@ docker run --rm -v "$PWD/data/storage:/data" -v "$PWD:/out" alpine \
 ### 方式二：docker run
 
 ```bash
-docker build -t reader:3.2.16 .
+docker build -t reader:3.2.17 .
 
 docker run -d --name reader \
   -p 8080:8080 \
@@ -339,7 +339,7 @@ docker run -d --name reader \
   -e READER_APP_SECUREKEY=<管理员密码> \
   -e READER_APP_INVITECODE=<邀请码> \
   -e READER_APP_REMOTEWEBVIEWAPI=http://readerwebview:8050 \
-  reader:3.2.16
+  reader:3.2.17
 ```
 
 ### 镜像构成
@@ -374,8 +374,8 @@ JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75 -XX:+UseG1GC
 发版：
 
 ```bash
-git tag v3.2.16
-git push origin v3.2.16
+git tag v3.2.17
+git push origin v3.2.17
 ```
 
 ## 许可

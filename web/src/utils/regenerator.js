@@ -1,4 +1,3 @@
-// regenerator 运行时（对应产物里模块 c7eb）
 //
 // Babel 编译 async 函数后生成的形态：
 //   asyncToGenerator(regeneratorRuntime.mark(function _callee() {

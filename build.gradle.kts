@@ -9,7 +9,8 @@ plugins {
 }
 
 group = "com.htmake"
-version = "3.2.16"
+// 版本号唯一源头在 gradle.properties，这里只读取
+version = (project.findProperty("version") as String?) ?: "0.0.0"
 
 java {
     // Spring Boot 3 要求 Java 17+，这里直接用 21

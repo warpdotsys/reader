@@ -1,4 +1,3 @@
-// 简繁转换（opencc-js，自 reader-pro 3.2.14 JAR reader.6e871769.js 模块 b532 逐字提取）
 // 与 JAR 产物完全一致：词级转换 + 台湾用语/香港用语/日文汉字/异体字 字典
 
 const __converterExports = {};

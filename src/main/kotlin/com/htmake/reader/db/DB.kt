@@ -1,4 +1,3 @@
-// Restored from reader-pro-3.2.14.jar; see docs/PROVENANCE.md.
 package com.htmake.reader.db
 
 import io.vertx.core.json.JsonArray

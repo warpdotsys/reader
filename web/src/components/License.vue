@@ -1,4 +1,3 @@
-<!-- 恢复自 reader-pro-3.2.14 前端产物 chunk=app scopeId=3ee772ca；无 sourcemap，模板为 render 推断还原 -->
 <template>
 <el-dialog v-if="$store.getters.isNormalPage" :class='isWebApp && !$store.getters.isNight ? "status-bar-light-bg-dialog" : ""' title="授权管理" :visible="show" :width="dialogWidth" :top="dialogTop" :fullscreen="$store.state.miniInterface" :before-close="cancel" @update:visible="(t) => {
                             show = t
