@@ -60,3 +60,9 @@ dist/
 hs_err_pid*.log
 replay_pid*.log
 .wip/
+
+# 桌面端构建产物与大二进制资源
+desktop/node_modules/
+desktop/src-tauri/target/
+desktop/resources/reader.jar
+desktop/web-dist/

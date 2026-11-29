@@ -1,0 +1,17 @@
+{
+  "name": "reader-desktop",
+  "version": "3.2.14",
+  "private": true,
+  "description": "Reader 桌面客户端（Tauri 2）",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.1.0"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.1.1"
+  }
+}
