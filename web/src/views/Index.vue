@@ -3606,12 +3606,17 @@ export default {
     color: var(--c-text-disabled);
   }
   >>>.shelf-wrapper {
-    background-color: var(--c-text);
+    /* 原来写成 var(--c-text)，那是文字色（夜间 #e0e0e0），
+       结果整个书架区在夜间变成浅灰底，跟深色侧栏割裂。
+       背景应该用 --c-bg。 */
+    background-color: var(--c-bg);
   }
   >>>.el-input__inner {
-    background-color: var(--c-text);
-    border: 1px solid #444 !important;
-    color: var(--c-text-disabled);
+    /* 同样的问题：背景用了 --c-text，文字用了 --c-text-disabled（禁用色）。
+      输入框背景应该是 elevated 一档，文字应该是正常正文色。 */
+    background-color: var(--c-bg-elevated);
+    border: 1px solid var(--c-border-strong) !important;
+    color: var(--c-text);
   }
 
   >>>.check-tip {
