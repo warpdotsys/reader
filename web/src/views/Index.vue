@@ -3319,6 +3319,9 @@ export default {
     height: 100%;
     box-sizing: border-box;
     background-color: var(--c-bg-soft);
+    /* 结构区用更重的材质：极淡分隔线 + 微外阴影，让侧栏与主内容有层次 */
+    border-right: 1px solid var(--c-border-soft);
+    box-shadow: 1px 0 3px rgba(20, 22, 26, 0.03);
     position: relative;
     padding-top: 0;
     padding-top: constant(safe-area-inset-top) !important;
@@ -3392,8 +3395,11 @@ export default {
       margin-top: 36px;
 
       .setting-title {
-        font-size: 14px;
-        color: var(--c-text-disabled);
+        font-size: 12.5px;
+        font-weight: 600;
+        letter-spacing: -0.005em;
+        color: var(--c-text-tertiary);
+        margin: 18px 0 2px;
         font-family: -apple-system, "Noto Sans", "Helvetica Neue", Helvetica, "Nimbus Sans L", Arial, "Liberation Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "Source Han Sans CN", "Microsoft YaHei", "Wenquanyi Micro Hei", "WenQuanYi Zen Hei", "ST Heiti", SimHei, "WenQuanYi Zen Hei Sharp", sans-serif;
 
         .right-text {
@@ -3417,14 +3423,28 @@ export default {
         text-overflow: ellipsis;
       }
 
+      /* 原来只有 padding-top:16px，等于没有视觉设计。
+         现在项之间给一条极淡分隔，垂直节奏也收紧。 */
       .setting-item {
-        padding-top: 16px;
+        padding: 9px 0;
+        border-bottom: 1px solid var(--c-border-soft);
+
+        &:last-child {
+          border-bottom: 0;
+        }
       }
 
       .setting-btn {
-        margin-right: 15px;
-        margin-bottom: 15px;
+        margin-right: 7px;
+        margin-bottom: 7px;
         cursor: pointer;
+        border-radius: 6px;
+        transition: transform 0.12s ease, border-color 0.12s ease;
+
+        /* 原则 1：按下瞬间给反馈，不等 click */
+        &:active {
+          transform: scale(0.96);
+        }
       }
 
       .setting-select {
