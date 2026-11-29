@@ -273,3 +273,144 @@
   animation-duration: 0ms !important;
   animation-iteration-count: 1 !important;
 }
+
+/* ------------------------------------------------------------------ */
+/* 材质层（原则 12）                                                    */
+/*                                                                     */
+/* 苹果用半透明材质作为「浮动功能层」：内容在下方滚动，材质本身承载    */
+/* 结构感而不抢注意力。这里把三层材质的参数抽成 token，               */
+/* 组件只管引用，切换主题时能一起变。                                  */
+/*                                                                     */
+/* 注意：毛玻璃只有在「下方有内容滚动」时才看得出效果。               */
+/* 侧栏这类固定区域用它等于白花性能，所以只给工具条、遮罩、       */
+/* 粘性标题这些真的覆盖在内容之上的层用。                              */
+/* ------------------------------------------------------------------ */
+:root,
+[data-theme="modern"] {
+  /* 轻材质：按钮、chip 这类小面积交互元素 */
+  --material-light-bg: rgba(255, 255, 255, 0.72);
+  --material-light-blur: 12px;
+
+  /* 中材质：工具条、粘性标题 */
+  --material-mid-bg: rgba(255, 255, 255, 0.6);
+  --material-mid-blur: 20px;
+
+  /* 重材质：模态遮罩、抽屉 */
+  --material-heavy-bg: rgba(20, 22, 26, 0.55);
+  --material-heavy-blur: 8px;
+
+  /* 材质边缘的高光：模拟光线擦过玻璃表面 */
+  --material-edge: rgba(255, 255, 255, 0.4);
+
+  /* 饱和增强：苹果的毛玻璃会略微提亮下方色彩 */
+  --material-saturate: saturate(180%);
+}
+
+[data-theme="modern"][data-night="true"] {
+  --material-light-bg: rgba(40, 40, 44, 0.72);
+  --material-light-blur: 12px;
+  --material-mid-bg: rgba(28, 28, 30, 0.72);
+  --material-mid-blur: 20px;
+  --material-heavy-bg: rgba(0, 0, 0, 0.6);
+  --material-heavy-blur: 8px;
+  --material-edge: rgba(255, 255, 255, 0.08);
+  --material-saturate: saturate(150%);
+}
+
+/* 电纸书主题不用半透明 —— 那类设备上模糊会掉帧且费电 */
+[data-theme="epaper"] {
+  --material-light-bg: var(--c-bg);
+  --material-light-blur: 0px;
+  --material-mid-bg: var(--c-bg);
+  --material-mid-blur: 0px;
+  --material-heavy-bg: rgba(0, 0, 0, 0.35);
+  --material-heavy-blur: 0px;
+  --material-edge: transparent;
+  --material-saturate: saturate(100%);
+}
+
+/* ------------------------------------------------------------------ */
+/* 排版层（原则 15）                                                    */
+/*                                                                     */
+/* 原则：字距必须随字号变化，不能所有尺寸共用一个值。                  */
+/*   大标题 → 负字距（字母变大会显得间距过大）                        */
+/*   正文   → 接近 0                                                  */
+/*   小字   → 略微正字距，保证可读性                                   */
+/*                                                                     */
+/* 行高反向变化：大标题紧凑（1.1），正文宽松（1.6-1.75）。             */
+/* ------------------------------------------------------------------ */
+:root {
+  --type-hero-size: clamp(1.5rem, 4vw, 2rem);
+  --type-hero-lh: 1.15;
+  --type-hero-ls: -0.025em;
+
+  --type-title-size: 1.125rem;   /* 18px */
+  --type-title-lh: 1.3;
+  --type-title-ls: -0.012em;
+
+  --type-body-size: 0.9375rem;   /* 15px */
+  --type-body-lh: 1.65;
+  --type-body-ls: 0.005em;
+
+  --type-caption-size: 0.78125rem; /* 12.5px */
+  --type-caption-lh: 1.45;
+  --type-caption-ls: 0.02em;      /* 小字加正字距 */
+
+  --type-micro-size: 0.6875rem;   /* 11px */
+  --type-micro-lh: 1.35;
+  --type-micro-ls: 0.03em;
+
+  /* 动效曲线：进出互为反转（原则 7 的镜像缓动） */
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-soft: cubic-bezier(0.64, 0, 0.78, 0);
+  --ease-inout-soft: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+/* ------------------------------------------------------------------ */
+/* 通用材质工具类                                                      */
+/* ------------------------------------------------------------------ */
+[data-theme] .material-mid {
+  background: var(--material-mid-bg);
+  backdrop-filter: blur(var(--material-mid-blur)) var(--material-saturate);
+  -webkit-backdrop-filter: blur(var(--material-mid-blur)) var(--material-saturate);
+  border-top: 1px solid var(--material-edge);
+}
+
+[data-theme] .material-light {
+  background: var(--material-light-bg);
+  backdrop-filter: blur(var(--material-light-blur)) var(--material-saturate);
+  -webkit-backdrop-filter: blur(var(--material-light-blur)) var(--material-saturate);
+}
+
+[data-theme] .material-heavy {
+  background: var(--material-heavy-bg);
+  backdrop-filter: blur(var(--material-heavy-blur));
+  -webkit-backdrop-filter: blur(var(--material-heavy-blur));
+}
+
+/* 原则 14：降低透明度偏好下，材质变实 */
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  [data-theme="modern"] {
+    --material-light-bg: var(--c-bg-soft);
+    --material-mid-bg: var(--c-bg-soft);
+    --material-heavy-bg: rgba(0, 0, 0, 0.75);
+  }
+  [data-theme] .material-mid,
+  [data-theme] .material-light,
+  [data-theme] .material-heavy {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+/* 原则 14：高对比度偏好下，边框明确化 */
+@media (prefers-contrast: more) {
+  [data-theme] .material-mid,
+  [data-theme] .material-light {
+    border: 1px solid var(--c-border-strong);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: var(--c-bg);
+  }
+}

@@ -1421,6 +1421,90 @@ export default {
   }
 }
 
+
+/* ------------------------------------------------------------------ */
+/* 材质应用（原则 12）                                                  */
+/*                                                                     */
+/* 只给「真的覆盖在内容之上」的层用毛玻璃 —— 那样下方滚动的文字     */
+/* 会变成一层透光的纹理，材质才读得出是材质。                          */
+/* 固定不动的区块（侧栏）用它等于白花 GPU 时间，不做。                */
+/* ------------------------------------------------------------------ */
+
+/* 模态遮罩：iOS 的标准做法是背景虚化 + 压暗，而不是单纯压暗 */
+.v-modal {
+  background: var(--material-heavy-bg);
+  backdrop-filter: blur(var(--material-heavy-blur));
+  -webkit-backdrop-filter: blur(var(--material-heavy-blur));
+  opacity: 1 !important;
+}
+
+/* 消息提示：浮在内容上，用轻材质 */
+#app .el-message {
+  background: var(--material-light-bg);
+  backdrop-filter: blur(var(--material-light-blur)) var(--material-saturate);
+  -webkit-backdrop-filter: blur(var(--material-light-blur)) var(--material-saturate);
+  border: 1px solid var(--material-edge);
+}
+
+/* 夜间下 message 的材质色要单独给，因为 --material-light-bg 已经带了透明度 */
+.night-theme .el-message {
+  background: var(--material-light-bg);
+  border-color: var(--material-edge);
+}
+
+/* 下拉浮层也用轻材质 */
+#app .el-select-dropdown,
+#app .el-dropdown-menu,
+#app .el-popover {
+  background: var(--material-light-bg);
+  backdrop-filter: blur(var(--material-light-blur)) var(--material-saturate);
+  -webkit-backdrop-filter: blur(var(--material-light-blur)) var(--material-saturate);
+}
+
+/* 原则 11：提示即将运动的元素，让合成器提前分层 */
+#app .el-dialog,
+#app .el-message,
+#app .el-select-dropdown {
+  will-change: transform, opacity;
+}
+
+/* 原则 7：进出用互为反转的缓动 */
+#app .el-dialog {
+  transition: opacity 0.22s var(--ease-out-soft),
+    transform 0.22s var(--ease-out-soft);
+}
+
+/* 原则 14：降透明度与高对比度下把材质做实 */
+@media (prefers-reduced-transparency: reduce) {
+  .v-modal,
+  #app .el-message,
+  #app .el-select-dropdown,
+  #app .el-dropdown-menu,
+  #app .el-popover {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  #app .el-message,
+  #app .el-select-dropdown,
+  #app .el-dropdown-menu,
+  #app .el-popover {
+    background: var(--c-bg-elevated);
+    border-color: var(--c-border);
+  }
+}
+
+@media (prefers-contrast: more) {
+  #app .el-message,
+  #app .el-select-dropdown,
+  #app .el-dropdown-menu,
+  #app .el-popover {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: var(--c-bg);
+    border: 1px solid var(--c-border-strong);
+  }
+}
+
 </style>
 <style lang="stylus">
 .popper-component {
