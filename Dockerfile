@@ -46,11 +46,12 @@ COPY src/lib/             ./src/lib/
 
 RUN chmod +x ./gradlew || true
 
-# 前端产物：优先用上面 node 阶段构建出来的
-COPY --from=web /src/src/main/resources/web/ ./src/main/resources/web/
-
-# 再拷后端源码（源码里的 web/ 只有源资源，不会覆盖上面拷进来的产物）
+# 顺序很重要：
+#   先前端产物再拷源码，源码会把产物覆盖掉（src/main/resources/web/ 里
+#   本地只有 bg/img/fonts 等源资源，index.html 和 js/css 是被 .gitignore 的）。
+#   所以必须反过来 —— 先拷源码，再把 node 阶段构建出来的产物盖上去。
 COPY src/                 ./src/
+COPY --from=web /src/src/main/resources/web/ ./src/main/resources/web/
 
 # Spring Boot 项目里 `jar` 任务会被 skip，必须用 bootJar
 RUN ./gradlew bootJar --no-daemon --console=plain
