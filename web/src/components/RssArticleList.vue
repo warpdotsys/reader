@@ -209,7 +209,7 @@ export default {
     display: flex;
     flex-direction: row;
     padding: 15px 10px;
-    border-bottom: 1px solid #eee;
+    border-bottom: 1px solid var(--c-border-soft);
     cursor: pointer;
 
     .rss-article-info {
@@ -259,11 +259,11 @@ export default {
 .night-theme {
   .rss-article-list-container {
     .rss-article {
-      border-color: #333;
-      color: #aaa;
+      border-color: var(--c-border);
+      color: var(--c-text-disabled);
 
       .rss-article-date {
-        color: #666;
+        color: var(--c-text-secondary);
       }
     }
   }

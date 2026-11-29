@@ -353,7 +353,7 @@ export default {
 }
 .live-screen {
   position: relative;
-  background: #1c1c1e;
+  background: var(--c-bg-soft);
   border-radius: 4px;
   overflow: hidden;
   outline: none;
@@ -370,7 +370,7 @@ export default {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #ddd;
+  color: var(--c-text);
   font-size: 13px;
   background: rgba(0, 0, 0, 0.55);
 }
@@ -386,7 +386,7 @@ export default {
 }
 .live-msg {
   font-size: 12px;
-  color: #e6a23c;
+  color: var(--c-warning);
 }
 .live-footer {
   display: flex;

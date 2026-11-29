@@ -107,7 +107,7 @@ export default {
 <style lang="stylus">
 .night-theme {
   .rss-article-content {
-    color: #aaa;
+    color: var(--c-text-disabled);
   }
 }
 @media screen and (max-width: 750px) {

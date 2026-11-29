@@ -282,12 +282,12 @@ export default {
   max-width: 760px;
 }
 .setting-page.day {
-  background: #fff;
+  background: var(--c-bg);
   color: var(--c-text);
 }
 .setting-page.night {
-  background: #1c1c1e;
-  color: #c8c8c8;
+  background: var(--c-bg-soft);
+  color: var(--c-text);
 }
 .setting-head {
   margin-bottom: 16px;
