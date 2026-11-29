@@ -24,7 +24,8 @@ services:
       # 书籍、封面、缓存、日志、用户数据都在这里
       - "${READER_DATA:-./data/storage}:/storage"
       # 用户空间单独一个卷，方便单独备份与迁移
-      - reader-userdata:/storage/data/transwarp
+      # 用户空间。默认用户名是 default，多用户部署时改成各自的用户名
+      - reader-userdata:/storage/data/${READER_USER_NS:-default}
     environment:
       TZ: ${TZ:-Asia/Shanghai}
       READER_APP_WORKDIR: /
@@ -52,12 +53,12 @@ services:
 
   # 渲染服务：部分书源需要真实浏览器执行 JS 才能取到正文
   #
-  # 源码在 webview/，默认用官方镜像；要自建就把 image 换成自己构建的，
-  # 或取消 build 两行的注释。
+  # 默认从本仓库 webview/ 构建（compose 会自动构建）。
+  # 想用现成镜像就注释掉 build，改 image 为远端地址。
   webview:
-    image: ${WEBVIEW_IMAGE:-hectorqin/remote-webview:latest}
-    # build: ./webview
-    # image: remote-webview:local
+    build:
+      context: ./webview
+    image: ${WEBVIEW_IMAGE:-reader-webview:latest}
     container_name: readerwebview
     restart: unless-stopped
     environment:
