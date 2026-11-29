@@ -555,6 +555,18 @@ export default {
           ""
         );
       }
+      // 把主题同步到 <html> 的 data-theme / data-night。
+      // 之前只设了 body.night-theme，而 styles/tokens.css 里那套
+      // [data-theme][data-night] 的映射从未被触发——等于 token 的夜间值
+      // 一直没生效，夜间全靠 .night-theme 里的硬编码色值在撑。
+      // 现在两套并行：旧 class 保留（不影响既有样式），data-* 让 token 生效。
+      try {
+        const root = document.documentElement;
+        root.dataset.theme = root.dataset.theme || "modern";
+        root.dataset.night = isNight ? "true" : "false";
+      } catch (e) {
+        // 极老浏览器不支持 dataset，忽略即可，不影响 .night-theme 那套
+      }
     },
     setMiniInterfaceClass() {
       if (this.$store.state.miniInterface) {

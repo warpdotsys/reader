@@ -15,7 +15,24 @@ build/
 gradle/wrapper/*.jar 的缓存体积不影响，但 wrapper 需要保留 → 不排除 gradlew
 
 # 依赖与缓存
-node_modules/
+# 注意：Dockerfile 的 .dockerignore 里 node_modules/ 只匹配根级，
+# 子目录的 web/node_modules（274 MB）必须用 **/ 才会被排除。
+**/node_modules/
+web/node_modules/
+desktop/node_modules/
+desktop/src-tauri/target/
+desktop/dist/
+
+# 前端产物：镜像内由 node 阶段自行构建，不要把本地产物带进去
+src/main/resources/web/js/main.*.js
+src/main/resources/web/js/chunk-vendors.*.js
+src/main/resources/web/js/index.*.js
+src/main/resources/web/js/index~reader.*.js
+src/main/resources/web/js/reader.*.js
+src/main/resources/web/js/setting.*.js
+src/main/resources/web/css/*.css
+src/main/resources/web/index.html
+src/main/resources/web/service-worker.js
 .git/
 .gitignore
 

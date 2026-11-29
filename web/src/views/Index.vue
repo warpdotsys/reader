@@ -3362,7 +3362,7 @@ export default {
 
         >>> .el-input__inner {
           border-radius: 50px;
-          border-color: #E3E3E3;
+          border-color: var(--c-border);
         }
       }
     }
@@ -3898,11 +3898,11 @@ export default {
   cursor: pointer;
 }
 .virtual-item:hover {
-  background-color: #eee;
+  background-color: var(--c-bg-soft);
 }
 .virtual-item.is-selected {
   color: var(--c-primary);
-  background-color: #dbeeff;
+  background-color: var(--c-primary-weak);
 }
 .virt-list__client {
   width: 100%;
@@ -4082,7 +4082,7 @@ export default {
 .wrapper .book[style*="--book-item-width"] .book-operation i {
   margin-left: 10px;
   display: block;
-  color: #8abcff;
+  color: var(--c-link);
 }
 .night .wrapper .book[style*="--book-item-width"] .name {
   color: var(--c-text-disabled) !important;
@@ -4196,6 +4196,6 @@ export default {
   border-bottom: 1px solid var(--c-border-soft);
 }
 .popup-wrapper .day .explore-group {
-  border-bottom: 1px dashed #efefef;
+  border-bottom: 1px dashed var(--c-border-soft);
 }
 </style>
