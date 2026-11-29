@@ -1,5 +1,6 @@
 package com.htmake.reader.utils
 
+import com.htmake.reader.utils.LicenseToken
 import com.fasterxml.jackson.core.JsonToken
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.JsonNode
@@ -724,11 +725,58 @@ fun setLicenseValid(isValid: Boolean) {
     _licenseValid = isValid
 }
 
+// 离线令牌的公钥从配置读；读不到就只走旧格式
+private val licensePubKey: String
+    get() = try {
+        SpringContextUtils.getBean("appConfig", AppConfig::class.java)?.licensePublicKey ?: ""
+    } catch (e: Exception) {
+        ""
+    }
+
 fun getInstalledLicense(ignoreInvalid: Boolean = false): License {
     val licenseKeyString = getStorage("data", "license", ext = ".key")
     if (licenseKeyString.isNullOrEmpty()) {
         return License()
     }
+
+    // ---- 新格式：离线令牌，本地验签 ----
+    //
+    // 形如 <payload_b64url>.<signature_b64url>。这条路径不需要联网，
+    // 也不依赖 _licenseValid 那个由远程检查维护的标志——签名通过就说明
+    // 票据是签发的正品，是否过期由 payload 自己决定。
+    val pub = licensePubKey
+    val trimmed = licenseKeyString.trim()
+    if (pub.isNotEmpty() && trimmed.contains('.') && !trimmed.startsWith("{")) {
+        when (val r = LicenseToken.verify(trimmed, pub)) {
+            is LicenseToken.VerifyResult.Ok -> {
+                val p = r.payload
+                val lic = License(
+                    host = p.host,
+                    userMaxLimit = p.userMaxLimit,
+                    expiredAt = p.expiredAt,
+                    openApi = p.openApi,
+                    simpleWebExpiredAt = p.simpleWebExpiredAt,
+                    instances = p.instances,
+                    type = p.type,
+                    id = p.id.ifEmpty { "offline" },
+                    code = trimmed,
+                    verified = true,
+                    verifyTime = System.currentTimeMillis()
+                )
+                if (ignoreInvalid || lic.isValid()) {
+                    logger.info("离线授权有效: host={} type={}", p.host, p.type)
+                    return lic
+                }
+                logger.info("离线授权已过期: expiredAt={}", p.expiredAt)
+                return License()
+            }
+            is LicenseToken.VerifyResult.Bad -> {
+                logger.info("离线令牌验签未通过，按旧格式处理: {}", r.reason)
+            }
+        }
+    }
+
+    // ---- 旧格式：沿用原有解密与远程校验 ----
     if (!ignoreInvalid && !_licenseValid) {
         return License()
     }

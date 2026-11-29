@@ -408,18 +408,8 @@ open class YueduApi : RestVerticle() {
         router.post("/reader3/importLicense").coroutineHandlerWithoutRes { it ->
             licenseController.importLicense(it)
         }
-        router.get("/reader3/generateKeys").coroutineHandler { it ->
-            licenseController.generateKeys(it)
-        }
-        router.post("/reader3/generateKeys").coroutineHandler { it ->
-            licenseController.generateKeys(it)
-        }
-        router.get("/reader3/generateLicense").coroutineHandler { it ->
-            licenseController.generateLicense(it)
-        }
-        router.post("/reader3/generateLicense").coroutineHandler { it ->
-            licenseController.generateLicense(it)
-        }
+        // 签发接口不在此暴露：generateKeys / generateLicense 属于签发端，
+        // 私钥与签发逻辑不进 jar。签发用仓库外独立工具。
         router.get("/reader3/isHostValid").coroutineHandler { it ->
             licenseController.isHostValid(it)
         }

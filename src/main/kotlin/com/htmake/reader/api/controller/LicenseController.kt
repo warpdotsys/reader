@@ -1,5 +1,6 @@
 package com.htmake.reader.api.controller
 
+import com.htmake.reader.utils.LicenseToken
 import com.htmake.reader.api.ReturnData
 import com.htmake.reader.entity.ActiveLicense
 import com.htmake.reader.entity.License
@@ -90,6 +91,50 @@ class LicenseController(coroutineContext: CoroutineContext) : BaseController(cor
             logger.info("activate license error: {}", ex.message)
             context.success(returnData.setErrorMsg("密钥激活失败: ${ex.message}"))
         }
+        // ---- 先试离线验签 ----
+        //
+        // 新格式是 <payload>.<signature> 的令牌，本地就能验；
+        // 旧格式是纯 UUID / 加密串，必须走原来的远程激活路径。
+        // 两条路径并存，保证已有授权不会因为换验证方式而失效。
+        val pubKey = appConfig.licensePublicKey
+        if (pubKey.isNotEmpty() && content.contains('.') && !content.trimStart().startsWith("{")) {
+            when (val vr = LicenseToken.verify(content.trim(), pubKey)) {
+                is LicenseToken.VerifyResult.Ok -> {
+                    val p = vr.payload
+                    val license = License(
+                        host = p.host,
+                        userMaxLimit = p.userMaxLimit,
+                        expiredAt = p.expiredAt,
+                        openApi = p.openApi,
+                        simpleWebExpiredAt = p.simpleWebExpiredAt,
+                        instances = p.instances,
+                        type = p.type,
+                        id = p.id.ifEmpty { UUID.randomUUID().toString() },
+                        code = content.trim(),
+                        verified = true,
+                        verifyTime = System.currentTimeMillis()
+                    )
+                    if (!license.validHost(context.request().host())) {
+                        context.success(returnData.setErrorMsg("密钥授权域名错误"))
+                        return
+                    }
+                    if (!license.isValid()) {
+                        context.success(returnData.setErrorMsg("密钥已过期"))
+                        return
+                    }
+                    // 离线令牌本身就是凭据，原样保存；不需要再解一次密
+                    saveStorage("data", "license", value = content.trim(), ext = ".key")
+                    logger.info("离线授权激活成功: host={} type={}", p.host, p.type)
+                    context.success(returnData.setData(mapOf("license" to license)))
+                    return
+                }
+                is LicenseToken.VerifyResult.Bad -> {
+                    // 验不过就按旧格式继续走远程，不当成硬错误
+                    logger.info("离线验签未通过，转远程路径: {}", vr.reason)
+                }
+            }
+        }
+
         var checkUrl = "https://r.htmake.com/reader3/activateLicense"
         launch(MDCContext() + Dispatchers.IO + exceptionHandler) {
             val result = awaitResult<HttpResponse<Buffer>> { handler ->
@@ -123,77 +168,11 @@ class LicenseController(coroutineContext: CoroutineContext) : BaseController(cor
         }
     }
 
-    suspend fun generateKeys(context: RoutingContext): ReturnData {
-        val returnData = ReturnData()
-        val keyPair = EncoderUtils.generateKeys()
-        return returnData.setData(
-            mapOf(
-                "publicKey" to Base64.encodeToString(keyPair.public.encoded, 2),
-                "privateKey" to Base64.encodeToString(keyPair.private.encoded, 2)
-            )
-        )
-    }
+    // generateKeys 已移除：签发属于机密能力，不进 jar
 
-    suspend fun generateLicense(context: RoutingContext): ReturnData {
-        val returnData = ReturnData()
-        var host = ""
-        var expiredAt = 0L
-        var userMaxLimit = 0
-        var openApi = false
-        var simpleWebExpiredAt = 0L
-        var instances = 0
-        var type = ""
-        var key = ""
-        var code = ""
-        if (context.request().method() == HttpMethod.POST) {
-            host = context.bodyAsJson.getString("host") ?: ""
-            expiredAt = context.bodyAsJson.getLong("expiredAt") ?: 0L
-            userMaxLimit = context.bodyAsJson.getInteger("userMaxLimit") ?: 15
-            openApi = context.bodyAsJson.getBoolean("openApi") ?: false
-            simpleWebExpiredAt = context.bodyAsJson.getLong("simpleWebExpiredAt") ?: 0L
-            instances = context.bodyAsJson.getInteger("instances") ?: 1
-            type = context.bodyAsJson.getString("type") ?: ""
-            key = context.bodyAsJson.getString("key") ?: ""
-            code = context.bodyAsJson.getString("code") ?: ""
-        } else {
-            host = context.queryParam("host").firstOrNull() ?: ""
-            expiredAt = context.queryParam("expiredAt").firstOrNull()?.toLong() ?: 0L
-            userMaxLimit = context.queryParam("userMaxLimit").firstOrNull()?.toInt() ?: 15
-            openApi = context.queryParam("openApi").firstOrNull()?.toBoolean() ?: false
-            simpleWebExpiredAt = context.queryParam("simpleWebExpiredAt").firstOrNull()?.toLong() ?: 0L
-            instances = context.queryParam("instances").firstOrNull()?.toInt() ?: 1
-            type = context.queryParam("type").firstOrNull() ?: ""
-            key = context.queryParam("key").firstOrNull() ?: ""
-            code = context.queryParam("code").firstOrNull() ?: ""
-        }
-        if (host.isEmpty()) {
-            return returnData.setErrorMsg("请输入域名")
-        }
-        if (!"Pvkp7tMQJpi4kWBE".equals(key)) {
-            return returnData.setErrorMsg("参数错误")
-        }
-        val license = License(
-            host,
-            userMaxLimit,
-            expiredAt,
-            openApi,
-            simpleWebExpiredAt,
-            instances,
-            type,
-            verified = false
-        )
-        if (code.isNotEmpty()) {
-            license.code = code
-        }
-        val licenseContent = jsonEncode(license)
-        if (privateKeyContent.isEmpty()) {
-            privateKeyContent = getStorage("data", "privateKey", ext = ".key") ?: ""
-        }
-        val privateKey = KeyFactory.getInstance("RSA")
-            .generatePrivate(PKCS8EncodedKeySpec(Base64.decode(privateKeyContent, 2)))
-        val licenseKey = EncoderUtils.encryptSegmentByPrivateKey(licenseContent, privateKey)
-        return returnData.setData(mapOf("host" to host, "key" to licenseKey))
-    }
+
+    // generateLicense 已移除：签发属于机密能力，不进 jar
+
 
     suspend fun isHostValid(context: RoutingContext): ReturnData {
         val returnData = ReturnData()

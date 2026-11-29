@@ -21,6 +21,16 @@ open class AppConfig {
 
     open var secureKey: String = ""
 
+    /**
+     * 离线许可证验签公钥（X.509 SPKI 的 Base64）。
+     *
+     * 只放公钥，私钥在签发端，永不进 jar。
+     * 配置项：READER_APP_LICENSEPUBLICKEY 或 --reader.app.licensePublicKey=...
+     * 留空表示不启用离线验签，此时只走原来的远程激活路径。
+     */
+    open var licensePublicKey: String = ""
+
+
     open var cacheChapterContent: Boolean = false
 
     open var userLimit: Int = 15
