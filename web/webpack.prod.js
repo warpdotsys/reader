@@ -10,6 +10,8 @@
 //
 // 用法：node node_modules/webpack/bin/webpack.js --config webpack.prod.js
 const path = require('path')
+const webpack = require('webpack')
+const { GenerateSW } = require('workbox-webpack-plugin')
 const { VueLoaderPlugin } = require('vue-loader')
 const HtmlWebpackPlugin = require('html-webpack-plugin')
 const MiniCssExtractPlugin = require('mini-css-extract-plugin')
@@ -72,6 +74,14 @@ module.exports = {
   },
   plugins: [
     new VueLoaderPlugin(),
+    // 关键：不定义这些，产物里 process.env.BASE_URL 会取 webpack 的 process shim（env 是空对象），
+    // 于是 router 的 base 变成 undefined，SW 注册路径变成 "undefinedservice-worker.js"（必然 404）
+    new webpack.DefinePlugin({
+      'process.env.BASE_URL': JSON.stringify('/'),
+      'process.env.VUE_APP_BUILD_VERSION': JSON.stringify(
+        'v' + require('./package.json').version + '-' + Date.now()
+      ),
+    }),
     new HtmlWebpackPlugin({
       template: path.resolve(__dirname, 'public/index.html'),
       filename: 'index.html',
@@ -88,9 +98,14 @@ module.exports = {
         'js/chunk-vendors.*.js',
         'js/[0-9]*.js',
         'js/runtime.*.js',
+        // 路由动态 import 拆出的 chunk（webpackChunkName: index / reader），每次构建哈希会变
+        'js/index.*.js',
+        'js/reader.*.js',
         'css/main.*.css',
         'css/chunk-vendors.*.css',
         'css/[0-9]*.css',
+        'css/index.*.css',
+        'css/reader.*.css',
         'index.html',
       ],
       dangerouslyAllowCleanPatternsOutsideProject: false,
@@ -104,6 +119,22 @@ module.exports = {
       { from: path.resolve(__dirname, '../src/main/resources/web/favicon.ico'), to: 'favicon.ico' },
       { from: path.resolve(__dirname, '../src/main/resources/web/browsertest.html'), to: 'browsertest.html' },
     ]),
+    // 重新生成 Service Worker（替代原版遗留的 service-worker.js + precache-manifest.*.js）
+    // 那两个文件列的是 3.2.14 的分块（app.54619a3e.js 等），早已不存在，SW 安装必然 404。
+    // 参数照 reader-dev 的 vue.config.js 里 pwa.workboxOptions 来。
+    new GenerateSW({
+      swDest: 'service-worker.js',
+      exclude: [/index\.html$/, /\.map$/],
+      importScripts: ['sw.js'],
+      cleanupOutdatedCaches: true,
+      runtimeCaching: [
+        {
+          urlPattern: /^https?:\/\/[^/]*\/?$/,
+          handler: 'NetworkFirst',
+          options: { cacheName: 'home', cacheableResponse: { statuses: [200] } },
+        },
+      ],
+    }),
   ],
   optimization: {
     splitChunks: {
