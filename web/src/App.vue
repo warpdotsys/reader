@@ -2008,6 +2008,39 @@ body .lang {
   border-radius: var(--radius-pill);
 }
 
+
+/* ------------------------------------------------------------------ */
+/* 空状态提示（纯 CSS，不动 template）                                 */
+/*                                                                     */
+/* 实测：RSS 订阅为 0 时，弹窗正文是一个完全空的 div                    */
+/*   <div class="rss-source-list-container"></div>                     */
+/* bodyText 为空、没有任何提示 —— 用户打开会以为界面坏了。             */
+/* 操作入口其实在标题栏（新增/导入），但正文全空太像报错。             */
+/*                                                                     */
+/* 容器在无内容时完全没有子元素，所以 :empty 能精确命中，               */
+/* 有数据时自动不生效。                                                */
+/* ------------------------------------------------------------------ */
+.rss-source-list-container:empty::after {
+  content: '还没有 RSS 订阅\A 点击右上角「新增」或「导入」开始';
+  display: block;
+  padding: 56px 16px;
+  text-align: center;
+  white-space: pre-line;
+  line-height: 1.9;
+  font-size: 13px;
+  color: var(--c-text-tertiary);
+}
+
+/* RSS 文章列表同理 */
+.rss-article-list-container:empty::after {
+  content: '这里还没有文章';
+  display: block;
+  padding: 48px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--c-text-tertiary);
+}
+
 </style>
 <style lang="stylus">
 .popper-component {
