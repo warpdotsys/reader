@@ -89,14 +89,17 @@ module.exports = {
     host: '0.0.0.0',
     disableHostCheck: true,
     // 后端指向本机 reader3 容器（生产 4396 / 原版 4400 可切换）
-    proxy: {
-      '/reader3': { target: 'http://127.0.0.1:4396', changeOrigin: true },
-      '/assets': { target: 'http://127.0.0.1:4396', changeOrigin: true },
-      '/book-assets': { target: 'http://127.0.0.1:4396', changeOrigin: true },
-      '/cover': { target: 'http://127.0.0.1:4396', changeOrigin: true },
-      '/img': { target: 'http://127.0.0.1:4396', changeOrigin: true },
-      '/epub': { target: 'http://127.0.0.1:4396', changeOrigin: true }
-    }
+    // 后端地址可用环境变量覆盖，默认 4396。
+    // 起多个实例对比、或用 secure=false 的干净实例调试界面时很用得上：
+    //   READER_API=http://127.0.0.1:4500 npm run serve
+    proxy: (() => {
+      const api = process.env.READER_API || 'http://127.0.0.1:4396';
+      return ['/reader3', '/assets', '/book-assets', '/cover', '/img', '/epub']
+        .reduce((acc, path) => {
+          acc[path] = { target: api, changeOrigin: true };
+          return acc;
+        }, {});
+    })()
   },
   configureWebpack: {
     resolve: {
