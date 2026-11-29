@@ -78,6 +78,20 @@ module.exports = {
     // 于是 router 的 base 变成 undefined，SW 注册路径变成 "undefinedservice-worker.js"（必然 404）
     new webpack.DefinePlugin({
       'process.env.BASE_URL': JSON.stringify('/'),
+      // 版本号以 build.gradle.kts 的 version 为准（web/package.json 是前端工程自己的，
+      // 与发布版本无关）。页面左上角显示的 $store.state.version 用的是这个。
+      'process.env.VUE_APP_APP_VERSION': JSON.stringify(
+        'v' +
+          (() => {
+            try {
+              const g = require('fs').readFileSync(require('path').join(__dirname, '..', 'build.gradle.kts'), 'utf-8')
+              const m = g.match(/^version\s*=\s*"([^"]+)"/m)
+              return m ? m[1] : '0.0.0'
+            } catch (e) {
+              return '0.0.0'
+            }
+          })()
+      ),
       'process.env.VUE_APP_BUILD_VERSION': JSON.stringify(
         'v' + require('./package.json').version + '-' + Date.now()
       ),
