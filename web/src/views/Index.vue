@@ -3337,10 +3337,11 @@ export default {
     }
 
     .navigation-title {
-      /* 24px 在 260px 侧栏里偏笨重，跟分组标题拉不开层次。收到 20px + 负字距 */
-      font-size: 20px;
+      /* 走 --type-hero-* token（原则 15：字距与行高都要随字号变） */
+      font-size: var(--type-hero-size);
       font-weight: 700;
-      letter-spacing: -0.02em;
+      line-height: var(--type-hero-lh);
+      letter-spacing: var(--type-hero-ls);
       font-family: -apple-system, "Noto Sans", "Helvetica Neue", Helvetica, "Nimbus Sans L", Arial, "Liberation Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "Source Han Sans CN", "Microsoft YaHei", "Wenquanyi Micro Hei", "WenQuanYi Zen Hei", "ST Heiti", SimHei, "WenQuanYi Zen Hei Sharp", sans-serif;
 
       .version-text {
@@ -3355,10 +3356,11 @@ export default {
     }
 
     .navigation-sub-title {
-      /* 16px 跟正文一样重，分不清副标题还是正文。降到 12.5px 退回装饰位 */
-      font-size: 12.5px;
+      /* 走 --type-caption-*（12.5px，小字用正字距） */
+      font-size: var(--type-caption-size);
       font-weight: 400;
-      letter-spacing: 0.02em;
+      line-height: var(--type-caption-lh);
+      letter-spacing: var(--type-caption-ls);
       font-family: -apple-system, "Noto Sans", "Helvetica Neue", Helvetica, "Nimbus Sans L", Arial, "Liberation Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "Source Han Sans CN", "Microsoft YaHei", "Wenquanyi Micro Hei", "WenQuanYi Zen Hei", "ST Heiti", SimHei, "WenQuanYi Zen Hei Sharp", sans-serif;
       margin-top: 16px;
       color: var(--c-text-disabled);
@@ -3401,9 +3403,10 @@ export default {
       margin-top: 36px;
 
       .setting-title {
-        font-size: 12.5px;
+        font-size: var(--type-caption-size);
         font-weight: 600;
-        letter-spacing: -0.005em;
+        line-height: var(--type-caption-lh);
+        letter-spacing: var(--type-caption-ls);
         color: var(--c-text-tertiary);
         margin: 18px 0 2px;
         font-family: -apple-system, "Noto Sans", "Helvetica Neue", Helvetica, "Nimbus Sans L", Arial, "Liberation Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "Source Han Sans CN", "Microsoft YaHei", "Wenquanyi Micro Hei", "WenQuanYi Zen Hei", "ST Heiti", SimHei, "WenQuanYi Zen Hei Sharp", sans-serif;
@@ -3511,7 +3514,9 @@ export default {
   }
 
   .shelf-wrapper {
-    padding: 48px 48px;
+    /* 48/48 的留白让标题离窗口顶部太远，也比侧栏的 32px 大，
+       两边顶部对不齐。收到 28px 与侧栏视觉基线一致。 */
+    padding: 28px 32px;
     height: 100%;
     max-height: 100%;
     width: 100%;
@@ -3596,13 +3601,16 @@ export default {
 
 .night {
   >>>.navigation-wrapper {
-    background-color: var(--c-bg);
+    /* 侧栏用 --c-bg-soft(#1c1c1c)，主内容用 --c-bg(#121212)，
+       两者差一档，读起来才有「结构区 / 内容区」的层次。
+       原来两边都是 --c-bg，整页一片同色，这是「廉价感」的一部分来源。 */
+    background-color: var(--c-bg-soft);
     /* 夜间边框要比 --c-border(#333) 亮一档才看得见，
        所以用 --c-border-strong 而不是硬编码 #555 */
     border-right: 1px solid var(--c-border-strong);
   }
   >>>.navigation-title {
-    color: var(--c-text-disabled);
+    color: var(--c-text);
   }
   >>>.shelf-title {
     color: var(--c-text-disabled);
