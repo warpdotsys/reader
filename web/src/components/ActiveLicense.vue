@@ -11,6 +11,7 @@ import { merge as __merge } from '@/utils/merge'
 import { regeneratorRuntime } from '@/utils/regenerator'
 import { asyncToGenerator } from '@/utils/async'
 import eventBus from '@/plugins/eventBus'
+import { mapGetters } from "vuex"
 import { getCache, setCache } from '@/plugins/cache'
 
 export default {
@@ -28,7 +29,18 @@ export default {
           loadingIndex: -1
       }
   },
-  computed: {},
+  computed: {
+        // 原来这里是空的，但 template 里用了 dialogContentHeight / dialogTop /
+        // dialogWidth / isNight / isNormalPage 五个 getter，全部未定义，
+        // 控制台因此刷了十几个 "Property or method is not defined" 的 warn。
+        ...mapGetters([
+            "dialogWidth",
+            "dialogTop",
+            "dialogContentHeight",
+            "isNight",
+            "isNormalPage"
+        ])
+    },
   props: ["show"],
   watch: {
       show: function(e) {
