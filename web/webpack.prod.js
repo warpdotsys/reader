@@ -101,11 +101,13 @@ module.exports = {
         // 路由动态 import 拆出的 chunk（webpackChunkName: index / reader），每次构建哈希会变
         'js/index.*.js',
         'js/reader.*.js',
+        'js/setting.*.js',
         'css/main.*.css',
         'css/chunk-vendors.*.css',
         'css/[0-9]*.css',
         'css/index.*.css',
         'css/reader.*.css',
+        'css/setting.*.css',
         'index.html',
       ],
       dangerouslyAllowCleanPatternsOutsideProject: false,

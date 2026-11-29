@@ -1,11 +1,7 @@
 <template>
-  <div class="setting-wrapper" :class="isNight ? 'night' : 'day'">
-    <div class="setting-header">
-      <div class="setting-title"> 设置 </div>
-      <div class="setting-tabs">
-        <span class="tab" :class="{ active: tab === 'server' }" @click="tab = 'server'"> 服务端 </span>
-        <span class="tab" :class="{ active: tab === 'shelf' }" @click="tab = 'shelf'"> 书架 </span>
-      </div>
+  <div class="setting-page" :class="isNight ? 'night' : 'day'">
+    <div class="setting-head">
+      <span class="title">设置</span>
     </div>
 
     <el-alert
@@ -14,153 +10,264 @@
       :closable="false"
       show-icon
       title="这些是本机桌面客户端的启动参数"
-      description="当前是浏览器访问，服务端已由部署方启动，与这些设置无关。若要调整服务，请改容器或进程的环境变量。"
-      style="margin-bottom: 16px"
+      description="当前在浏览器里打开。服务端已由部署方启动，与这些设置无关；要调整请改容器或进程的环境变量（见页面底部）。"
+      class="banner"
     ></el-alert>
 
-    <el-form :model="form" label-width="110px" size="mini" :disabled="!isDesktop">
+    <el-form :model="form" label-width="95px" size="mini" :disabled="!isDesktop">
       <el-form-item label="Java路径">
         <el-input v-model="form.javaPath" placeholder="如 C:\jdk\bin\java.exe"></el-input>
         <div class="tip">
-          已安装 Java 8 及以上时填入 java 程序路径；未安装请先安装。
+          已安装 Java 8 及以上环境时，填入 java 程序路径；未安装请先安装。
         </div>
       </el-form-item>
 
       <el-form-item label="服务端口">
-        <el-input v-model="form.port" placeholder="8080"></el-input>
+        <el-input v-model="form.serverPort" placeholder="8080"></el-input>
       </el-form-item>
 
       <el-form-item label="服务配置">
-        <el-input v-model="form.serviceConfig" type="textarea" :rows="4" placeholder='JSON 对象，如 {"key":"value"}'></el-input>
+        <el-input v-model="form.serverConfig" type="textarea" :rows="5"></el-input>
         <div class="tip">JSON 对象格式，注意不要使用中文符号 “，” 等。</div>
       </el-form-item>
 
       <el-form-item label="jvm配置">
-        <el-input v-model="form.jvmConfig" type="textarea" :rows="3" placeholder='JSON 数组，如 ["-Xmx512m"]'></el-input>
+        <el-input v-model="form.jvmConfig" type="textarea" :rows="4"></el-input>
         <div class="tip">JSON 数组格式，注意不要使用中文符号 “，” 等。</div>
       </el-form-item>
 
       <el-form-item label="窗口大小">
-        <el-checkbox v-model="form.autoSaveWindowSize"> 自动记住窗口大小 </el-checkbox>
-        <div class="inline-row">
-          <span class="inline-label">窗口宽度</span>
-          <el-input v-model="form.windowWidth" class="inline-input"></el-input>
-          <span class="inline-label">窗口高度</span>
-          <el-input v-model="form.windowHeight" class="inline-input"></el-input>
-        </div>
+        <el-checkbox v-model="form.setWindowSize"> 启动时设置窗口大小 </el-checkbox>
+        <el-checkbox v-model="form.rememberSize"> 自动记住窗口大小 </el-checkbox>
+      </el-form-item>
+
+      <el-form-item label="窗口宽度">
+        <el-input v-model="form.width"></el-input>
+      </el-form-item>
+
+      <el-form-item label="窗口高度">
+        <el-input v-model="form.height"></el-input>
       </el-form-item>
 
       <el-form-item label="窗口位置">
-        <el-checkbox v-model="form.autoSaveWindowPosition"> 自动记住窗口位置 </el-checkbox>
-        <div class="inline-row">
-          <span class="inline-label">横坐标</span>
-          <el-input v-model="form.windowX" class="inline-input"></el-input>
-          <span class="inline-label">纵坐标</span>
-          <el-input v-model="form.windowY" class="inline-input"></el-input>
-        </div>
+        <el-checkbox v-model="form.setWindowPosition"> 启动时设置窗口位置 </el-checkbox>
+        <el-checkbox v-model="form.rememberPosition"> 自动记住窗口位置 </el-checkbox>
+      </el-form-item>
+
+      <el-form-item label="横坐标">
+        <el-input v-model="form.positionX"></el-input>
+      </el-form-item>
+
+      <el-form-item label="纵坐标">
+        <el-input v-model="form.positionY"></el-input>
       </el-form-item>
 
       <el-form-item label="页面链接">
-        <el-input v-model="form.homePage" placeholder="如无必要，请勿设置"></el-input>
+        <el-input v-model="form.windowUrl" placeholder="如无必要，请勿设置"></el-input>
         <div class="tip">如无必要，请勿设置。</div>
       </el-form-item>
 
       <el-form-item label="调试页面">
-        <el-checkbox v-model="form.debugPage"> 打开调试页面 </el-checkbox>
+        <el-checkbox v-model="form.debug"> 打开调试页面 </el-checkbox>
       </el-form-item>
 
       <el-form-item>
-        <el-button type="primary" :disabled="!isDesktop" @click="save"> 保存并重启 </el-button>
-        <el-button @click="reset"> 取 消 </el-button>
+        <el-button type="primary" :loading="saving" :disabled="!isDesktop" @click="save">
+          保存并重启
+        </el-button>
+        <el-button @click="onCancel"> 取 消 </el-button>
       </el-form-item>
     </el-form>
 
     <div v-if="!isDesktop" class="web-note">
-      当前页面在浏览器里打开，配置项与后端 env 一一对应：
-      <code>READER_APP_WORKDIR</code>、<code>READER_APP_SECURE</code>、
-      <code>READER_APP_SECUREKEY</code>、<code>READER_APP_REMOTEWEBVIEWAPI</code> 等，
-      改完重启容器即可生效。
+      对应的服务端环境变量：
+      <code>READER_APP_WORKDIR</code>　<code>READER_APP_SECURE</code>　
+      <code>READER_APP_SECUREKEY</code>　<code>READER_APP_INVITECODE</code>　
+      <code>READER_APP_REMOTEWEBVIEWAPI</code>　<code>READER_APP_USERLIMIT</code>　
+      <code>READER_APP_USERBOOKLIMIT</code>　<code>READER_APP_CACHECHAPTERCONTENT</code>
     </div>
   </div>
 </template>
 
 <script>
-// 桌面客户端（Tauri）的启动器配置页。
+// 桌面客户端的启动器设置页。
 //
-// 原版这一页全部通过 window.__TAURI__.invoke 读写本机启动参数；
-// 在浏览器里没有 Tauri 运行时，因此这里做两件事：
-//   1. 结构保持一致（同样的表单项与按钮）
-//   2. 非桌面环境禁用表单并给出说明，避免用户以为改了会生效
-const STORAGE_KEY = 'launcher_config';
+// 在 Tauri 壳里通过 window.__TAURI__.invoke 与本机通信：
+//   get_config   → 读启动参数
+//   check_java   → 校验 Java 路径（返回 bool）
+//   save_config  → 写启动参数（返回 bool）
+//   stop_server  → 停掉已启动的 reader 进程（返回 bool）
+//   process.relaunch() → 重启应用
+//
+// 在浏览器里没有 Tauri 运行时，表单禁用并给出说明，避免误以为改动会生效。
 
-const DEFAULTS = {
-  javaPath: '',
-  port: '8080',
-  serviceConfig: '{\n\n}',
-  jvmConfig: '[\n\n]',
-  autoSaveWindowSize: false,
-  windowWidth: '1280',
-  windowHeight: '800',
-  autoSaveWindowPosition: false,
-  windowX: '0',
-  windowY: '0',
-  homePage: '',
-  debugPage: true,
-};
+const TAURI = () => (typeof window !== 'undefined' ? window.__TAURI__ : null);
+const canTauri = () => !!(TAURI() && TAURI().invoke);
+
+const toForm = (cfg) => ({
+  javaPath: cfg.javaPath || '',
+  serverPort: String(cfg.serverPort ?? '8080'),
+  serverConfig: JSON.stringify(cfg.serverConfig ?? {}, null, 4),
+  jvmConfig: JSON.stringify(cfg.jvmConfig ?? [], null, 4),
+  setWindowSize: !!cfg.setWindowSize,
+  width: String(cfg.width ?? '1280'),
+  height: String(cfg.height ?? '800'),
+  rememberSize: !!cfg.rememberSize,
+  setWindowPosition: !!cfg.setWindowPosition,
+  positionX: String(cfg.positionX ?? '0'),
+  positionY: String(cfg.positionY ?? '0'),
+  rememberPosition: !!cfg.rememberPosition,
+  windowUrl: cfg.windowUrl || '',
+  debug: !!cfg.debug,
+});
 
 export default {
   name: 'Setting',
   data() {
     return {
-      tab: 'server',
-      form: { ...DEFAULTS },
-      isDesktop: typeof window !== 'undefined' && !!window.__TAURI__,
+      form: toForm({}),
+      saving: false,
+      isDesktop: canTauri(),
     };
   },
   computed: {
     isNight() {
-      return this.$store && this.$store.getters ? this.$store.getters.isNight : false;
+      const g = this.$store && this.$store.getters;
+      return g ? !!g.isNight : false;
     },
   },
-  mounted() {
-    this.load();
+  created() {
+    this.loadConfig();
   },
   methods: {
-    async load() {
-      // 桌面端走 Tauri，浏览器端退化为 localStorage
-      if (this.isDesktop) {
-        try {
-          const cfg = await window.__TAURI__.invoke('get_launcher_config');
-          if (cfg && typeof cfg === 'object') {
-            this.form = { ...DEFAULTS, ...cfg };
-            return;
-          }
-        } catch (e) {
-          console.warn('get_launcher_config 失败', e);
-        }
-      }
+    async loadConfig() {
+      if (!canTauri()) return;
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) this.form = { ...DEFAULTS, ...JSON.parse(raw) };
+        const cfg = await TAURI().invoke('get_config');
+        if (cfg && typeof cfg === 'object') this.form = toForm(cfg);
       } catch (e) {
-        /* 忽略损坏的本地配置 */
+        // 读不到就保持默认值，不阻塞页面
+        console.warn('get_config 失败', e);
       }
     },
+
+    /** 把表单还原成后端要的结构，过程中校验 JSON */
+    buildConfig() {
+      const f = this.form;
+      const serverConfig = String(f.serverConfig || '').trim();
+      if (serverConfig[0] !== '{') {
+        this.$message.error('服务配置必须是 JSON 对象格式');
+        return null;
+      }
+      const jvmConfig = String(f.jvmConfig || '').trim();
+      if (jvmConfig[0] !== '[') {
+        this.$message.error('jvm配置必须是 JSON 数组格式');
+        return null;
+      }
+      let parsedServer;
+      let parsedJvm;
+      try {
+        parsedServer = JSON.parse(serverConfig);
+      } catch (e) {
+        this.$message.error('服务配置必须是 JSON 对象格式');
+        return null;
+      }
+      try {
+        parsedJvm = JSON.parse(jvmConfig);
+      } catch (e) {
+        this.$message.error('jvm配置必须是 JSON 数组格式');
+        return null;
+      }
+      return {
+        javaPath: f.javaPath || '',
+        serverPort: Number(f.serverPort) || 8080,
+        serverConfig: parsedServer,
+        jvmConfig: parsedJvm,
+        setWindowSize: !!f.setWindowSize,
+        width: Number(f.width) || 1280,
+        height: Number(f.height) || 800,
+        rememberSize: !!f.rememberSize,
+        setWindowPosition: !!f.setWindowPosition,
+        positionX: Number(f.positionX) || 0,
+        positionY: Number(f.positionY) || 0,
+        rememberPosition: !!f.rememberPosition,
+        windowUrl: f.windowUrl || '',
+        debug: !!f.debug,
+      };
+    },
+
+    /** Java 检测失败时的提示：确认继续，或跳转下载页 */
+    showJavaConfirm(message) {
+      this.$confirm(message, '提示', {
+        confirmButtonText: '我已安装java8及以上环境',
+        cancelButtonText: '我未安装，去下载安装',
+        type: 'warning',
+      })
+        .then(() => true)
+        .catch(() => {
+          window.open('https://www.123pan.com/s/Xcl8Vv-Vjkxv.html', '__blank');
+          return false;
+        });
+    },
+
     async save() {
-      if (!this.isDesktop) return;
+      const cfg = this.buildConfig();
+      if (!cfg) return;
+
+      if (!canTauri()) {
+        this.$message.error('必须使用 Tauri 客户端打开此页面');
+        return;
+      }
+
+      this.saving = true;
       try {
-        await window.__TAURI__.invoke('save_launcher_config', { config: this.form });
-        await window.__TAURI__.invoke('restart_app');
-      } catch (e) {
-        console.warn('save_launcher_config 失败', e);
+        // 1. 校验 Java
+        let javaOk = false;
+        try {
+          javaOk = await TAURI().invoke('check_java', { javaPath: cfg.javaPath || '' });
+        } catch (e) {
+          javaOk = false;
+        }
+        if (!javaOk) {
+          const prefix = cfg.javaPath
+            ? '未检测到 Java 运行环境，请确认 Java 路径设置是否正确 '
+            : '未检测到 Java 运行环境，请确认是否已安装Java8及以上运行环境 ';
+          this.showJavaConfirm(prefix);
+          return;
+        }
+
+        // 2. 写配置
+        let saved = false;
+        try {
+          saved = await TAURI().invoke('save_config', { config: cfg });
+        } catch (e) {
+          this.$message.error('配置保存失败' + e);
+          return;
+        }
+        if (!saved) return;
+
+        // 3. 停服务
+        let stopped = false;
+        try {
+          stopped = await TAURI().invoke('stop_server', { config: cfg });
+        } catch (e) {
+          this.$message.error('reader停止失败，请手动重启软件' + e);
+          return;
+        }
+        if (!stopped) return;
+
+        // 4. 重启
+        TAURI().process.relaunch();
+      } finally {
+        this.saving = false;
       }
     },
-    reset() {
-      this.form = { ...DEFAULTS };
-      try {
-        localStorage.removeItem(STORAGE_KEY);
-      } catch (e) {
-        /* ignore */
+
+    onCancel() {
+      if (canTauri()) {
+        TAURI().process.relaunch();
+      } else {
+        this.loadConfig();
       }
     },
   },
@@ -168,42 +275,29 @@ export default {
 </script>
 
 <style scoped>
-.setting-wrapper {
-  padding: 20px 24px;
+.setting-page {
+  padding: 20px 24px 40px;
   min-height: 100vh;
   box-sizing: border-box;
+  max-width: 760px;
 }
-.setting-wrapper.day {
+.setting-page.day {
   background: #fff;
   color: #303133;
 }
-.setting-wrapper.night {
+.setting-page.night {
   background: #1c1c1e;
   color: #c8c8c8;
 }
-.setting-header {
-  display: flex;
-  align-items: baseline;
-  gap: 24px;
-  margin-bottom: 20px;
+.setting-head {
+  margin-bottom: 16px;
 }
-.setting-title {
+.title {
   font-size: 20px;
   font-weight: 600;
 }
-.setting-tabs {
-  display: flex;
-  gap: 16px;
-}
-.tab {
-  cursor: pointer;
-  font-size: 14px;
-  opacity: 0.6;
-}
-.tab.active {
-  opacity: 1;
-  font-weight: 600;
-  border-bottom: 2px solid currentColor;
+.banner {
+  margin-bottom: 16px;
 }
 .tip {
   font-size: 12px;
@@ -211,18 +305,18 @@ export default {
   line-height: 1.6;
   margin-top: 2px;
 }
-.inline-row {
+.row {
   display: flex;
   align-items: center;
   gap: 8px;
   margin-top: 6px;
 }
-.inline-label {
+.row-label {
   font-size: 12px;
   opacity: 0.7;
   white-space: nowrap;
 }
-.inline-input {
+.row-input {
   width: 110px;
 }
 .web-note {
@@ -231,7 +325,7 @@ export default {
   border-radius: 6px;
   background: rgba(64, 158, 255, 0.08);
   font-size: 12px;
-  line-height: 1.8;
+  line-height: 2;
 }
 .web-note code {
   padding: 1px 4px;
