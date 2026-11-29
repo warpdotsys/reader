@@ -1662,41 +1662,41 @@ body.night-theme #app .el-tag.el-tag--warning,
 body.night-theme #app .el-tag.el-tag--warning.el-tag--dark {
   background-color: rgba(230, 162, 60, 0.16);
   border-color: rgba(230, 162, 60, 0.45);
-  color: #e8b45c;
+  color: var(--c-warning-text);
 }
 
 body.night-theme #app .el-tag.el-tag--success,
 body.night-theme #app .el-tag.el-tag--success.el-tag--dark {
   background-color: rgba(103, 194, 58, 0.16);
   border-color: rgba(103, 194, 58, 0.45);
-  color: #8fd162;
+  color: var(--c-success-text);
 }
 
 body.night-theme #app .el-tag.el-tag--info,
 body.night-theme #app .el-tag.el-tag--info.el-tag--dark {
   background-color: rgba(144, 147, 153, 0.14);
   border-color: rgba(144, 147, 153, 0.4);
-  color: #b4b7bd;
+  color: var(--c-info-text);
 }
 
 body.night-theme #app .el-tag.el-tag--danger,
 body.night-theme #app .el-tag.el-tag--danger.el-tag--dark {
   background-color: rgba(245, 108, 108, 0.16);
   border-color: rgba(245, 108, 108, 0.45);
-  color: #f78b8b;
+  color: var(--c-danger-text);
 }
 
 /* 进度角标：默认 #f56c6c 配白字只有 2.9:1。换成更深的红。 */
 body.night-theme #app .el-badge__content {
-  background-color: #d9363e;
-  border-color: #d9363e;
-  color: #fff;
+  background-color: var(--c-badge-bg);
+  border-color: var(--c-badge-bg);
+  color: var(--c-text-inverse);
 }
 
 /* 日间保持原样，只把角标略微加深以保证 AA */
 #app .el-badge__content {
-  background-color: #d9363e;
-  border-color: #d9363e;
+  background-color: var(--c-badge-bg);
+  border-color: var(--c-badge-bg);
 }
 
 /* 图片占位文字：原来 #7a7a7a on #1c1c1c 是 3.97:1 */
@@ -1737,7 +1737,7 @@ body.night-theme #app .el-image__placeholder {
 #app .el-button--primary {
   background-color: var(--c-primary-active);
   border-color: var(--c-primary-active);
-  color: #fff;
+  color: var(--c-text-inverse);
 }
 
 #app .el-button--primary:hover,
@@ -1810,24 +1810,24 @@ body.night-theme .el-tabs__item.is-active {
 /* 这些规则不带 .night-theme，所以夜间会被上面那批覆盖，互不干扰。     */
 /* ------------------------------------------------------------------ */
 #app .el-tag.el-tag--warning {
-  color: #8a5a0f;
+  color: var(--c-warning-text);
 }
 
 #app .el-tag.el-tag--success {
-  color: #3d7a1f;
+  color: var(--c-success-text);
 }
 
 #app .el-tag.el-tag--info {
-  color: #5a5e66;
+  color: var(--c-info-text);
 }
 
 #app .el-tag.el-tag--danger {
-  color: #b0202a;
+  color: var(--c-danger-text);
 }
 
 /* 日间激活的标签页：#ed4259 在 #fff 上是 3.80，压到 #c9182f = 5.36 */
 #app .el-tabs__item.is-active {
-  color: #c9182f;
+  color: var(--c-primary-text);
 }
 
 /* 图片占位文字：日间 #909399 在 #f7f7f7 上 2.87 → #606266 = 5.7 */
@@ -1838,12 +1838,12 @@ body.night-theme .el-tabs__item.is-active {
 
 /* 日间的主文字按钮（Element 蓝 #409EFF on #fff = 2.9） */
 #app .el-button--text {
-  color: #1a6fb5;
+  color: var(--c-link-strong);
 }
 
 #app .el-button--text:hover,
 #app .el-button--text:focus {
-  color: #2b8ad4;
+  color: var(--c-link);
 }
 
 

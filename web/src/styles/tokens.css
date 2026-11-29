@@ -80,8 +80,20 @@
   /* 中性 */
   --c-text: #303133;
   --c-text-secondary: #606266;
-  --c-text-tertiary: #909399;
+  /* 原来是 #909399，在白底上只有 2.9:1 —— 远低于 AA。
+     提到 #6f7379 后是 4.79:1。这一档用在「共2733章」这类仍要读的
+     辅助信息上，不能只为视觉层级牺牲可读性。 */
+  --c-text-tertiary: #6f7379;
   --c-text-disabled: #b5b5b5;
+  /* 各语义色在日间浅底上的 AA 达标版本（原始中间调在浅底上只有 2-3:1） */
+  --c-warning-text: #8a5a0f;
+  --c-success-text: #3d7a1f;
+  --c-info-text: #5a5e66;
+  --c-danger-text: #b0202a;
+  --c-primary-text: #c9182f;
+  --c-link-strong: #1a6fb5;
+  --c-badge-bg: #d9363e;
+
   --c-text-inverse: #ffffff;
 
   /* 背景 */
@@ -124,6 +136,14 @@
      仍需要看清的地方，不该为了层次感牺牲可读性。 */
   --c-text-tertiary: #858585;
   --c-text-disabled: #555555;
+  /* 夜间对应的亮色版本 */
+  --c-warning-text: #e8b45c;
+  --c-success-text: #8fd162;
+  --c-info-text: #b4b7bd;
+  --c-danger-text: #f78b8b;
+  --c-primary-text: #f26579;
+  --c-link-strong: #6fb3e8;
+  --c-badge-bg: #d9363e;
 
   --c-bg: #121212;
   --c-bg-soft: #1c1c1c;
@@ -175,6 +195,13 @@
   --c-text-secondary: #1f1f1f;
   --c-text-tertiary: #3a3a3a;
   --c-text-disabled: #666666;
+  --c-warning-text: #6b4400;
+  --c-success-text: #2d5c14;
+  --c-info-text: #454951;
+  --c-danger-text: #8a1a22;
+  --c-primary-text: #a81228;
+  --c-link-strong: #14568c;
+  --c-badge-bg: #b52b32;
   --c-text-inverse: #ffffff;
 
   --c-bg: #ffffff;
@@ -228,6 +255,13 @@
   --c-text-secondary: #e0e0e0;
   --c-text-tertiary: #c0c0c0;
   --c-text-disabled: #8a8a8a;
+  --c-warning-text: #6b4400;
+  --c-success-text: #2d5c14;
+  --c-info-text: #454951;
+  --c-danger-text: #8a1a22;
+  --c-primary-text: #a81228;
+  --c-link-strong: #14568c;
+  --c-badge-bg: #b52b32;
 
   --c-bg: #000000;
   --c-bg-soft: #0d0d0d;
