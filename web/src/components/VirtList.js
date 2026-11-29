@@ -1,4 +1,4 @@
-import { defineComponent, h, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
+import { defineComponent, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
 
 // 虚拟滚动列表
 //

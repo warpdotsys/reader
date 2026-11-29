@@ -4,9 +4,10 @@
   "private": true,
   "scripts": {
     "serve": "vue-cli-service serve",
-    "build": "vue-cli-service build",
+    "build": "node node_modules/webpack/bin/webpack.js --config webpack.prod.js",
     "lint": "vue-cli-service lint",
-    "sync": "yarn build && rm -rf ../src/main/resources/web && mv dist ../src/main/resources/web"
+    "sync": "node node_modules/webpack/bin/webpack.js --config webpack.prod.js",
+    "build:vuecli": "vue-cli-service build"
   },
   "dependencies": {
     "axios": "^0.21.1",

@@ -240,15 +240,6 @@
 <script>
 import Long from "long";
 import { mapGetters } from "vuex";
-import {
-  defineComponent,
-  ref,
-  shallowRef,
-  reactive,
-  watch,
-  onMounted,
-  onBeforeUnmount
-} from "vue";
 import Axios from "../plugins/axios";
 import { errorTypeList } from "../plugins/config";
 import { setCache } from "../plugins/cache";
@@ -3350,7 +3341,7 @@ export default {
         font-size: 14px;
         line-height: 33px;
         font-weight: 400;
-        color: #b1b1b1;
+        color: var(--c-text-disabled);
         display: inline-block;
         cursor: pointer;
       }
@@ -3361,7 +3352,7 @@ export default {
       font-weight: 500;
       font-family: -apple-system, "Noto Sans", "Helvetica Neue", Helvetica, "Nimbus Sans L", Arial, "Liberation Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "Source Han Sans CN", "Microsoft YaHei", "Wenquanyi Micro Hei", "WenQuanYi Zen Hei", "ST Heiti", SimHei, "WenQuanYi Zen Hei Sharp", sans-serif;
       margin-top: 16px;
-      color: #b1b1b1;
+      color: var(--c-text-disabled);
     }
 
     .search-wrapper {
@@ -3381,7 +3372,7 @@ export default {
 
       .recent-title {
         font-size: 14px;
-        color: #b1b1b1;
+        color: var(--c-text-disabled);
         font-family: -apple-system, "Noto Sans", "Helvetica Neue", Helvetica, "Nimbus Sans L", Arial, "Liberation Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "Source Han Sans CN", "Microsoft YaHei", "Wenquanyi Micro Hei", "WenQuanYi Zen Hei", "ST Heiti", SimHei, "WenQuanYi Zen Hei Sharp", sans-serif;
       }
 
@@ -3402,7 +3393,7 @@ export default {
 
       .setting-title {
         font-size: 14px;
-        color: #b1b1b1;
+        color: var(--c-text-disabled);
         font-family: -apple-system, "Noto Sans", "Helvetica Neue", Helvetica, "Nimbus Sans L", Arial, "Liberation Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "Source Han Sans CN", "Microsoft YaHei", "Wenquanyi Micro Hei", "WenQuanYi Zen Hei", "ST Heiti", SimHei, "WenQuanYi Zen Hei Sharp", sans-serif;
 
         .right-text {
@@ -3482,7 +3473,7 @@ export default {
           line-height: 34px;
         }
         .el-icon-sunny {
-          color: #121212;
+          color: var(--c-text);
           line-height: 34px;
         }
       }
@@ -3498,7 +3489,7 @@ export default {
     height: 100%;
     max-height: 100%;
     width: 100%;
-    background-color: #fff;
+    background-color: var(--c-text-inverse);
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
@@ -3531,12 +3522,12 @@ export default {
 
     >>>.el-icon-loading {
       font-size: 36px;
-      color: #B5B5B5;
+      color: var(--c-text-disabled);
     }
 
     >>>.el-loading-text {
       font-weight: 500;
-      color: #B5B5B5;
+      color: var(--c-text-disabled);
     }
 
     .book-group-wrapper {
@@ -3553,9 +3544,9 @@ export default {
       }
 
       .book-group-btn.selected {
-        color: #fff;
-        background: #409EFF;
-        border-color: #409EFF;
+        color: var(--c-text-inverse);
+        background: var(--c-primary);
+        border-color: var(--c-primary);
       }
     }
 
@@ -3579,26 +3570,26 @@ export default {
 
 .night {
   >>>.navigation-wrapper {
-    background-color: #121212;
+    background-color: var(--c-bg);
     border-right: 1px solid #555;
   }
   >>>.navigation-title {
-    color: #bbb;
+    color: var(--c-text-disabled);
   }
   >>>.shelf-title {
-    color: #bbb;
+    color: var(--c-text-disabled);
   }
   >>>.shelf-wrapper {
-    background-color: #222;
+    background-color: var(--c-text);
   }
   >>>.el-input__inner {
-    background-color: #444;
+    background-color: var(--c-text);
     border: 1px solid #444 !important;
-    color: #aaa;
+    color: var(--c-text-disabled);
   }
 
   >>>.check-tip {
-    color: #bbb;
+    color: var(--c-text-disabled);
   }
 }
 
@@ -3702,9 +3693,9 @@ export default {
     }
 
     .source-group-btn.selected {
-      color: #fff;
-      background: #409EFF;
-      border-color: #409EFF;
+      color: var(--c-text-inverse);
+      background: var(--c-primary);
+      border-color: var(--c-primary);
     }
   }
 
@@ -3743,7 +3734,7 @@ export default {
   .source-container {
     .source-group-wrapper {
       .source-group-btn.selected {
-        color: #fff;
+        color: var(--c-text-inverse);
         background: var(--c-link);
         border-color: var(--c-link);
       }
@@ -3751,7 +3742,7 @@ export default {
   }
   .book-group-wrapper {
     .book-group-btn.selected {
-      color: #fff;
+      color: var(--c-text-inverse);
       background: var(--c-link) !important;
       border-color: var(--c-link) !important;
     }
@@ -3826,19 +3817,19 @@ export default {
   margin-right: 5px;
 }
 .night-theme .popper-intro {
-  background: #121212;
-  color: #bbb !important;
+  background: var(--c-bg);
+  color: var(--c-text-disabled) !important;
   border: none;
 }
 .night-theme .popper-intro.el-popper[x-placement^="bottom"] .popper__arrow,
 .night-theme
   .popper-intro.el-popper[x-placement^="bottom"]
   .popper__arrow::after {
-  border-bottom-color: #121212 !important;
+  border-bottom-color: var(--c-border) !important;
 }
 .night-theme .popper-intro.el-popper[x-placement^="top"] .popper__arrow,
 .night-theme .popper-intro.el-popper[x-placement^="top"] .popper__arrow::after {
-  border-top-color: #121212 !important;
+  border-top-color: var(--c-border) !important;
 }
 .night-theme .el-popover__title {
   color: #ddd !important;
@@ -3863,10 +3854,10 @@ export default {
     transition-duration: 0.5s;
   }
   .el-icon-close:hover {
-    color: #409eff;
+    color: var(--c-primary);
   }
   .el-icon-edit:hover {
-    color: #409eff;
+    color: var(--c-primary);
   }
 }
 
@@ -3881,9 +3872,9 @@ export default {
 .el-popover.el-popper.select-virtual-list-popover {
   height: 300px;
   padding: 0;
-  border: 1px solid #e4e7ed;
+  border: 1px solid var(--c-border);
   border-radius: 4px;
-  background-color: #fff;
+  background-color: var(--c-text-inverse);
   box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
   box-sizing: border-box;
 }
@@ -3910,7 +3901,7 @@ export default {
   background-color: #eee;
 }
 .virtual-item.is-selected {
-  color: #409eff;
+  color: var(--c-primary);
   background-color: #dbeeff;
 }
 .virt-list__client {
@@ -3957,7 +3948,7 @@ export default {
   right: 5px;
   top: 0px;
   font-size: 24px;
-  color: #969ba3;
+  color: var(--c-text-tertiary);
 }
 .wrapper .book .info .book-operation i {
   margin-left: 10px;
@@ -3966,7 +3957,7 @@ export default {
   width: fit-content;
   font-size: 16px;
   font-weight: 700;
-  color: #33373d;
+  color: var(--c-text);
   margin-right: 38px;
   max-height: 45px;
   word-wrap: break-word;
@@ -3984,7 +3975,7 @@ export default {
   flex-direction: row;
   font-size: 12px;
   font-weight: 600;
-  color: #969ba3;
+  color: var(--c-text-tertiary);
 }
 .wrapper .book .info .sub .dot {
   margin: 0 7px;
@@ -3992,7 +3983,7 @@ export default {
 .wrapper .book .info .intro,
 .wrapper .book .info .dur-chapter,
 .wrapper .book .info .last-chapter {
-  color: #6b6b6b;
+  color: var(--c-text-secondary);
   font-size: 13px;
   margin-top: 3px;
   font-weight: 500;
@@ -4005,7 +3996,7 @@ export default {
   text-align: left;
 }
 .wrapper .book .info .source-count {
-  color: #6b6b6b;
+  color: var(--c-text-secondary);
   font-size: 14px;
   display: inline-block;
   margin-left: 10px;
@@ -4015,16 +4006,16 @@ export default {
   margin-right: auto;
 }
 .night .book .info .name {
-  color: #bbb !important;
+  color: var(--c-text-disabled) !important;
 }
 .night .book .info .book-operation,
 .night .book .info .sub {
-  color: #6b6b6b !important;
+  color: var(--c-text-secondary) !important;
 }
 .night .book .info .intro,
 .night .book .info .dur-chapter,
 .night .book .info .last-chapter {
-  color: #969ba3 !important;
+  color: var(--c-text-tertiary) !important;
 }
 @media (hover: hover) {
   .wrapper .book:hover {
@@ -4071,7 +4062,7 @@ export default {
   text-align: center;
   font-size: 14px;
   font-weight: 700;
-  color: #33373d;
+  color: var(--c-text);
   max-height: 40px;
   word-wrap: break-word;
   overflow: hidden;
@@ -4086,7 +4077,7 @@ export default {
   right: 0;
   top: 0;
   font-size: 24px;
-  color: #969ba3;
+  color: var(--c-text-tertiary);
 }
 .wrapper .book[style*="--book-item-width"] .book-operation i {
   margin-left: 10px;
@@ -4094,7 +4085,7 @@ export default {
   color: #8abcff;
 }
 .night .wrapper .book[style*="--book-item-width"] .name {
-  color: #bbb !important;
+  color: var(--c-text-disabled) !important;
 }
 
 /* 探索书源（书海） */
@@ -4202,7 +4193,7 @@ export default {
 }
 .popup-wrapper .day .el-collapse-item__header,
 .popup-wrapper .day .el-collapse-item__wrap {
-  border-bottom: 1px solid #ebeef5;
+  border-bottom: 1px solid var(--c-border-soft);
 }
 .popup-wrapper .day .explore-group {
   border-bottom: 1px dashed #efefef;
