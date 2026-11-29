@@ -473,7 +473,7 @@ export default {
       if (e.key !== "Enter" && e.key !== " " && e.key !== "Spacebar") return;
       const t = e.target;
       if (!t || typeof t.matches !== "function") return;
-      if (!t.matches(".setting-btn, .title-btn")) return;
+      if (!t.matches(".setting-btn, .title-btn, .tool-icon")) return;
       e.preventDefault();
       e.stopPropagation();
       t.click();

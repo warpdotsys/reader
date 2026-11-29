@@ -12,7 +12,7 @@
     <div class="tool-bar" :style="leftBarTheme">
       <div class="tools">
         <div
-          class="tool-icon"
+          class="tool-icon" tabindex="0" role="button"
           @click="toShelf"
           :style="$store.state.miniInterface ? { order: -1 } : {}"
         >
@@ -36,7 +36,7 @@
             @changeBook="changeBook"
             @toShelf="toShelf"
           />
-          <div class="tool-icon" slot="reference">
+          <div class="tool-icon" tabindex="0" role="button" slot="reference">
             <div class="iconfont">
               &#58892;
             </div>
@@ -59,7 +59,7 @@
             @close="popBookSourceVisible = false"
           />
 
-          <div class="tool-icon" slot="reference">
+          <div class="tool-icon" tabindex="0" role="button" slot="reference">
             <div class="tool-el-icon">
               <i class="el-icon-menu"></i>
             </div>
@@ -83,7 +83,7 @@
             @close="popCataVisible = false"
           />
 
-          <div class="tool-icon" slot="reference">
+          <div class="tool-icon" tabindex="0" role="button" slot="reference">
             <div class="iconfont">
               &#58905;
             </div>
@@ -106,7 +106,7 @@
             @readMethodChange="beforeReadMethodChange"
           />
 
-          <div class="tool-icon" slot="reference">
+          <div class="tool-icon" tabindex="0" role="button" slot="reference">
             <div class="iconfont">
               &#58971;
             </div>
@@ -114,7 +114,7 @@
           </div>
         </el-popover>
         <div
-          class="tool-icon"
+          class="tool-icon" tabindex="0" role="button"
           @click="toTop(0)"
           v-if="!$store.state.miniInterface"
         >
@@ -124,7 +124,7 @@
           <div class="icon-text">顶部</div>
         </div>
         <div
-          class="tool-icon"
+          class="tool-icon" tabindex="0" role="button"
           @click="toBottom(0)"
           v-if="!$store.state.miniInterface"
         >
@@ -300,7 +300,7 @@
           {{ readingProgress }}
         </div>
         <div
-          class="tool-icon"
+          class="tool-icon" tabindex="0" role="button"
           @click="toLastChapter()"
           :style="$store.state.miniInterface ? { order: -1 } : {}"
         >
@@ -309,7 +309,7 @@
           </div>
           <span v-if="$store.state.miniInterface">上一章</span>
         </div>
-        <div class="tool-icon" @click="toNextChapter()">
+        <div class="tool-icon" tabindex="0" role="button" @click="toNextChapter()">
           <span v-if="$store.state.miniInterface">下一章</span>
           <div class="iconfont">
             &#58913;
