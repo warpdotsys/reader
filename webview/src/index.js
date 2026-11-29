@@ -11,6 +11,8 @@ const { URL } = require('url');
 const { webkit, devices } = require('playwright');
 const { applyStealth } = require('./stealth');
 const state = require('./state');
+const { profileFor } = require('./profiles');
+const live = require('./live');
 
 // ---------------------------------------------------------------------------
 // 配置
@@ -554,6 +556,36 @@ server.on('error', (err) => {
   console.error('[server] error', err && err.message);
   process.exitCode = 1;
   closeBrowser().finally(() => process.exit(1));
+});
+
+// ---------------------------------------------------------------------------
+// 浏览器直通
+//
+// 复用 /render.html 的那套指纹与浏览器实例，只是把页面「交给用户操作」。
+// 前端连 ws://.../live?userNS=xx&url=https://... 即可看到画面并操作。
+// ---------------------------------------------------------------------------
+live.mount(server, {
+  // 惰性取浏览器，避免启动时就把实例拉起来
+  getBrowser,
+  buildContextOptions: ({ userNS, host, saved, egress, proxy }) => {
+    const profile = profileFor(userNS, egress || 'direct');
+    const opts = {
+      acceptDownloads: false,
+      bypassCSP: true,
+      ignoreHTTPSErrors: true,
+      viewport: { width: 1280, height: 800 },
+      screen: { width: profile.screen[0], height: profile.screen[1] },
+      userAgent: profile.userAgent,
+      locale: 'zh-CN',
+      timezoneId: 'Asia/Shanghai',
+    };
+    if (saved) opts.storageState = saved;
+    const p = parseProxy(proxy);
+    if (p) opts.proxy = p;
+    return opts;
+  },
+  profileFor,
+  applyStealth,
 });
 
 server.listen(config.port, '0.0.0.0', () => {

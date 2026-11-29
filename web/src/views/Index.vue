@@ -50,6 +50,7 @@
             <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" @click="showRemoteBookSourceSubDialog"> 书源订阅 </el-tag>
             <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" @click="showFailureBookSource()"> 失效书源 </el-tag>
             <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" @click="debugBookSource()"> 调试书源 </el-tag>
+            <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" @click="openWebviewLoginFor()"> 直通登录 </el-tag>
             <input ref="fileRef" type="file" @change="onSourceFileChange" style="display:none" />
           </div>
         </div>
@@ -226,6 +227,12 @@
     </el-dialog>
 
     <ShelfSettings v-model="showShelfSettingsDialog"></ShelfSettings>
+    <WebviewLogin
+      :show.sync="showWebviewLogin"
+      :url="webviewLoginUrl"
+      :user-n-s="webviewLoginNS"
+      :source-name="webviewLoginName"
+    ></WebviewLogin>
   </div>
 </template>
 
@@ -251,6 +258,7 @@ const buildURL = require("axios/lib/helpers/buildURL");
 import { isInContainer } from "element-ui/src/utils/dom";
 import jump from "../plugins/jump";
 import VirtList from "../components/VirtList";
+import WebviewLogin from "../components/WebviewLogin.vue";
 
 /**
  * 书籍种类标签（书源搜索结果显示）
@@ -1239,10 +1247,15 @@ export default {
     BookVirtualList,
     BookColumn,
     ShelfSettings,
-    VirtualSelect
+    VirtualSelect,
+    WebviewLogin,
   },
   data() {
     return {
+      showWebviewLogin: false,
+      webviewLoginUrl: "",
+      webviewLoginName: "",
+      webviewLoginNS: "default",
       search: "",
       searchTypeList: [
         { name: "单源搜索", value: "single" },
@@ -1413,6 +1426,13 @@ export default {
     }
   },
   methods: {
+    // 打开浏览器直通，让用户自己登录这个书源对应的站点
+    openWebviewLogin(source) {
+      this.webviewLoginUrl = source.bookSourceUrl || source.loginUrl || "";
+      this.webviewLoginName = source.bookSourceName || "";
+      this.webviewLoginNS = this.$store.state.userNS || "default";
+      this.showWebviewLogin = true;
+    },
     // 触发授权弹窗（实际显示由 App.vue 的 eventBus 监听控制）
     showLicense() {
       eventBus.$emit("showLicenseDialog");
