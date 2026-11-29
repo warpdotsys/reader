@@ -3954,20 +3954,45 @@ export default {
 /* 书架书籍列表（列表视图 / 虚拟列表视图） */
 .wrapper {
   display: grid;
-  grid-template-columns: repeat(auto-fill, 380px);
-  justify-content: space-around;
+  /* 原来写的是 repeat(auto-fill, 380px) + justify-content: space-around：
+     在 1116px 宽的内容区里只排得下 2 列并居中，两侧各留 100+ px 空白。
+     而列表用的是虚拟滚动，所有书都塞在一个 .virt-list__client 里，
+     它作为 grid 的一个 item 只占一列 —— 于是整片右侧全空。
+     改成单列 + 让 client 占满整行。 */
+  grid-template-columns: 1fr;
+  justify-content: stretch;
   grid-gap: 10px;
   height: 100%;
+}
+
+/* 虚拟滚动的容器必须占满整行，否则只拿到一列的宽度 */
+.wrapper .virt-list__client {
+  grid-column: 1 / -1;
+  width: 100%;
 }
 .wrapper .book {
   user-select: none;
   display: flex;
   cursor: pointer;
-  margin-bottom: 18px;
-  padding: 24px 24px;
-  width: 360px;
+  /* 18px 的行间距 + 24px 上下内边距 → 单行 160px 高，在 758px 高的
+     可视区里只放得下 4.7 行，滚动感很松散。收紧到 4px + 16px。
+     宽度原来写死 360px，改成自适应（虚拟滚动已经占满整行）。 */
+  margin-bottom: 4px;
+  padding: 16px 20px;
+  width: auto;
   flex-direction: row;
-  justify-content: space-around;
+  justify-content: flex-start;
+  gap: 20px;
+  border-radius: var(--radius-lg);
+  transition: background-color 0.14s var(--ease-out-soft);
+}
+
+.wrapper .book:hover {
+  background-color: var(--c-bg-soft);
+}
+
+.wrapper .book:active {
+  background-color: var(--c-bg-elevated);
 }
 .wrapper .book .cover-img,
 .wrapper .book .cover-img .cover {

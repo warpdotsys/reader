@@ -1505,6 +1505,70 @@ export default {
   }
 }
 
+
+/* ------------------------------------------------------------------ */
+/* 图片占位与加载失败（含夜间）                                        */
+/*                                                                     */
+/* el-image 的 error / placeholder 默认是浅灰底 + 灰字，在深色界面里  */
+/* 会变成一块刺眼的白斑 —— 书架里 169 本书只要封面源挂了就一片白。    */
+/* ------------------------------------------------------------------ */
+#app .el-image__error,
+#app .el-image__placeholder {
+  background: var(--c-bg-soft);
+  color: var(--c-text-tertiary);
+  font-size: var(--type-micro-size);
+  letter-spacing: var(--type-micro-ls);
+  border-radius: var(--radius-md);
+}
+
+.night-theme .el-image__error,
+.night-theme .el-image__placeholder {
+  background: var(--c-bg-elevated);
+  color: var(--c-text-disabled);
+}
+
+/* ------------------------------------------------------------------ */
+/* 标签页（书架顶部的 全部/本地/未分组/更新错误）                      */
+/*                                                                     */
+/* 默认 el-tabs 会让 4 个标签平分整行，看起来像四个孤立的按钮。        */
+/* 改成左对齐、紧凑排布，更像一组筛选而不是主导航。                    */
+/* ------------------------------------------------------------------ */
+#app .el-tabs__nav-wrap {
+  display: flex;
+  justify-content: flex-start;
+}
+
+#app .el-tabs__nav {
+  display: flex;
+  gap: 4px;
+}
+
+#app .el-tabs__item {
+  padding: 0 14px;
+  height: 34px;
+  line-height: 34px;
+  font-size: var(--type-caption-size);
+  letter-spacing: var(--type-caption-ls);
+  color: var(--c-text-secondary);
+  transition: color 0.14s var(--ease-out-soft);
+}
+
+#app .el-tabs__item:hover {
+  color: var(--c-text);
+}
+
+#app .el-tabs__item.is-active {
+  color: var(--c-primary);
+  font-weight: 600;
+}
+
+/* 激活指示条收窄到标签自身宽度，而不是铺满 */
+#app .el-tabs__active-bar {
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background-color: var(--c-primary);
+}
+
 </style>
 <style lang="stylus">
 .popper-component {
