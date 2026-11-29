@@ -3349,7 +3349,7 @@ export default {
         font-size: 14px;
         line-height: 33px;
         font-weight: 400;
-        color: var(--c-text-disabled);
+        color: var(--c-text-secondary);
         display: inline-block;
         cursor: pointer;
       }
@@ -3363,7 +3363,7 @@ export default {
       letter-spacing: var(--type-caption-ls);
       font-family: -apple-system, "Noto Sans", "Helvetica Neue", Helvetica, "Nimbus Sans L", Arial, "Liberation Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "Source Han Sans CN", "Microsoft YaHei", "Wenquanyi Micro Hei", "WenQuanYi Zen Hei", "ST Heiti", SimHei, "WenQuanYi Zen Hei Sharp", sans-serif;
       margin-top: 16px;
-      color: var(--c-text-tertiary);
+      color: var(--c-text-secondary);
     }
 
     .search-wrapper {
@@ -3407,7 +3407,7 @@ export default {
         font-weight: 600;
         line-height: var(--type-caption-lh);
         letter-spacing: var(--type-caption-ls);
-        color: var(--c-text-tertiary);
+        color: var(--c-text-secondary);
         margin: 18px 0 2px;
         font-family: -apple-system, "Noto Sans", "Helvetica Neue", Helvetica, "Nimbus Sans L", Arial, "Liberation Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "Source Han Sans CN", "Microsoft YaHei", "Wenquanyi Micro Hei", "WenQuanYi Zen Hei", "ST Heiti", SimHei, "WenQuanYi Zen Hei Sharp", sans-serif;
 
@@ -3418,6 +3418,8 @@ export default {
           line-height: 20px;
           cursor: pointer;
           user-select: none;
+          /* 这是可点动作（清除/设置/注销），比所在的分组标题亮一档 */
+          color: var(--c-text-secondary);
         }
       }
 

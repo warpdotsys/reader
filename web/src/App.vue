@@ -1645,6 +1645,80 @@ body > *:focus-visible {
   }
 }
 
+
+/* ------------------------------------------------------------------ */
+/* 对比度修正：彩色实底 + 白字在深色界面上不达标                      */
+/*                                                                     */
+/* 实测 Element 的 el-tag「dark」效果在夜间的问题：                    */
+/*   warning 白字 / #e6a23c 橙 → 2.19:1  （AA 要 4.5）                */
+/*   success 白字 / #67c23a 绿 → 2.24:1                               */
+/*   info    白字 / #909399 灰 → 3.08:1                               */
+/*   badge   白字 / #f56c6c 红 → 2.90:1                               */
+/*                                                                     */
+/* 深色模式的标准做法是反过来：暗色底 + 该色系的亮色文字。             */
+/* 实测这样能到 5-8:1，而且比实色块更耐看（不会在深背景上刺眼）。     */
+/* ------------------------------------------------------------------ */
+body.night-theme #app .el-tag.el-tag--warning,
+body.night-theme #app .el-tag.el-tag--warning.el-tag--dark {
+  background-color: rgba(230, 162, 60, 0.16);
+  border-color: rgba(230, 162, 60, 0.45);
+  color: #e8b45c;
+}
+
+body.night-theme #app .el-tag.el-tag--success,
+body.night-theme #app .el-tag.el-tag--success.el-tag--dark {
+  background-color: rgba(103, 194, 58, 0.16);
+  border-color: rgba(103, 194, 58, 0.45);
+  color: #8fd162;
+}
+
+body.night-theme #app .el-tag.el-tag--info,
+body.night-theme #app .el-tag.el-tag--info.el-tag--dark {
+  background-color: rgba(144, 147, 153, 0.14);
+  border-color: rgba(144, 147, 153, 0.4);
+  color: #b4b7bd;
+}
+
+body.night-theme #app .el-tag.el-tag--danger,
+body.night-theme #app .el-tag.el-tag--danger.el-tag--dark {
+  background-color: rgba(245, 108, 108, 0.16);
+  border-color: rgba(245, 108, 108, 0.45);
+  color: #f78b8b;
+}
+
+/* 进度角标：默认 #f56c6c 配白字只有 2.9:1。换成更深的红。 */
+body.night-theme #app .el-badge__content {
+  background-color: #d9363e;
+  border-color: #d9363e;
+  color: #fff;
+}
+
+/* 日间保持原样，只把角标略微加深以保证 AA */
+#app .el-badge__content {
+  background-color: #d9363e;
+  border-color: #d9363e;
+}
+
+/* 图片占位文字：原来 #7a7a7a on #1c1c1c 是 3.97:1 */
+body.night-theme #app .el-image__error,
+body.night-theme #app .el-image__placeholder {
+  color: var(--c-text-secondary);
+}
+
+
+/* 「清除」「设置」「注销」这类行内动作链接。
+   Index.vue 里 .right-text 只定义在 .setting-title 内部，
+   而 .recent-title 里的那个匹配不到，于是继承了父级的 tertiary 色（3.97:1）。
+   这里给一个 id 级优先级的兜底，全局统一。 */
+#app .right-text {
+  color: var(--c-text-secondary);
+  transition: color 0.14s var(--ease-out-soft);
+}
+
+#app .right-text:hover {
+  color: var(--c-primary);
+}
+
 </style>
 <style lang="stylus">
 .popper-component {
