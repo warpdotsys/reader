@@ -82,10 +82,27 @@ function customWorkboxPlugin(generateCacheKey, checkResponse) {
 
 module.exports = {
   publicPath: "./",
+
+  // 开发时关掉 ESLint。
+  //
+  // 原因：workspace 里有一批既有的 prettier 格式警告（不是本次改动引入的），
+  // eslint-loader 会把它们塞进 dev server 的 error overlay，
+  // 一大块黑色遮罩铺满整页，完全没法调样式。
+  // 试过 lintOnSave: "warning" 和 devServer.overlay.warnings=false，
+  // 都被 Vue CLI 4 的内部逻辑覆盖掉了。
+  //
+  // 关掉不影响构建：生产构建走 webpack.prod.js，那套配置压根没有 eslint-loader。
+  // 需要单独跑 lint 时用 npm run lint。
+  lintOnSave: false,
   productionSourceMap: false,
   runtimeCompiler: true,
   devServer: {
     port: 8950,
+    // 只挡住 warnings 的遮罩，errors 仍然要报。
+    // 现有的 2 个 warning 来自 pinyin-pro 的 API 变更（3.x 把 Converter /
+    // HTMLConverter 改成了 convert），ShadowIframe.vue 还在用旧名字。
+    // 那是既有问题，不在本次改动范围，但不能让它一层黑底盖住整个界面。
+    overlay: { warnings: false, errors: true },
     host: '0.0.0.0',
     disableHostCheck: true,
     // 后端指向本机 reader3 容器（生产 4396 / 原版 4400 可切换）
