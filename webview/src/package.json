@@ -1,9 +1,16 @@
 {
   "name": "remote-webview",
   "version": "1.0.0",
+  "description": "Playwright-based HTML render service for reader",
   "main": "index.js",
-  "license": "MIT",
+  "license": "GPL-3.0",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node index.js"
+  },
   "dependencies": {
-    "playwright": "^1.25.1"
+    "playwright": "^1.40.0"
   }
 }

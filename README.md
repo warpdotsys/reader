@@ -109,17 +109,41 @@ docker run -d --name reader \
 
 ### webview
 
-部分书源需要真实浏览器渲染正文，由独立服务提供：
+部分书源需要真实浏览器执行 JavaScript 才能取到正文，由独立服务提供。
+本仓库自带实现，源码在 `webview/`。
 
 ```bash
+# 构建
+docker build -t remote-webview:latest webview/
+
+# 运行
 docker network create reader-net
 
 docker run -d --name readerwebview --network reader-net \
-  --restart always -e TZ=Asia/Shanghai hectorqin/remote-webview
+  --restart always -e TZ=Asia/Shanghai remote-webview:latest
 ```
 
 服务端通过 `READER_APP_REMOTEWEBVIEWAPI=http://readerwebview:8050` 连它。
 未部署时，依赖 webview 的书源不可用，其它书源不受影响。
+
+接口：
+
+| 端点 | 说明 |
+|---|---|
+| `POST /render.html` | 渲染入口，JSON body：`url` `html` `headers` `js_source` `proxy` `http_method` `body` `encode` `tag` `sourceRegex` |
+| `GET /health` | `{renderingCount, renderedCount, queuedCount, rejectedCount, maxConcurrent}` |
+
+可调参数（环境变量）：
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `PORT` | `8050` | 监听端口 |
+| `MAX_CONCURRENT` | `4` | 同时渲染数上限，超出排队 |
+| `MAX_QUEUE` | `64` | 排队上限，超出返回 503 |
+| `RENDER_TIMEOUT_MS` | `30000` | 单次渲染总超时 |
+| `LOAD_TIMEOUT_MS` | `15000` | 页面加载超时 |
+| `JS_SOURCE_MAX_TRIES` | `30` | `js_source` 轮询次数 |
+| `MAX_BODY_BYTES` | `2097152` | 请求体上限 |
 
 ### CI
 
