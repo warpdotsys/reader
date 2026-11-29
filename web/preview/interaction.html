@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reader 交互范式原型</title>
+<style>
+/* ============================================================
+   四个交互范式，可实际点击操作。
+   顶部可切换范式与视口宽度，体验同一功能在不同屏幕下的取舍。
+   ============================================================ */
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --ink: #14161a;
+  --ink-2: #4a5060;
+  --ink-3: #8b93a3;
+  --line: #e3e6ec;
+  --bg: #fbfcfd;
+  --card: #ffffff;
+  --sunken: #f1f3f7;
+  --accent: #2f6bff;
+  --accent-2: #eef3ff;
+  --ok: #16a34a;
+  --warn: #d97706;
+  --danger: #dc2626;
+  --r: 10px;
+  --shadow: 0 1px 3px rgba(20,22,26,.06), 0 8px 24px rgba(20,22,26,.05);
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Consolas, monospace;
+  --serif: "Noto Serif SC", "Songti SC", Georgia, serif;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+               "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  background: #eef0f4;
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  height: 100vh;
+  display: flex; flex-direction: column;
+  overflow: hidden;
+}
+
+/* ---------- 顶部工具条 ---------- */
+.toolbar {
+  flex-shrink: 0;
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 10px 18px;
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+  z-index: 10;
+}
+.toolbar .logo {
+  font-size: 14px; font-weight: 700; letter-spacing: .01em;
+  display: flex; align-items: center; gap: 7px;
+}
+.toolbar .logo i {
+  width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+}
+.toolbar .grow { flex: 1; }
+
+.seg { display: inline-flex; gap: 2px; padding: 3px; background: var(--sunken); border-radius: 8px; }
+.seg button {
+  min-height: 28px; padding: 0 12px; border: 0; cursor: pointer;
+  font: inherit; font-size: 12px; font-weight: 500;
+  color: var(--ink-2); background: transparent; border-radius: 6px;
+  transition: all .15s ease; white-space: nowrap;
+}
+.seg button:hover { color: var(--ink); }
+.seg button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+
+.hintbar {
+  flex-shrink: 0;
+  padding: 7px 18px;
+  font-size: 12px; color: var(--ink-2);
+  background: var(--accent-2);
+  border-bottom: 1px solid var(--line);
+}
+.hintbar b { color: var(--accent); }
+
+/* ---------- 舞台：模拟不同视口 ---------- */
+.stagewrap {
+  flex: 1; min-height: 0;
+  display: flex; align-items: center; justify-content: center;
+  padding: 18px;
+  overflow: auto;
+}
+.stage {
+  width: 100%; height: 100%;
+  max-width: var(--stage-w, 1280px);
+  background: var(--bg);
+  border-radius: 12px;
+  box-shadow: 0 4px 40px rgba(20,22,26,.12), 0 0 0 1px rgba(20,22,26,.05);
+  overflow: hidden;
+  position: relative;
+  transition: max-width .3s ease;
+  display: flex; flex-direction: column;
+}
+/* 手机尺寸加个圆角外框，更像设备 */
+.stage[data-w="phone"] { max-width: 390px; height: 100%; border-radius: 28px; }
+
+/* ============================================================
+   P1 三栏：书架 / 目录 / 正文
+   宽屏三栏并列；中屏收成两栏；窄屏全部变抽屉
+   ============================================================ */
+.pane-app { display: flex; height: 100%; overflow: hidden; }
+
+.pane-rail {
+  width: 62px; flex-shrink: 0;
+  background: #fff; border-right: 1px solid var(--line);
+  display: flex; flex-direction: column; align-items: center;
+  padding: 12px 0; gap: 4px;
+}
+.pane-rail .ico {
+  width: 42px; height: 42px; border-radius: 9px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 17px; cursor: pointer; color: var(--ink-2);
+  transition: all .15s ease;
+}
+.pane-rail .ico:hover { background: var(--sunken); }
+.pane-rail .ico.on { background: var(--accent-2); color: var(--accent); }
+
+.pane-side {
+  width: 240px; flex-shrink: 0;
+  background: #fff; border-right: 1px solid var(--line);
+  display: flex; flex-direction: column;
+  overflow: hidden;
+}
+.pane-side .hd {
+  padding: 14px 16px 10px; font-size: 11px; font-weight: 600;
+  letter-spacing: .09em; text-transform: uppercase; color: var(--ink-3);
+}
+.pane-side .sc { flex: 1; overflow-y: auto; padding: 0 8px 12px; }
+
+.sitem {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 10px; border-radius: 8px; cursor: pointer;
+  transition: background-color .13s ease;
+}
+.sitem:hover { background: var(--sunken); }
+.sitem.on { background: var(--accent-2); }
+.sitem .cv {
+  width: 30px; height: 40px; border-radius: 3px; flex-shrink: 0;
+  background: linear-gradient(150deg, #3d4452, #1a1e26);
+}
+.sitem .tx { flex: 1; min-width: 0; }
+.sitem .tx .n { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sitem .tx .a { font-size: 11px; color: var(--ink-3); margin-top: 2px; }
+
+.pane-mid {
+  width: 280px; flex-shrink: 0;
+  background: #fff; border-right: 1px solid var(--line);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.pane-mid .hd {
+  padding: 14px 16px; border-bottom: 1px solid var(--line);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.pane-mid .hd .t { font-size: 14px; font-weight: 600; }
+.pane-mid .hd .c { font-size: 11px; color: var(--ink-3); font-family: var(--mono); }
+.pane-mid .sc { flex: 1; overflow-y: auto; padding: 6px; }
+
+.citem {
+  padding: 10px 12px; border-radius: 7px; cursor: pointer;
+  transition: background-color .13s ease;
+}
+.citem:hover { background: var(--sunken); }
+.citem.on { background: var(--accent-2); }
+.citem .t { font-size: 13px; line-height: 1.4; }
+.citem .m { font-size: 11px; color: var(--ink-3); margin-top: 3px; font-family: var(--mono); }
+
+.pane-main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg); }
+.pane-main .bar {
+  height: 50px; flex-shrink: 0; padding: 0 20px;
+  display: flex; align-items: center; gap: 12px;
+  border-bottom: 1px solid var(--line); background: #fff;
+}
+.pane-main .bar .t { font-size: 14px; font-weight: 600; flex: 1; }
+.pane-main .body { flex: 1; overflow-y: auto; padding: 32px 44px; }
+.pane-main .body h2 { font-family: var(--serif); font-size: 24px; margin-bottom: 22px; }
+.pane-main .body p { font-family: var(--serif); font-size: 16px; line-height: 1.95; margin-bottom: 17px; color: #23262d; }
+
+.btn {
+  min-height: 30px; padding: 0 12px; border: 0; cursor: pointer;
+  font: inherit; font-size: 12px; font-weight: 500; border-radius: 7px;
+  background: var(--sunken); color: var(--ink); transition: all .14s ease;
+  display: inline-flex; align-items: center; gap: 5px;
+}
+.btn:hover { background: #e6e9f0; }
+.btn.pri { background: var(--accent); color: #fff; }
+.btn.pri:hover { background: #2559e0; }
+
+/* ============================================================
+   P2 沉浸：没有常驻侧栏，正文独占，操作浮出
+   ============================================================ */
+.immersive {
+  height: 100%; position: relative; overflow: hidden;
+  background: #fdfcfa;
+  display: flex; flex-direction: column;
+}
+.immersive .page {
+  flex: 1; overflow-y: auto;
+  padding: 72px 8vw 120px;
+}
+.immersive .page .inner { max-width: 34em; margin: 0 auto; }
+.immersive .page h2 {
+  font-family: var(--serif); font-size: 28px; margin-bottom: 30px; letter-spacing: .01em;
+}
+.immersive .page p {
+  font-family: var(--serif); font-size: 17.5px; line-height: 2.05;
+  margin-bottom: 21px; color: #24262b;
+}
+
+/* 顶部浮条：默认隐藏，鼠标移到上缘或滚动时出现 */
+.floatbar {
+  position: absolute; left: 0; right: 0; top: 0;
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px 22px;
+  background: linear-gradient(180deg, rgba(253,252,250,.97), rgba(253,252,250,0));
+  transform: translateY(-100%);
+  transition: transform .26s cubic-bezier(.4,0,.2,1);
+  z-index: 5;
+}
+.floatbar.show { transform: translateY(0); }
+.floatbar .t { font-size: 13px; font-weight: 600; flex: 1; }
+.floatbar .pg { font-size: 11px; color: var(--ink-3); font-family: var(--mono); }
+
+/* 底部浮条 */
+.floatfoot {
+  position: absolute; left: 50%; bottom: 28px;
+  transform: translate(-50%, 140%);
+  display: flex; align-items: center; gap: 4px;
+  padding: 7px; border-radius: 14px;
+  background: rgba(255,255,255,.92);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 2px 8px rgba(0,0,0,.08), 0 12px 40px rgba(0,0,0,.12);
+  transition: transform .28s cubic-bezier(.34,1.4,.64,1);
+  z-index: 6;
+}
+.floatfoot.show { transform: translate(-50%, 0); }
+.floatfoot button {
+  min-width: 40px; height: 38px; padding: 0 12px; border: 0; cursor: pointer;
+  font: inherit; font-size: 13px; background: transparent; border-radius: 9px;
+  color: var(--ink-2); display: flex; align-items: center; justify-content: center;
+  transition: all .13s ease;
+}
+.floatfoot button:hover { background: var(--sunken); color: var(--ink); }
+.floatfoot .sep { width: 1px; height: 20px; background: var(--line); margin: 0 3px; }
+
+/* 左右隐形热区，hover 出上一章/下一章 */
+.hotzone {
+  position: absolute; top: 50px; bottom: 90px; width: 12%;
+  display: flex; align-items: center; justify-content: center;
+  opacity: 0; transition: opacity .2s ease; cursor: pointer;
+  font-size: 22px; color: var(--ink-3); z-index: 4;
+}
+.hotzone:hover { opacity: 1; }
+.hotzone.l { left: 0; }
+.hotzone.r { right: 0; }
+
+/* 沉浸模式下的抽屉（点击目录按钮弹出） */
+.drawer-mask {
+  position: absolute; inset: 0; background: rgba(20,22,26,.28);
+  opacity: 0; pointer-events: none; transition: opacity .22s ease; z-index: 20;
+}
+.drawer-mask.show { opacity: 1; pointer-events: auto; }
+.drawer {
+  position: absolute; top: 0; bottom: 0; left: 0; width: min(320px, 82%);
+  background: #fff; z-index: 21;
+  transform: translateX(-100%); transition: transform .26s cubic-bezier(.4,0,.2,1);
+  display: flex; flex-direction: column;
+}
+.drawer.show { transform: translateX(0); }
+.drawer .hd {
+  padding: 16px 18px; border-bottom: 1px solid var(--line);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.drawer .hd .t { font-size: 14px; font-weight: 600; }
+.drawer .sc { flex: 1; overflow-y: auto; padding: 6px; }
+
+.closex {
+  width: 30px; height: 30px; border: 0; background: transparent; cursor: pointer;
+  font-size: 18px; color: var(--ink-3); border-radius: 7px;
+}
+.closex:hover { background: var(--sunken); }
+
+/* ============================================================
+   P3 命令面板：极简列表 + Cmd+K 唤起一切
+   ============================================================ */
+.cmd-app { height: 100%; display: flex; flex-direction: column; background: var(--bg); }
+.cmd-head {
+  padding: 26px 32px 18px; display: flex; align-items: flex-end; gap: 16px;
+}
+.cmd-head .t { font-size: 22px; font-weight: 700; letter-spacing: -.01em; flex: 1; }
+.cmd-head .k {
+  font-size: 11px; color: var(--ink-3); font-family: var(--mono);
+  padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px;
+  background: #fff; cursor: pointer;
+}
+.cmd-head .k:hover { border-color: var(--accent); color: var(--accent); }
+
+.cmd-list { flex: 1; overflow-y: auto; padding: 0 20px 24px; }
+.cmd-row {
+  display: flex; align-items: center; gap: 16px;
+  padding: 15px 14px; border-radius: 10px; cursor: pointer;
+  transition: background-color .12s ease;
+}
+.cmd-row:hover { background: #fff; box-shadow: var(--shadow); }
+.cmd-row .cv {
+  width: 38px; height: 52px; border-radius: 4px; flex-shrink: 0;
+  background: linear-gradient(150deg, #3d4452, #1a1e26);
+}
+.cmd-row .tx { flex: 1; min-width: 0; }
+.cmd-row .tx .n { font-size: 15px; font-weight: 600; }
+.cmd-row .tx .d { font-size: 12px; color: var(--ink-3); margin-top: 4px; }
+.cmd-row .st { font-size: 11px; color: var(--ink-3); font-family: var(--mono); }
+
+/* 命令面板本体 */
+.cmdk-mask {
+  position: absolute; inset: 0; background: rgba(20,22,26,.32);
+  backdrop-filter: blur(3px);
+  display: flex; align-items: flex-start; justify-content: center;
+  padding-top: 12vh;
+  opacity: 0; pointer-events: none; transition: opacity .16s ease; z-index: 30;
+}
+.cmdk-mask.show { opacity: 1; pointer-events: auto; }
+.cmdk {
+  width: min(560px, 88%); background: #fff; border-radius: 14px;
+  box-shadow: 0 24px 80px rgba(0,0,0,.28);
+  overflow: hidden; transform: scale(.97) translateY(-8px);
+  transition: transform .18s cubic-bezier(.34,1.4,.64,1);
+}
+.cmdk-mask.show .cmdk { transform: scale(1) translateY(0); }
+.cmdk input {
+  width: 100%; border: 0; outline: none; padding: 18px 20px;
+  font: inherit; font-size: 15px; border-bottom: 1px solid var(--line);
+}
+.cmdk input::placeholder { color: var(--ink-3); }
+.cmdk .res { max-height: 340px; overflow-y: auto; padding: 6px; }
+.cmdk .row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 11px 14px; border-radius: 8px; cursor: pointer; font-size: 13px;
+}
+.cmdk .row:hover, .cmdk .row.sel { background: var(--accent-2); }
+.cmdk .row .ic { width: 20px; text-align: center; color: var(--ink-3); }
+.cmdk .row .k {
+  margin-left: auto; font-size: 10px; font-family: var(--mono);
+  color: var(--ink-3); padding: 2px 6px; border: 1px solid var(--line); border-radius: 4px;
+}
+.cmdk .grp { padding: 8px 14px 4px; font-size: 10px; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-3); }
+.cmdk .foot {
+  padding: 9px 16px; border-top: 1px solid var(--line);
+  font-size: 11px; color: var(--ink-3); display: flex; gap: 14px;
+}
+.cmdk .foot kbd {
+  font-family: var(--mono); font-size: 10px; padding: 1px 5px;
+  background: var(--sunken); border-radius: 3px;
+}
+
+/* ============================================================
+   P4 书架：拟物书脊，点击展开成阅读
+   ============================================================ */
+.shelf-app { height: 100%; display: flex; flex-direction: column; background: #2a2620; overflow: hidden; position: relative; }
+.shelf-top {
+  padding: 18px 24px; display: flex; align-items: center; gap: 14px;
+  color: #d8d2c4; z-index: 3;
+}
+.shelf-top .t { font-size: 15px; font-weight: 600; flex: 1; letter-spacing: .02em; }
+.shelf-top button {
+  min-height: 28px; padding: 0 11px; border: 1px solid rgba(216,210,196,.28);
+  background: transparent; color: #d8d2c4; border-radius: 6px;
+  font: inherit; font-size: 12px; cursor: pointer; transition: all .15s ease;
+}
+.shelf-top button:hover { background: rgba(216,210,196,.12); }
+
+.shelf-stage {
+  flex: 1; position: relative; overflow: hidden;
+  display: flex; align-items: flex-end; justify-content: center;
+  padding: 0 40px 46px;
+  perspective: 1400px;
+}
+.books {
+  display: flex; align-items: flex-end; gap: 6px;
+  transition: transform .42s cubic-bezier(.4,0,.2,1);
+}
+.spine {
+  width: 54px; height: 300px; border-radius: 3px 6px 6px 3px;
+  cursor: pointer; position: relative; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  transition: transform .3s cubic-bezier(.34,1.3,.64,1), box-shadow .3s ease;
+  box-shadow: inset -3px 0 8px rgba(0,0,0,.35), 0 10px 22px rgba(0,0,0,.4);
+  transform-origin: bottom center;
+}
+.spine:hover { transform: translateY(-26px) rotate(-1.5deg); box-shadow: inset -3px 0 8px rgba(0,0,0,.3), 0 22px 40px rgba(0,0,0,.5); }
+.spine .lb {
+  writing-mode: vertical-rl; font-family: var(--serif);
+  font-size: 15px; font-weight: 600; letter-spacing: .16em;
+  color: rgba(255,255,255,.92);
+  max-height: 82%; overflow: hidden;
+}
+.spine .au {
+  position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+  writing-mode: vertical-rl; font-size: 9px; letter-spacing: .1em;
+  color: rgba(255,255,255,.5); max-height: 30%; overflow: hidden;
+}
+/* 书架板 */
+.shelf-plank {
+  position: absolute; left: 30px; right: 30px; bottom: 34px; height: 12px;
+  background: linear-gradient(180deg, #4a4135, #2f2a22);
+  border-radius: 3px; box-shadow: 0 8px 24px rgba(0,0,0,.6);
+}
+.shelf-plank::after {
+  content: ''; position: absolute; inset: 0 -6px; top: 0; height: 3px;
+  background: rgba(255,255,255,.08); border-radius: 3px;
+}
+
+/* 点书后展开阅读 */
+.reader-over {
+  position: absolute; inset: 0; background: #fdfcfa; z-index: 10;
+  display: flex; flex-direction: column;
+  transform: translateY(100%); transition: transform .38s cubic-bezier(.4,0,.2,1);
+}
+.reader-over.show { transform: translateY(0); }
+.reader-over .bar {
+  height: 50px; flex-shrink: 0; padding: 0 18px;
+  display: flex; align-items: center; gap: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.reader-over .bar .t { font-size: 14px; font-weight: 600; flex: 1; }
+.reader-over .bd { flex: 1; overflow-y: auto; padding: 36px 8vw; }
+.reader-over .bd .inner { max-width: 34em; margin: 0 auto; }
+.reader-over .bd h2 { font-family: var(--serif); font-size: 24px; margin-bottom: 24px; }
+.reader-over .bd p { font-family: var(--serif); font-size: 16.5px; line-height: 2; margin-bottom: 19px; color: #24262b; }
+
+/* 响应式：同一个范式在不同宽度下的折衷 */
+@media (max-width: 900px) {
+  .pane-mid { position: absolute; left: 62px; top: 0; bottom: 0; z-index: 15;
+    box-shadow: 12px 0 40px rgba(0,0,0,.14); transform: translateX(-110%);
+    transition: transform .24s ease; }
+  .pane-mid.show { transform: translateX(0); }
+  .pane-side { position: absolute; left: 62px; top: 0; bottom: 0; z-index: 16;
+    box-shadow: 12px 0 40px rgba(0,0,0,.14); transform: translateX(-110%);
+    transition: transform .24s ease; }
+  .pane-side.show { transform: translateX(0); }
+}
+@media (max-width: 520px) {
+  .pane-main .body { padding: 22px 20px; }
+  .immersive .page { padding: 56px 22px 110px; }
+  .cmd-head { padding: 18px 20px 12px; }
+  .cmd-row .cv { width: 32px; height: 44px; }
+  .spine { width: 44px; height: 240px; }
+  .spine .lb { font-size: 13px; }
+  .toolbar { padding: 8px 12px; gap: 8px; }
+  .seg button { padding: 0 9px; font-size: 11px; }
+}
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <span class="logo"><i></i>Reader 交互范式</span>
+  <div class="seg" id="schemeTabs">
+    <button data-p="p1" class="on">P1 三栏</button>
+    <button data-p="p2">P2 沉浸</button>
+    <button data-p="p3">P3 命令</button>
+    <button data-p="p4">P4 书架</button>
+  </div>
+  <div class="grow"></div>
+  <div class="seg" id="widthTabs">
+    <button data-w="desktop" class="on">桌面</button>
+    <button data-w="tablet">平板</button>
+    <button data-w="phone">手机</button>
+  </div>
+</div>
+
+<div class="hintbar" id="hint"></div>
+
+<div class="stagewrap">
+  <div class="stage" id="stage" data-w="desktop"></div>
+</div>
+
+<script>
+/* ============================================================
+   数据
+   ============================================================ */
+const BOOKS = [
+  { n: '剑来', a: '烽火戏诸侯', ch: 428, cur: 1, c: 'linear-gradient(150deg,#3b2f24,#17130e)' },
+  { n: '诡秘之主', a: '爱潜水的乌贼', ch: 1394, cur: 1394, c: 'linear-gradient(150deg,#2a3a4a,#101820)' },
+  { n: '赘婿', a: '愤怒的香蕉', ch: 1198, cur: 452, c: 'linear-gradient(150deg,#4a2d2d,#1f1212)' },
+  { n: '牧神记', a: '宅猪', ch: 1904, cur: 286, c: 'linear-gradient(150deg,#2f4034,#131b16)' },
+  { n: '大道朝天', a: '猫腻', ch: 1181, cur: 957, c: 'linear-gradient(150deg,#3d3428,#191410)' },
+  { n: '凡人修仙传', a: '忘语', ch: 2446, cur: 2446, c: 'linear-gradient(150deg,#333042,#15141c)' },
+]
+
+const CHAPTERS = [
+  { t: '第一章　山上的风', d: '2024-03-12' },
+  { t: '第二章　碎瓷片', d: '2024-03-13' },
+  { t: '第三章　雨夜', d: '2024-03-14', isNew: true },
+  { t: '第四章　泥瓶巷', d: '2024-03-15', isNew: true },
+  { t: '第五章　陈氏祠堂', d: '2024-03-16' },
+  { t: '第六章　小镇的规矩', d: '2024-03-17' },
+]
+
+const PARAS = [
+  '陈平安坐在泥瓶巷的门口，看着远处的山。山不高，但云压得低，像是随时要落到屋檐上。他手里捏着一块碎瓷片，边缘磨得很滑。',
+  '这是他从窑址捡回来的，据说是早年烧坏的一批贡器，砸碎了埋进土里，几十年后被雨水冲出来。瓷片上还留着半截青色的纹，像一条没画完的线。',
+  '巷子里没什么人。这个时辰，能出去的都出去了，出不去的也不愿意站在门口吹风。',
+  '他把瓷片翻过来，看了看背面。那里有一道很浅的划痕，是他前几日不小心弄的，如今也被磨得圆润了。',
+  '远处传来一声钟响，是祠堂那边。镇上的人说，这钟一天只响两次，一次清晨，一次黄昏。',
+]
+
+/* 每个范式的说明 */
+const HINTS = {
+  p1: '<b>P1 三栏</b>：书架、目录、正文并列，信息一眼全见。桌面最顺手；平板收掉书架只留目录；手机两者都变抽屉，正文独占。',
+  p2: '<b>P2 沉浸</b>：没有常驻栏，正文独占屏幕。鼠标移到上缘出标题栏、移到下缘出控制条、左右边缘出现翻章热区。点「目录」出抽屉。适合专注阅读。',
+  p3: '<b>P3 命令</b>：主界面只有列表，所有操作走 Cmd/Ctrl+K。不用记菜单在哪，打得出来就能跳。宽屏下还能看出「列表 + 详情」两段式。',
+  p4: '<b>P4 书架</b>：书以书脊形态立在架上，暗背景营造柜内感。悬停书脊抬起，点击整本上滑展开成阅读界面。触屏和鼠标都能用。',
+}
+
+/* ============================================================
+   渲染
+   ============================================================ */
+let scheme = 'p1'
+let width = 'desktop'
+const stage = document.getElementById('stage')
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+
+function paras() {
+  return PARAS.map((p) => `<p>${esc(p)}</p>`).join('')
+}
+
+/* ---------- P1 ---------- */
+function renderP1() {
+  const side = BOOKS.map((b, i) => `
+    <div class="sitem${i === 0 ? ' on' : ''}" data-book="${i}">
+      <div class="cv" style="background:${b.c}"></div>
+      <div class="tx"><div class="n">${esc(b.n)}</div><div class="a">${esc(b.a)}</div></div>
+    </div>`).join('')
+
+  const cat = CHAPTERS.map((c, i) => `
+    <div class="citem${i === 0 ? ' on' : ''}">
+      <div class="t">${esc(c.t)}</div>
+      <div class="m">${c.d}${c.isNew ? '  ·  NEW' : ''}</div>
+    </div>`).join('')
+
+  stage.innerHTML = `
+  <div class="pane-app">
+    <div class="pane-rail">
+      <div class="ico on" data-rail="shelf" title="书架">▤</div>
+      <div class="ico" data-rail="search" title="搜索">⌕</div>
+      <div class="ico" data-rail="source" title="书源">◈</div>
+      <div class="ico" data-rail="setting" title="设置">⚙</div>
+    </div>
+    <div class="pane-side" id="p1side">
+      <div class="hd">书架 · 6 本</div>
+      <div class="sc">${side}</div>
+    </div>
+    <div class="pane-mid" id="p1mid">
+      <div class="hd"><span class="t">目录</span><span class="c">428 章</span></div>
+      <div class="sc">${cat}</div>
+    </div>
+    <div class="pane-main">
+      <div class="bar">
+        <button class="btn" id="p1toggleside" style="display:none">☰</button>
+        <span class="t">第一章　山上的风</span>
+        <button class="btn">Aa</button>
+        <button class="btn pri">下一章</button>
+      </div>
+      <div class="body">
+        <h2>第一章　山上的风</h2>
+        ${paras()}
+      </div>
+    </div>
+  </div>`
+
+  // 窄屏下显示汉堡按钮，点开侧栏
+  const isNarrow = width !== 'desktop'
+  const tg = stage.querySelector('#p1toggleside')
+  if (isNarrow) tg.style.display = ''
+
+  tg.addEventListener('click', () => {
+    stage.querySelector('#p1side').classList.toggle('show')
+    stage.querySelector('#p1mid').classList.toggle('show')
+  })
+
+  stage.querySelectorAll('.sitem').forEach((el) => {
+    el.addEventListener('click', () => {
+      stage.querySelectorAll('.sitem').forEach((x) => x.classList.remove('on'))
+      el.classList.add('on')
+    })
+  })
+  stage.querySelectorAll('.citem').forEach((el) => {
+    el.addEventListener('click', () => {
+      stage.querySelectorAll('.citem').forEach((x) => x.classList.remove('on'))
+      el.classList.add('on')
+      const t = el.querySelector('.t').textContent
+      stage.querySelector('.pane-main .bar .t').textContent = t
+      stage.querySelector('.pane-main .body h2').textContent = t
+      if (isNarrow) {
+        stage.querySelector('#p1side').classList.remove('show')
+        stage.querySelector('#p1mid').classList.remove('show')
+      }
+    })
+  })
+  stage.querySelectorAll('[data-rail]').forEach((el) => {
+    el.addEventListener('click', () => {
+      stage.querySelectorAll('[data-rail]').forEach((x) => x.classList.remove('on'))
+      el.classList.add('on')
+    })
+  })
+}
+
+/* ---------- P2 ---------- */
+function renderP2() {
+  stage.innerHTML = `
+  <div class="immersive" id="p2root">
+    <div class="floatbar" id="p2bar">
+      <button class="btn" id="p2cat">☰ 目录</button>
+      <span class="t">剑来 · 第一章　山上的风</span>
+      <span class="pg">1 / 428</span>
+    </div>
+
+    <div class="page" id="p2page"><div class="inner">
+      <h2>第一章　山上的风</h2>
+      ${paras()}
+      ${paras()}
+    </div></div>
+
+    <div class="hotzone l" id="p2prev">‹</div>
+    <div class="hotzone r" id="p2next">›</div>
+
+    <div class="floatfoot" id="p2foot">
+      <button title="目录">☰</button>
+      <button title="字号">Aa</button>
+      <button title="夜间">◐</button>
+      <span class="sep"></span>
+      <button title="上一章">‹</button>
+      <button title="下一章" style="color:var(--accent)">›</button>
+    </div>
+
+    <div class="drawer-mask" id="p2mask"></div>
+    <div class="drawer" id="p2drawer">
+      <div class="hd"><span class="t">目录</span><button class="closex" id="p2close">×</button></div>
+      <div class="sc">${CHAPTERS.map((c, i) => `
+        <div class="citem${i === 0 ? ' on' : ''}"><div class="t">${esc(c.t)}</div><div class="m">${c.d}</div></div>`).join('')}
+      </div>
+    </div>
+  </div>`
+
+  const root = stage.querySelector('#p2root')
+  const bar = stage.querySelector('#p2bar')
+  const foot = stage.querySelector('#p2foot')
+  const page = stage.querySelector('#p2page')
+  const mask = stage.querySelector('#p2mask')
+  const drawer = stage.querySelector('#p2drawer')
+
+  const showChrome = (on) => {
+    bar.classList.toggle('show', on)
+    foot.classList.toggle('show', on)
+  }
+
+  // 鼠标在上缘 70px 内 / 下缘 110px 内 → 出浮条
+  root.addEventListener('mousemove', (e) => {
+    const r = root.getBoundingClientRect()
+    const y = e.clientY - r.top
+    const nearTop = y < 70
+    const nearBottom = y > r.height - 110
+    showChrome(nearTop || nearBottom)
+  })
+  root.addEventListener('mouseleave', () => showChrome(false))
+
+  // 触屏：轻点中间区域切换浮条
+  let lastTap = 0
+  page.addEventListener('click', (e) => {
+    const now = Date.now()
+    if (now - lastTap < 320) return
+    lastTap = now
+    const r = root.getBoundingClientRect()
+    const y = e.clientY - r.top
+    if (y > 90 && y < r.height - 130) {
+      showChrome(!foot.classList.contains('show'))
+    }
+  })
+
+  const openDrawer = () => { drawer.classList.add('show'); mask.classList.add('show') }
+  const closeDrawer = () => { drawer.classList.remove('show'); mask.classList.remove('show') }
+
+  stage.querySelector('#p2cat').addEventListener('click', openDrawer)
+  stage.querySelector('#p2close').addEventListener('click', closeDrawer)
+  mask.addEventListener('click', closeDrawer)
+  foot.children[0].addEventListener('click', openDrawer)
+
+  const turn = (dir) => {
+    page.scrollTop = 0
+    const h = stage.querySelector('.page h2')
+    const i = CHAPTERS.findIndex((c) => c.t === h.textContent)
+    const ni = Math.max(0, Math.min(CHAPTERS.length - 1, (i < 0 ? 0 : i) + dir))
+    h.textContent = CHAPTERS[ni].t
+    stage.querySelector('#p2bar .t').textContent = `剑来 · ${CHAPTERS[ni].t}`
+  }
+  stage.querySelector('#p2next').addEventListener('click', () => turn(1))
+  stage.querySelector('#p2prev').addEventListener('click', () => turn(-1))
+  foot.children[4].addEventListener('click', () => turn(-1))
+  foot.children[5].addEventListener('click', () => turn(1))
+}
+
+/* ---------- P3 ---------- */
+function renderP3() {
+  stage.innerHTML = `
+  <div class="cmd-app">
+    <div class="cmd-head">
+      <span class="t">书架</span>
+      <span class="k" id="p3k">⌘K 搜索与命令</span>
+    </div>
+    <div class="cmd-list">
+      ${BOOKS.map((b) => `
+        <div class="cmd-row" data-open="${esc(b.n)}">
+          <div class="cv" style="background:${b.c}"></div>
+          <div class="tx"><div class="n">${esc(b.n)}</div><div class="d">${esc(b.a)} · 共 ${b.ch} 章</div></div>
+          <div class="st">${b.cur}/${b.ch}</div>
+        </div>`).join('')}
+    </div>
+  </div>
+
+  <div class="cmdk-mask" id="p3mask">
+    <div class="cmdk">
+      <input id="p3input" placeholder="搜索书名、作者，或输入命令…">
+      <div class="res" id="p3res"></div>
+      <div class="foot">
+        <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
+        <span><kbd>↵</kbd> 打开</span>
+        <span><kbd>esc</kbd> 关闭</span>
+      </div>
+    </div>
+  </div>`
+
+  const mask = stage.querySelector('#p3mask')
+  const input = stage.querySelector('#p3input')
+  const res = stage.querySelector('#p3res')
+
+  const COMMANDS = [
+    { g: '操作', ic: '⌕', t: '搜索书源', k: 'S' },
+    { g: '操作', ic: '◈', t: '导入书源', k: 'I' },
+    { g: '操作', ic: '⇄', t: '同步阅读进度', k: 'Y' },
+    { g: '导航', ic: '▤', t: '打开书架', k: '1' },
+    { g: '导航', ic: '⚙', t: '打开设置', k: '2' },
+    { g: '导航', ic: '☾', t: '切换夜间模式', k: 'N' },
+  ]
+
+  function renderRes(q) {
+    const ql = (q || '').toLowerCase()
+    const books = BOOKS.filter((b) =>
+      !ql || b.n.toLowerCase().includes(ql) || b.a.toLowerCase().includes(ql))
+    const cmds = COMMANDS.filter((c) => !ql || c.t.toLowerCase().includes(ql))
+
+    let html = ''
+    if (books.length) {
+      html += `<div class="grp">书籍</div>`
+      html += books.map((b) => `
+        <div class="row${''}" data-open="${esc(b.n)}">
+          <span class="ic">▤</span><span>${esc(b.n)}</span>
+          <span style="color:var(--ink-3);font-size:12px">${esc(b.a)}</span>
+        </div>`).join('')
+    }
+    if (cmds.length) {
+      html += `<div class="grp">命令</div>`
+      html += cmds.map((c) => `
+        <div class="row"><span class="ic">${c.ic}</span><span>${esc(c.t)}</span>
+          <span class="k">${c.k}</span></div>`).join('')
+    }
+    if (!html) html = `<div class="grp">没有匹配项</div>`
+    res.innerHTML = html
+  }
+
+  const open = () => {
+    mask.classList.add('show')
+    input.value = ''
+    renderRes('')
+    setTimeout(() => input.focus(), 40)
+  }
+  const close = () => mask.classList.remove('show')
+
+  stage.querySelector('#p3k').addEventListener('click', open)
+  mask.addEventListener('click', (e) => { if (e.target === mask) close() })
+  input.addEventListener('input', () => renderRes(input.value))
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') close()
+    if (e.key === 'Enter') close()
+  })
+
+  // 全局快捷键：Cmd/Ctrl+K
+  window.__p3open = open
+
+  stage.querySelectorAll('[data-open]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const bar = stage.querySelector('.cmd-head .t')
+      bar.textContent = '正在阅读：' + el.dataset.open
+    })
+  })
+}
+
+/* ---------- P4 ---------- */
+function renderP4() {
+  stage.innerHTML = `
+  <div class="shelf-app">
+    <div class="shelf-top">
+      <span class="t">我的书架</span>
+      <button>排序</button>
+      <button>+ 导入</button>
+    </div>
+    <div class="shelf-stage">
+      <div class="shelf-plank"></div>
+      <div class="books" id="p4books">
+        ${BOOKS.map((b) => `
+          <div class="spine" data-book="${esc(b.n)}" style="background:${b.c}" title="${esc(b.n)} · ${esc(b.a)}">
+            <span class="lb">${esc(b.n)}</span>
+            <span class="au">${esc(b.a)}</span>
+          </div>`).join('')}
+      </div>
+    </div>
+    <div class="reader-over" id="p4reader">
+      <div class="bar">
+        <button class="btn" id="p4back">← 书架</button>
+        <span class="t" id="p4title">剑来</span>
+        <button class="btn">☰</button>
+        <button class="btn pri">下一章</button>
+      </div>
+      <div class="bd"><div class="inner">
+        <h2>第一章　山上的风</h2>
+        ${paras()}
+      </div></div>
+    </div>
+  </div>`
+
+  const ov = stage.querySelector('#p4reader')
+  stage.querySelectorAll('.spine').forEach((el) => {
+    el.addEventListener('click', () => {
+      stage.querySelector('#p4title').textContent = el.dataset.book
+      ov.classList.add('show')
+    })
+  })
+  stage.querySelector('#p4back').addEventListener('click', () => ov.classList.remove('show'))
+}
+
+/* ---------- 分发 ---------- */
+function render() {
+  stage.dataset.w = width
+  stage.style.setProperty('--stage-w', width === 'desktop' ? '1280px' : width === 'tablet' ? '820px' : '390px')
+  document.getElementById('hint').innerHTML = HINTS[scheme]
+  if (scheme === 'p1') renderP1()
+  else if (scheme === 'p2') renderP2()
+  else if (scheme === 'p3') renderP3()
+  else renderP4()
+}
+
+document.getElementById('schemeTabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-p]')
+  if (!b) return
+  scheme = b.dataset.p
+  document.querySelectorAll('#schemeTabs button').forEach((x) => x.classList.toggle('on', x === b))
+  render()
+})
+
+document.getElementById('widthTabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-w]')
+  if (!b) return
+  width = b.dataset.w
+  document.querySelectorAll('#widthTabs button').forEach((x) => x.classList.toggle('on', x === b))
+  render()
+})
+
+// 全局 Cmd/Ctrl+K：只在 P3 时生效
+window.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    if (scheme === 'p3' && window.__p3open) {
+      e.preventDefault()
+      window.__p3open()
+    }
+  }
+})
+
+render()
+</script>
+</body>
+</html>
