@@ -440,7 +440,7 @@ export default {
     }
 
     >>>.cached {
-      color: var(--c-text-disabled) !important;
+      color: var(--c-text-tertiary) !important;
     }
   }
 }

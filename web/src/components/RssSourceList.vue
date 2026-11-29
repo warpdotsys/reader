@@ -233,7 +233,7 @@ export default {
   .rss-source-list-container {
     .rss-source {
       .rss-title {
-        color: var(--c-text-disabled);
+        color: var(--c-text-secondary);
       }
     }
   }

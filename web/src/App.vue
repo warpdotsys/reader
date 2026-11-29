@@ -1537,7 +1537,7 @@ export default {
 .night-theme .el-image__error,
 .night-theme .el-image__placeholder {
   background: var(--c-bg-elevated);
-  color: var(--c-text-disabled);
+  color: var(--c-text-tertiary);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1990,8 +1990,10 @@ body .lang {
     background-color: var(--c-border);
   }
   .el-select .el-tag.el-tag--info {
-    background-color: var(--c-text-tertiary);
-    border-color: var(--c-text-tertiary);
+    /* 原来是「文字色当背景」：--c-text-tertiary(#858585) 配 #e0e0e0 文字
+       只有 2.59:1。多选框里显示已选项的标签应该用标准暗色底。 */
+    background-color: var(--c-bg-soft);
+    border-color: var(--c-border);
     color: var(--c-text);
   }
   .el-select-dropdown.is-multiple .el-select-dropdown__item.selected.hover,

@@ -419,7 +419,9 @@ export default {
 .night-theme {
   .book-info-container {
     .book-name {
-      color: var(--c-text-disabled) !important;
+      /* 和书架列表里的 .name 同一个毛病：书名用了禁用色 #555，
+         在 #121212 上对比度 2.08:1，最重要的信息最看不清。 */
+      color: var(--c-text) !important;
     }
   }
 }

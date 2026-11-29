@@ -260,7 +260,7 @@ export default {
   .rss-article-list-container {
     .rss-article {
       border-color: var(--c-border);
-      color: var(--c-text-disabled);
+      color: var(--c-text-secondary);
 
       .rss-article-date {
         color: var(--c-text-secondary);
