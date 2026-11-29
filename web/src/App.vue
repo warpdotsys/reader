@@ -1890,6 +1890,90 @@ body .lang {
   color: var(--c-text-secondary);
 }
 
+
+/* ------------------------------------------------------------------ */
+/* 封面缺失时的替代：把书名做成一本「真书」                            */
+/*                                                                     */
+/* 之前封面加载失败是一块灰底 + 「加载失败」五个字，书架里 169 本      */
+/* 只要有封面源挂了就一片灰块。                                        */
+/*                                                                     */
+/* 现在改成用书名本身当封面：竖排宋体 + 烫金效果 + 书脊受光 + 细噪点。 */
+/* 目的一是好看，二是信息密度 —— 至少还能读出这是哪本书。              */
+/* ------------------------------------------------------------------ */
+.cover-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 8px 2px;
+  box-sizing: border-box;
+  overflow: hidden;
+
+  /* 书脊在最左（深），受光偏左（亮），右边再压回去 —— 模拟圆柱书脊的明暗 */
+  background:
+    linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.52) 0%,
+      rgba(0, 0, 0, 0.18) 4%,
+      rgba(255, 255, 255, 0.06) 7%,
+      rgba(255, 255, 255, 0.02) 38%,
+      rgba(0, 0, 0, 0.07) 72%,
+      rgba(0, 0, 0, 0.34) 100%
+    ),
+    linear-gradient(165deg, #3d3128 0%, #2a211a 55%, #1e1813 100%);
+}
+
+/* 细噪点：两层极细的纹理叠加，模拟布面书封 */
+.cover-fallback::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.022) 0 1px, transparent 1px 2px),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.02) 0 1px, transparent 1px 3px);
+  pointer-events: none;
+}
+
+/* 烫金字 */
+.cover-fallback .cf-title {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  font-family: "Songti SC", "STSong", "Noto Serif CJK SC",
+    "Source Han Serif SC", "SimSun", serif;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.12em;
+  color: #d9c49a;
+  /* 三层：下方一道实影模拟压印，外围一圈暖光模拟反光，上方一道极亮边 */
+  text-shadow:
+    0 1px 0 rgba(0, 0, 0, 0.65),
+    0 0 7px rgba(217, 196, 154, 0.2),
+    0 -1px 0 rgba(255, 238, 200, 0.14);
+  max-height: 86px;
+  overflow: hidden;
+  position: relative;
+  z-index: 1;
+}
+
+/* 网格视图的封面更大，字可以放大一点 */
+.el-image.cover .cover-fallback .cf-title {
+  font-size: 12px;
+}
+
+/* 减弱动态的偏好下这一块本来就无动画，无需额外处理；
+   但高对比度模式下把烫金换成纯白，保证能读清 */
+@media (prefers-contrast: more) {
+  .cover-fallback {
+    background: #1a1512;
+  }
+  .cover-fallback .cf-title {
+    color: #fff;
+    text-shadow: none;
+  }
+}
+
 </style>
 <style lang="stylus">
 .popper-component {

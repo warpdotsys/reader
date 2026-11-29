@@ -337,7 +337,7 @@ const BookList = {
     <div class="wrapper">
       <div class="book" v-for="book in bookList" :key="book.bookUrl" :style="showNavigation ? { minWidth: '360px !important' } : {}">
         <div class="cover-img" @click.stop="$emit('showBookInfoDialog', book)">
-          <el-image ref="bookCoverList" class="cover" :src="getCover(getBookCoverUrl(book), true)" fit="cover" lazy></el-image>
+          <el-image ref="bookCoverList" class="cover" :src="getCover(getBookCoverUrl(book), true)" fit="cover" lazy><div slot="error" class="cover-fallback"><span class="cf-title">{{ book.name }}</span></div></el-image>
         </div>
         <div class="info" @click.stop="$emit('toDetail', book)">
           <div class="book-operation">
@@ -431,6 +431,9 @@ const BookVirtualList = {
               fit="cover"
               lazy
             >
+              <div slot="error" class="cover-fallback">
+                <span class="cf-title">{{ itemData.name }}</span>
+              </div>
             </el-image>
           </div>
           <div class="info" @click.stop="$emit('toDetail', itemData)">
@@ -559,6 +562,9 @@ const BookColumn = {
             fit="cover"
             lazy
           >
+            <div slot="error" class="cover-fallback">
+              <span class="cf-title">{{ book.name }}</span>
+            </div>
           </el-image>
         </div>
         <div class="name"> {{ book.name }} </div>
