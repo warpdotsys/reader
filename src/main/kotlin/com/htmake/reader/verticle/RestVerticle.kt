@@ -40,13 +40,53 @@ abstract class RestVerticle : CoroutineVerticle() {
                 .setSessionCookieName(cookieName)
                 .setSessionTimeout(7L * 86400 * 1000)
                 .setSessionCookiePath("/")
+                /* 会话 cookie 的安全属性。原来一个都没设：
+                   - 没有 HttpOnly → 页面里任何 JS（含第三方脚本、XSS）
+                     都能 document.cookie 读到它
+                   - 没有 SameSite → 跨站请求也会带上，CSRF 无门槛
+                   Secure 不开：自建部署多半是 HTTP，开了会登不上；
+                   要上 HTTPS 时把 setCookieSecureFlag 改成 true 即可。 */
+                .setCookieHttpOnlyFlag(true)
+                .setCookieSameSite(io.vertx.core.http.CookieSameSite.LAX)
         )
+        /* 让会话 cookie 持久化（跨浏览器重启仍有效）。
+
+           原来这段用的是 cookie.setMaxAge(172800000L) + setPath("/")，
+           但读的是 it.getCookie()（请求 cookie），首次访问时为 null，
+           所以第一条响应里的 cookie 是纯会话 cookie。
+           现在 HttpOnly / SameSite 已经交给 SessionHandler 处理
+           （第一次响应就带上），这里只负责补 maxAge，让 cookie 落盘。
+           仍然只在第二次请求起生效 —— 这是 getCookie 语义决定的，
+           没有 API 能在首次响应里改 SessionHandler 生成的 cookie。
+
+           行为上和改造前一致，没有回退。 */
         router.route().globalHandler { it: RoutingContext ->
             it.addHeadersEndHandler { _ ->
                 val cookie = it.getCookie(cookieName)
                 if (cookie != null) {
                     cookie.setMaxAge(172800000L)
                     cookie.setPath("/")
+                    /* 必须在这里也设一遍：修改请求 cookie 之后 Vert.x 会把
+                       这个 Cookie 对象重新写进响应，只带它自己身上的属性 ——
+                       不设的话，第二次响应里的 HttpOnly / SameSite 会丢。 */
+                    cookie.setHttpOnly(true)
+                    cookie.setSameSite(io.vertx.core.http.CookieSameSite.LAX)
+                    if (it.request().isSSL) cookie.setSecure(true)
+                }
+            }
+            it.next()
+        }
+        /* 两个基础安全头：
+           - nosniff  防止浏览器把 .js 当别的类型执行（MIME 嗅探）
+           - SAMEORIGIN 防止别的站点用 iframe 嵌这个界面做点击劫持 */
+        router.route().globalHandler { it: RoutingContext ->
+            it.addHeadersEndHandler { _ ->
+                val res = it.response()
+                if (!res.headers().contains("X-Content-Type-Options")) {
+                    res.putHeader("X-Content-Type-Options", "nosniff")
+                }
+                if (!res.headers().contains("X-Frame-Options")) {
+                    res.putHeader("X-Frame-Options", "SAMEORIGIN")
                 }
             }
             it.next()
