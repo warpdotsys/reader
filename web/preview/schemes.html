@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reader 视觉方案对比</title>
+<style>
+/* ============================================================
+   四套方案共用骨架，配色与排版由 data-scheme 切换
+   ============================================================ */
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+               "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  background: var(--bg-page);
+  color: var(--fg);
+  transition: background-color .25s ease, color .25s ease;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- 顶部切换条 ---------- */
+.switcher {
+  position: sticky; top: 0; z-index: 100;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 14px 24px;
+  background: var(--bg-chrome);
+  border-bottom: 1px solid var(--line);
+  backdrop-filter: blur(12px);
+}
+.switcher .brand {
+  font-size: 15px; font-weight: 700; letter-spacing: .02em;
+  margin-right: 8px;
+}
+.switcher .brand i {
+  display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--accent); margin-right: 8px; vertical-align: middle;
+}
+.switcher .grow { flex: 1; }
+.switcher .hint { font-size: 12px; color: var(--fg-dim); }
+
+.tabs { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--bg-sunken); }
+.tabs button {
+  min-height: 32px; padding: 0 14px; border: 0; cursor: pointer;
+  font: inherit; font-size: 13px; font-weight: 500;
+  color: var(--fg-dim); background: transparent; border-radius: 8px;
+  transition: all .18s ease;
+}
+.tabs button:hover { color: var(--fg); }
+.tabs button.on { background: var(--bg-card); color: var(--fg); box-shadow: var(--shadow-xs); }
+
+/* ---------- 版心 ---------- */
+.main { max-width: 1180px; margin: 0 auto; padding: 32px 24px 80px; }
+
+/* ---------- 方案说明卡 ---------- */
+.brief {
+  display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap;
+  padding: 20px 24px; margin-bottom: 28px;
+  background: var(--bg-card); border: 1px solid var(--line);
+  border-radius: var(--r-lg); box-shadow: var(--shadow-sm);
+}
+.brief .t { flex: 1 1 320px; }
+.brief h2 { font-size: 17px; margin-bottom: 8px; letter-spacing: .01em; }
+.brief p { font-size: 13px; line-height: 1.75; color: var(--fg-dim); }
+.brief .sw { display: flex; gap: 6px; margin-top: 14px; }
+.brief .sw i {
+  width: 36px; height: 36px; border-radius: 8px;
+  border: 1px solid var(--line);
+}
+
+/* ---------- 区块标题 ---------- */
+.sec { margin: 32px 0 14px; display: flex; align-items: baseline; gap: 12px; }
+.sec h3 { font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--fg-dim); }
+.sec .rule { flex: 1; height: 1px; background: var(--line); }
+
+/* ---------- 书架卡片 ---------- */
+.shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 20px; }
+.book {
+  cursor: pointer;
+  transition: transform .22s cubic-bezier(.4,0,.2,1);
+}
+.book:hover { transform: translateY(-4px); }
+.book .cover {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  border-radius: var(--r-md);
+  overflow: hidden;
+  background: var(--cover-bg);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-md);
+  display: flex; align-items: flex-end;
+  padding: 14px;
+}
+.book .cover .title {
+  font-size: 16px; font-weight: 700; line-height: 1.28;
+  color: var(--cover-fg);
+  font-family: var(--font-display);
+  writing-mode: vertical-rl;
+  letter-spacing: .1em;
+  max-height: 74%;
+  overflow: hidden;
+  order: 2;
+}
+.book .cover .badge {
+  position: absolute; top: 10px; right: 10px;
+  font-size: 10px; padding: 2px 7px; border-radius: 20px;
+  background: var(--accent); color: var(--accent-fg); font-weight: 600;
+}
+.book .meta { margin-top: 9px; }
+.book .meta .n { font-size: 13px; font-weight: 500; line-height: 1.4; }
+.book .meta .a { font-size: 11px; color: var(--fg-dim); margin-top: 2px; }
+.book .meta .p { margin-top: 6px; height: 4px; border-radius: 2px; background: var(--bg-sunken); overflow: hidden; }
+.book .meta .p i { display: block; height: 100%; background: var(--accent); }
+
+/* 封面上的装帧细节 */
+.book .cover .rule-top {
+  position: absolute; left: 14px; right: 14px; top: 14px; height: 1px;
+  background: color-mix(in srgb, var(--cover-fg) 35%, transparent);
+}
+.book .cover .auth {
+  font-size: 10px; letter-spacing: .12em;
+  color: color-mix(in srgb, var(--cover-fg) 55%, transparent);
+  writing-mode: vertical-rl;
+  max-height: 44%;
+  overflow: hidden;
+  order: 1;
+  align-self: flex-end;
+}
+.book .cover { align-items: flex-end; justify-content: space-between; }
+
+/* ---------- 列表 ---------- */
+.list { border-radius: var(--r-lg); overflow: hidden; border: 1px solid var(--line); background: var(--bg-card); }
+.row {
+  display: flex; align-items: center; gap: 14px;
+  padding: 14px 18px; cursor: pointer;
+  border-bottom: 1px solid var(--line);
+  transition: background-color .16s ease;
+}
+.row:last-child { border-bottom: 0; }
+.row:hover { background: var(--bg-hover); }
+.row .idx {
+  width: 26px; font-size: 12px; color: var(--fg-faint);
+  font-variant-numeric: tabular-nums; font-family: var(--font-mono);
+}
+.row .body { flex: 1; min-width: 0; }
+.row .body .t { font-size: 14px; font-weight: 500; }
+.row .body .d { font-size: 12px; color: var(--fg-dim); margin-top: 3px; }
+.row .tail { font-size: 12px; color: var(--fg-faint); }
+
+/* ---------- 标签 ---------- */
+.chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip {
+  font-size: 12px; padding: 5px 12px; border-radius: 20px;
+  border: 1px solid var(--line); color: var(--fg-dim);
+  cursor: pointer; transition: all .16s ease;
+}
+.chip:hover { border-color: var(--accent); color: var(--accent); }
+.chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 500; }
+
+/* ---------- 按钮 ---------- */
+.btns { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.btn {
+  min-height: 38px; padding: 0 18px; border: 0; cursor: pointer;
+  font: inherit; font-size: 13px; font-weight: 500;
+  border-radius: var(--r-sm); transition: all .16s ease;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.btn-primary { background: var(--accent); color: var(--accent-fg); }
+.btn-primary:hover { background: var(--accent-hover); }
+.btn-ghost { background: transparent; color: var(--fg); border: 1px solid var(--line); }
+.btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+.btn-solid { background: var(--bg-sunken); color: var(--fg); }
+.btn-solid:hover { background: var(--bg-hover); }
+.btn:disabled { opacity: .4; cursor: not-allowed; }
+
+/* ---------- 阅读区 ---------- */
+.reader {
+  background: var(--reader-bg); color: var(--reader-fg);
+  border: 1px solid var(--line); border-radius: var(--r-lg);
+  padding: 36px 40px;
+  font-family: var(--font-reader);
+  font-size: 17px; line-height: 1.95;
+  letter-spacing: .01em;
+}
+.reader h4 {
+  font-family: var(--font-display);
+  font-size: 21px; font-weight: 700;
+  margin-bottom: 22px; letter-spacing: .01em;
+}
+.reader p { margin-bottom: 18px; }
+.reader p:last-child { margin-bottom: 0; }
+.reader .bar {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--line);
+  font-size: 12px; color: var(--fg-faint); font-family: var(--font-mono);
+}
+
+/* ---------- 输入 ---------- */
+.inputs { display: flex; gap: 12px; flex-wrap: wrap; }
+.field { flex: 1 1 240px; }
+.field label { display: block; font-size: 11px; color: var(--fg-dim); margin-bottom: 6px; letter-spacing: .04em; }
+.field input {
+  width: 100%; min-height: 38px; padding: 0 13px;
+  font: inherit; font-size: 13px;
+  color: var(--fg); background: var(--bg-card);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  outline: none; transition: border-color .16s ease;
+}
+.field input:focus { border-color: var(--accent); }
+.field input::placeholder { color: var(--fg-faint); }
+
+/* ============================================================
+   方案 A：墨韵 —— 宣纸、朱砂、衬线，书卷气
+   ============================================================ */
+[data-scheme="a"] {
+  --bg-page: #faf8f3;
+  --bg-chrome: rgba(250, 248, 243, .88);
+  --bg-card: #ffffff;
+  --bg-sunken: #f0ece2;
+  --bg-hover: #f7f4ec;
+  --line: #e3dccd;
+  --fg: #1a1815;
+  --fg-dim: #6b6357;
+  --fg-faint: #9b9284;
+  --accent: #c8362a;
+  --accent-fg: #ffffff;
+  --accent-hover: #a92b21;
+  --cover-bg: linear-gradient(150deg, #2c2823 0%, #1a1815 100%);
+  --cover-fg: #f5f0e6;
+  --reader-bg: #fffdf8;
+  --reader-fg: #1f1c18;
+  --font-display: "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
+  --font-reader: "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
+  --font-mono: "SF Mono", "JetBrains Mono", Consolas, monospace;
+  --r-sm: 3px; --r-md: 5px; --r-lg: 7px;
+  --shadow-xs: 0 1px 2px rgba(60, 48, 30, .06);
+  --shadow-sm: 0 1px 3px rgba(60, 48, 30, .07);
+  --shadow-md: 0 4px 14px rgba(60, 48, 30, .10);
+}
+
+/* ============================================================
+   方案 B：云端 —— 纯白、靛蓝、大圆角，现代简洁
+   ============================================================ */
+[data-scheme="b"] {
+  --bg-page: #f8f9fb;
+  --bg-chrome: rgba(248, 249, 251, .85);
+  --bg-card: #ffffff;
+  --bg-sunken: #eef1f6;
+  --bg-hover: #f3f5f9;
+  --line: #e4e8ef;
+  --fg: #0f172a;
+  --fg-dim: #64748b;
+  --fg-faint: #94a3b8;
+  --accent: #2563eb;
+  --accent-fg: #ffffff;
+  --accent-hover: #1d4ed8;
+  --cover-bg: linear-gradient(155deg, #3b82f6 0%, #1e40af 100%);
+  --cover-fg: #ffffff;
+  --reader-bg: #ffffff;
+  --reader-fg: #1e293b;
+  --font-display: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-reader: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", Consolas, monospace;
+  --r-sm: 8px; --r-md: 12px; --r-lg: 16px;
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, .05);
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, .07);
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, .10);
+}
+
+/* ============================================================
+   方案 C：夜读 —— 深灰、琥珀、低疲劳
+   ============================================================ */
+[data-scheme="c"] {
+  --bg-page: #141416;
+  --bg-chrome: rgba(20, 20, 22, .88);
+  --bg-card: #1c1c1f;
+  --bg-sunken: #252528;
+  --bg-hover: #232326;
+  --line: #2e2e32;
+  --fg: #e8e6e3;
+  --fg-dim: #9a978f;
+  --fg-faint: #6b6862;
+  --accent: #f59e0b;
+  --accent-fg: #1a1400;
+  --accent-hover: #d97706;
+  --cover-bg: linear-gradient(150deg, #3a2f1e 0%, #221a10 100%);
+  --cover-fg: #f5e6cc;
+  --reader-bg: #191918;
+  --reader-fg: #d6d2cb;
+  --font-display: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-reader: "Noto Serif SC", "Songti SC", serif;
+  --font-mono: "SF Mono", "JetBrains Mono", Consolas, monospace;
+  --r-sm: 6px; --r-md: 10px; --r-lg: 14px;
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, .4);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, .5);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, .55);
+}
+
+/* ============================================================
+   方案 D：杂志 —— 米色、墨绿、破格排版
+   ============================================================ */
+[data-scheme="d"] {
+  --bg-page: #f4f1ea;
+  --bg-chrome: rgba(244, 241, 234, .9);
+  --bg-card: #fbf9f4;
+  --bg-sunken: #e9e4d9;
+  --bg-hover: #efeade;
+  --line: #d8d1c1;
+  --fg: #241f18;
+  --fg-dim: #6d6455;
+  --fg-faint: #9c9384;
+  --accent: #2d4a3e;
+  --accent-fg: #ffffff;
+  --accent-hover: #1f3530;
+  --cover-bg: linear-gradient(160deg, #2d4a3e 0%, #1a2e27 100%);
+  --cover-fg: #e8e4d8;
+  --reader-bg: #fbf9f4;
+  --reader-fg: #241f18;
+  --font-display: "Playfair Display", "Noto Serif SC", Georgia, serif;
+  --font-reader: "Noto Serif SC", "Songti SC", Georgia, serif;
+  --font-mono: "SF Mono", "JetBrains Mono", Consolas, monospace;
+  --r-sm: 0px; --r-md: 0px; --r-lg: 0px;
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow-md: none;
+}
+
+/* 方案 D 的排版特征：破格、粗线、大字 */
+[data-scheme="d"] .sec h3 {
+  font-family: var(--font-display);
+  font-size: 15px; text-transform: none; letter-spacing: .02em;
+  color: var(--fg); font-weight: 700;
+}
+[data-scheme="d"] .sec .rule { height: 2px; background: var(--fg); }
+[data-scheme="d"] .book .cover { border: 0; border-left: 4px solid var(--accent); }
+[data-scheme="d"] .book .cover .title { font-size: 17px; }
+[data-scheme="d"] .row { border-bottom: 1px solid var(--line); }
+[data-scheme="d"] .row .body .t { font-family: var(--font-display); font-size: 15px; }
+[data-scheme="d"] .reader { border: 0; border-top: 3px solid var(--fg); }
+[data-scheme="d"] .reader h4 { font-size: 28px; letter-spacing: -.01em; }
+[data-scheme="d"] .chip { border-radius: 0; }
+[data-scheme="d"] .btn { border-radius: 0; }
+[data-scheme="d"] .field input { border-radius: 0; }
+
+/* 方案 B 的排版特征：柔和悬浮 */
+[data-scheme="b"] .book .cover { border: 0; }
+[data-scheme="b"] .book:hover .cover { box-shadow: 0 12px 32px rgba(37, 99, 235, .22); }
+[data-scheme="b"] .list { border: 0; box-shadow: var(--shadow-sm); }
+
+/* 方案 C 的排版特征：暗色层次 */
+[data-scheme="c"] .book .cover { border: 1px solid #3a3a3f; }
+[data-scheme="c"] .reader { border-color: #2e2e32; }
+
+/* 响应式 */
+@media (max-width: 720px) {
+  .main { padding: 20px 16px 60px; }
+  .reader { padding: 24px 20px; font-size: 16px; }
+  .brief { padding: 16px 18px; }
+  .switcher { padding: 12px 16px; }
+  .switcher .brand { font-size: 14px; }
+}
+</style>
+</head>
+<body data-scheme="a">
+
+<div class="switcher">
+  <span class="brand"><i></i>Reader 视觉方案</span>
+  <div class="tabs" id="tabs">
+    <button data-s="a" class="on">A 墨韵</button>
+    <button data-s="b">B 云端</button>
+    <button data-s="c">C 夜读</button>
+    <button data-s="d">D 杂志</button>
+  </div>
+  <div class="grow"></div>
+  <span class="hint">点上方切换，同一套内容四种观感</span>
+</div>
+
+<div class="main">
+
+  <!-- 方案说明 -->
+  <div class="brief">
+    <div class="t">
+      <h2 id="bTitle">A · 墨韵</h2>
+      <p id="bDesc">宣纸底、朱砂点、衬线字。封面竖排书名，把「书」这件事本身当主角。
+         适合长时间阅读，暖色底在弱光下不刺眼。</p>
+    </div>
+    <div class="sw" id="bSw"></div>
+  </div>
+
+  <!-- 书架 -->
+  <div class="sec"><h3>书架</h3><div class="rule"></div></div>
+  <div class="shelf" id="shelf"></div>
+
+  <!-- 目录 -->
+  <div class="sec"><h3>目录</h3><div class="rule"></div></div>
+  <div class="list" id="catalog"></div>
+
+  <!-- 阅读 -->
+  <div class="sec"><h3>阅读</h3><div class="rule"></div></div>
+  <div class="reader">
+    <h4>第一章　山上的风</h4>
+    <p>陈平安坐在泥瓶巷的门口，看着远处的山。山不高，但云压得低，像是随时要落到屋檐上。他手里捏着一块碎瓷片，边缘磨得很滑。</p>
+    <p>这是他从窑址捡回来的，据说是早年烧坏的一批贡器，砸碎了埋进土里，几十年后被雨水冲出来。瓷片上还留着半截青色的纹，像一条没画完的线。</p>
+    <p>巷子里没什么人。这个时辰，能出去的都出去了，出不去的也不愿意站在门口吹风。</p>
+    <div class="bar"><span>第 1 / 428 章</span><span>52%</span></div>
+  </div>
+
+  <!-- 控件 -->
+  <div class="sec"><h3>控件</h3><div class="rule"></div></div>
+  <div class="chips" style="margin-bottom:20px" id="chips"></div>
+  <div class="btns" style="margin-bottom:20px">
+    <button class="btn btn-primary">开始阅读</button>
+    <button class="btn btn-ghost">加入书架</button>
+    <button class="btn btn-solid">缓存全部</button>
+    <button class="btn btn-ghost" disabled>已读完</button>
+  </div>
+  <div class="inputs">
+    <div class="field">
+      <label>书源地址</label>
+      <input value="https://www.example.com">
+    </div>
+    <div class="field">
+      <label>分组</label>
+      <input placeholder="留空表示不分组">
+    </div>
+  </div>
+
+</div>
+
+<script>
+const SCHEMES = {
+  a: {
+    title: 'A · 墨韵',
+    desc: '宣纸底、朱砂点、衬线字。封面竖排书名，把「书」这件事本身当主角。适合长时间阅读，暖色底在弱光下不刺眼。',
+    sw: ['#faf8f3', '#c8362a', '#1a1815', '#e3dccd'],
+  },
+  b: {
+    title: 'B · 云端',
+    desc: '纯白底、靛蓝主色、大圆角、柔和投影。最接近现代 SaaS 的观感，信息密度高、层级清楚，适合桌面宽屏。',
+    sw: ['#f8f9fb', '#2563eb', '#0f172a', '#e4e8ef'],
+  },
+  c: {
+    title: 'C · 夜读',
+    desc: '深灰底、琥珀点缀。不是把浅色翻黑，而是压暗后重新调过对比，长时间看不累。正文用暖白而非纯白，避免边缘发灰。',
+    sw: ['#141416', '#f59e0b', '#e8e6e3', '#2e2e32'],
+  },
+  d: {
+    title: 'D · 杂志',
+    desc: '米色底、墨绿、零圆角、粗线条。标题用衬线大字、封面左侧一道粗边，排版有编辑感。信息层级靠粗细与留白拉开，不靠阴影。',
+    sw: ['#f4f1ea', '#2d4a3e', '#241f18', '#d8d1c1'],
+  },
+}
+
+// cover 是一对渐变色，模拟不同书封；真实产品里这来自封面图
+const BOOKS = [
+  { n: '剑来', a: '烽火戏诸侯', p: 62, badge: '在读', c: ['#3b2f24', '#17130e'] },
+  { n: '诡秘之主', a: '爱潜水的乌贼', p: 100, badge: '已读', c: ['#2a3a4a', '#101820'] },
+  { n: '赘婿', a: '愤怒的香蕉', p: 38, badge: '更新', c: ['#4a2d2d', '#1f1212'] },
+  { n: '牧神记', a: '宅猪', p: 15, badge: '', c: ['#2f4034', '#131b16'] },
+  { n: '大道朝天', a: '猫腻', p: 81, badge: '', c: ['#3d3428', '#191410'] },
+  { n: '凡人修仙传', a: '忘语', p: 100, badge: '', c: ['#333042', '#15141c'] },
+]
+
+const CATALOG = [
+  { t: '第一章　山上的风', d: '2024-03-12', new: false },
+  { t: '第二章　碎瓷片', d: '2024-03-13', new: false },
+  { t: '第三章　雨夜', d: '2024-03-14', new: true },
+  { t: '第四章　泥瓶巷', d: '2024-03-15', new: true },
+]
+
+const CHIPS = ['全部', '玄幻', '都市', '仙侠', '历史', '科幻']
+
+function render(s) {
+  const cfg = SCHEMES[s]
+  document.body.dataset.scheme = s
+  document.getElementById('bTitle').textContent = cfg.title
+  document.getElementById('bDesc').textContent = cfg.desc
+  document.getElementById('bSw').innerHTML = cfg.sw
+    .map((c) => `<i style="background:${c}"></i>`).join('')
+
+  document.getElementById('shelf').innerHTML = BOOKS.map((b) => `
+    <div class="book">
+      <div class="cover" style="background:linear-gradient(155deg,${b.c[0]},${b.c[1]})">
+        ${b.badge ? `<span class="badge">${b.badge}</span>` : ''}
+        <span class="rule-top"></span>
+        <span class="title">${b.n}</span>
+        <span class="auth">${b.a}</span>
+      </div>
+      <div class="meta">
+        <div class="n">${b.n}</div>
+        <div class="a">${b.a}</div>
+        <div class="p"><i style="width:${b.p}%"></i></div>
+      </div>
+    </div>`).join('')
+
+  document.getElementById('catalog').innerHTML = CATALOG.map((c, i) => `
+    <div class="row">
+      <span class="idx">${String(i + 1).padStart(2, '0')}</span>
+      <div class="body">
+        <div class="t">${c.t}</div>
+        <div class="d">${c.d}</div>
+      </div>
+      ${c.new ? '<span class="tail" style="color:var(--accent);font-weight:600">NEW</span>' : ''}
+    </div>`).join('')
+
+  document.getElementById('chips').innerHTML = CHIPS
+    .map((c, i) => `<span class="chip${i === 0 ? ' on' : ''}">${c}</span>`).join('')
+}
+
+document.getElementById('tabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-s]')
+  if (!b) return
+  document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b))
+  render(b.dataset.s)
+})
+
+render('a')
+</script>
+</body>
+</html>
