@@ -6,6 +6,7 @@
 
 <script>import axios from 'axios'
 import { merge as __merge } from '@/utils/merge'
+import { mapGetters } from "vuex"
 import { regeneratorRuntime } from '@/utils/regenerator'
 import { asyncToGenerator } from '@/utils/async'
 
@@ -27,7 +28,12 @@ export default {
           }
       }
   },
-  computed: {},
+  computed: {
+        // 原来这里是空的，但 template 第 2 行用了 dialogWidth 与 dialogTop，
+        // methods 里也有 e.dialogWidth，全部未定义 —— 这是控制台那批
+        // "Property or method is not defined" 警告里的一部分。
+        ...mapGetters(["dialogWidth", "dialogTop"])
+    },
   props: ["show"],
   watch: {
       show: function(e) {
