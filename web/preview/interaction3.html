@@ -85,9 +85,12 @@ body {
   color: var(--ink); transition: all .14s ease;
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
 }
+/* 原则 1：按下瞬间给反馈，不等 click。hover 只是预备，active 才是响应。 */
 .btn:hover { background: #e6e9f0; }
+.btn:active { transform: scale(.97); transition-duration: 60ms; }
 .btn.pri { background: var(--accent); color: #fff; }
 .btn.pri:hover { background: #2559e0; }
+.btn.pri:active { transform: scale(.97); background: #1f4fcb; }
 .btn.ghost { background: transparent; border: 1px solid var(--line); }
 .btn.ghost:hover { border-color: var(--accent); color: var(--accent); }
 .btn.danger { background: var(--danger-2); color: var(--danger); }
@@ -140,11 +143,17 @@ body {
 /* ---------- 应用外壳：左侧导航（桌面）/ 底部 tab（手机） ---------- */
 .app { height: 100%; display: flex; overflow: hidden; }
 
+/* 侧栏是结构区，用更重的材质：更低透明度 + 更深阴影 */
 .nav-rail {
   width: 188px; flex-shrink: 0;
-  background: linear-gradient(180deg, #ffffff, #fcfcfe);
-  border-right: 1px solid var(--line); display: flex; flex-direction: column;
+  background: linear-gradient(180deg, rgba(255,255,255,.86), rgba(250,251,253,.86));
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border-right: 1px solid rgba(20,22,26,.07);
+  box-shadow: 1px 0 3px rgba(20,22,26,.03);
+  display: flex; flex-direction: column;
   padding: 16px 10px 10px;
+  position: relative; z-index: 4;
 }
 .nav-rail .brand {
   font-size: 15px; font-weight: 800; letter-spacing: -.02em;
@@ -165,6 +174,7 @@ body {
   transition: all .14s ease; margin-bottom: 1px; position: relative;
 }
 .nav-item:hover { background: var(--hover); color: var(--ink); }
+.nav-item:active { transform: scale(.98); transition-duration: 60ms; }
 .nav-item.on {
   background: var(--accent-2); color: var(--accent); font-weight: 600;
   box-shadow: inset 0 0 0 1px rgba(47,107,255,.1);
@@ -192,8 +202,12 @@ body {
 
 /* 手机：底部 tab，隐藏左侧栏 */
 .tabbar {
-  display: none; flex-shrink: 0; height: 52px; background: var(--card);
-  border-top: 1px solid var(--line); align-items: stretch;
+  display: none; flex-shrink: 0; height: 52px;
+  background: rgba(255, 255, 255, .82);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border-top: 1px solid rgba(20,22,26,.07);
+  align-items: stretch;
 }
 .tabbar .tbi {
   flex: 1; display: flex; flex-direction: column; align-items: center;
@@ -220,20 +234,30 @@ body {
 .stage[data-w="tablet"] .nav-rail .who { justify-content: center; }
 
 /* ---------- 页头 ---------- */
+/* 原则 12：浮动功能层用半透明材质，内容在下方滚动 —— 而非不透明条占位。
+   顶边加一道 1px 白色高光，是光线捕捉材质边缘的做法。 */
 .phead {
   flex-shrink: 0; height: 52px; padding: 0 18px;
   display: flex; align-items: center; gap: 12px;
-  border-bottom: 1px solid var(--line);
-  background: linear-gradient(180deg, #fff, #fdfdff);
-  box-shadow: 0 1px 0 rgba(255,255,255,.9) inset, 0 1px 3px rgba(20,22,26,.03);
+  border-bottom: 1px solid rgba(20,22,26,.06);
+  background: rgba(255, 255, 255, .72);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9);
   position: relative; z-index: 3;
 }
+/* 原则 15：字距随字号变化 —— 大标题收紧，正文接近 0，小字略微放开。
+   全局固定一个 letter-spacing 必有一处是错的。 */
 .phead .ttl {
-  font-size: 15px; font-weight: 700; letter-spacing: -.015em;
+  font-size: 15px; font-weight: 700;
+  letter-spacing: -0.02em;      /* 大标题：收紧 */
+  line-height: 1.15;
   white-space: nowrap; flex-shrink: 0;
 }
 .phead .sub {
-  font-size: 11.5px; color: var(--ink-3); font-family: var(--mono);
+  font-size: 11.5px; color: var(--ink-3);
+  font-family: var(--mono);
+  letter-spacing: 0.005em;      /* 小字：略微放开 */
   white-space: nowrap; flex-shrink: 0;
 }
 .phead .grow { flex: 1; }
@@ -252,8 +276,11 @@ body {
 /* ---------- 筛选条 ---------- */
 .fbar {
   flex-shrink: 0; height: 40px; padding: 0 18px; display: flex; align-items: center;
-  gap: 6px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line);
-  background: var(--card);
+  gap: 6px; overflow-x: auto; scrollbar-width: none;
+  border-bottom: 1px solid rgba(20,22,26,.05);
+  background: rgba(255, 255, 255, .72);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
 }
 .fbar::-webkit-scrollbar { display: none; }
 .chip {
@@ -266,6 +293,7 @@ body {
   border-color: var(--ink-4); color: var(--ink);
   box-shadow: 0 1px 3px rgba(20,22,26,.06);
 }
+.chip:active { transform: scale(.95); transition-duration: 60ms; }
 .chip.on {
   background: var(--ink); border-color: var(--ink); color: #fff;
   box-shadow: 0 2px 6px -1px rgba(20,22,26,.3);
@@ -313,6 +341,7 @@ body {
   opacity: .16; mix-blend-mode: overlay;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
 }
+.bk:active .cv { transform: translateY(-2px) scale(.985); transition-duration: 60ms; }
 .bk:hover .cv {
   transform: translateY(-6px) rotate(-.4deg);
   box-shadow:
@@ -341,7 +370,9 @@ body {
 .bk .cv .pg i { display: block; height: 100%; background: rgba(255,255,255,.92); }
 .bk .mt { margin-top: 7px; }
 .bk .mt .n {
-  font-size: 12.5px; font-weight: 600; letter-spacing: -.005em;
+  font-size: 12.5px; font-weight: 600;
+  letter-spacing: -0.008em;
+  line-height: 1.32;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: var(--ink);
 }
@@ -415,7 +446,12 @@ body {
   filter: drop-shadow(0 1px 1px rgba(0,0,0,.5));
 }
 .dtop .info { flex: 1; min-width: 0; }
-.dtop .info h2 { font-size: 19px; font-weight: 700; letter-spacing: -.01em; margin-bottom: 6px; }
+.dtop .info h2 {
+  font-size: 20px; font-weight: 700;
+  letter-spacing: -0.025em;   /* 详情页大标题：更紧 */
+  line-height: 1.15;
+  margin-bottom: 6px;
+}
 .dtop .info .au { font-size: 12.5px; color: var(--ink-2); margin-bottom: 10px; }
 .dtop .info .stats { display: flex; gap: 18px; flex-wrap: wrap; margin-bottom: 12px; }
 .dtop .info .stats div { font-size: 11.5px; color: var(--ink-3); }
@@ -509,7 +545,7 @@ body {
 .setrow[data-set] { cursor: pointer; }
 .setrow[data-set]:hover { background: var(--hover); }
 .setrow[data-set]:hover .chev { transform: translateX(2px); color: var(--ink-2); }
-.setrow[data-set]:active { background: var(--sunken); }
+.setrow[data-set]:active { background: var(--sunken); transform: scale(.995); }
 
 /* 图标：彩色圆角方块，给每一行一个视觉锚点 */
 .setrow .ico {
@@ -608,7 +644,12 @@ body {
 .reader.show { transform: translateX(0); }
 .rpage { flex: 1; overflow-y: auto; padding: 72px 7vw 188px; }
 .rpage .inner { max-width: 34em; margin: 0 auto; }
-.rpage h2 { font-family: var(--serif); font-size: 25px; margin-bottom: 26px; letter-spacing: .01em; }
+.rpage h2 {
+  font-family: var(--serif); font-size: 25px;
+  margin-bottom: 26px;
+  letter-spacing: -0.01em;    /* 衬线大标题也要略收 */
+  line-height: 1.25;
+}
 .rpage p { font-family: var(--serif); font-size: 17px; line-height: 2; margin-bottom: 19px; color: #24262b; }
 .rpage p.hl { background: var(--accent-2); transition: background .3s; }
 
@@ -641,6 +682,7 @@ body {
   transition: all .12s ease; -webkit-tap-highlight-color: transparent; flex-shrink: 0;
 }
 .rfoot button:hover { background: var(--sunken); color: var(--ink); }
+.rfoot button:active { transform: scale(.92); transition-duration: 60ms; }
 .rfoot button.act { color: var(--accent); }
 .rfoot button .ic { font-size: 14px; line-height: 1; }
 .rfoot button .lb { font-size: 9px; color: var(--ink-4); }
@@ -708,43 +750,80 @@ body {
   padding: 60px 20px; color: var(--ink-4); font-size: 13px; gap: 8px; }
 .empty .ic { font-size: 30px; opacity: .5; }
 
+/* ============ 原则 14：减弱动态 ============
+   不是「没有反馈」，而是换成不触发前庭不适的等效方案。
+   丢掉弹簧、位移、缩放，保留透明度与颜色变化。 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .bk:hover .cv, .bk:active .cv { transform: none !important; }
+  .btn:active, .chip:active, .nav-item:active,
+  .rfoot button:active, .setrow[data-set]:active { transform: none !important; }
+  .reader { transition: opacity .18s ease !important; transform: none !important; }
+  .sheet { transition: opacity .18s ease !important; transform: none !important; }
+  .sheet.right:not(.show), .sheet.bottom:not(.show) { opacity: 0; pointer-events: none; }
+  .sheet.right.show, .sheet.bottom.show { opacity: 1; }
+  .rbar, .rfoot, .hz { transition: opacity .18s ease !important; }
+  .rbar.show, .rfoot.show { opacity: 1; }
+  .rbar:not(.show), .rfoot:not(.show) { opacity: 0; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .phead, .fbar, .tabbar, .nav-rail {
+    background: #fff !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+@media (prefers-contrast: more) {
+  .phead, .fbar, .tabbar, .nav-rail {
+    background: #fff !important;
+    backdrop-filter: none !important;
+    border-color: #000 !important;
+  }
+  .setrow, .chip, .btn.ghost { border-color: #000 !important; }
+}
+
 /* 手机适配 */
 .stage[data-w="phone"] .grid { padding: 12px; gap: 16px 10px; grid-template-columns: repeat(3, 1fr); }
-.stage[data-w="phone"] .phead {
-  padding: 0 10px; height: 48px; gap: 6px;
-}
+.stage[data-narrow="1"] .phead { padding: 0 10px; height: 48px; gap: 6px; }
+.stage[data-mid="1"] .phead .btn.sm .lbl { display: none; }
+.stage[data-mid="1"] .phead .search { flex: 0 1 200px; }
 /* 400px 宽放不下「18 本 · 14 在读」+ 搜索框 + 两个带文字的按钮。
    硬塞的结果是「最近阅读优先」被挤成竖排（实测过）。
    窄屏只留标题与图标，文字全部收掉，统计挪到下面的筛选条。 */
-.stage[data-w="phone"] .phead .sub { display: none; }
-.stage[data-w="phone"] .phead .search {
+.stage[data-narrow="1"] .phead .sub { display: none; }
+.stage[data-narrow="1"] .phead .search {
   flex: 0 0 30px; min-width: 30px; height: 30px; padding: 0;
   justify-content: center; border-radius: 8px;
 }
-.stage[data-w="phone"] .phead .search .lbl { display: none; }
-.stage[data-w="phone"] .phead .btn.sm { padding: 0 8px; min-width: 32px; justify-content: center; }
-.stage[data-w="phone"] .phead .btn.sm .lbl { display: none; }
-.stage[data-w="phone"] .phead .ttl { font-size: 15px; }
+.stage[data-narrow="1"] .phead .search .lbl { display: none; }
+.stage[data-narrow="1"] .phead .btn.sm { padding: 0 8px; min-width: 32px; justify-content: center; }
+.stage[data-narrow="1"] .phead .btn.sm .lbl { display: none; }
+.stage[data-narrow="1"] .phead .ttl { font-size: 15px; }
 /* 筛选条右侧补上统计，信息不丢 */
-.stage[data-w="phone"] .fbar { padding: 0 10px; height: 38px; }
-.stage[data-w="phone"] .fbar .st { font-size: 10.5px; }
+.stage[data-narrow="1"] .fbar { padding: 0 10px; height: 38px; }
+.stage[data-narrow="1"] .fbar .st { display: none; }
+.stage[data-mid="1"] .fbar .st { font-size: 10.5px; }
 .stage[data-w="phone"] .fbar { padding: 0 14px; }
 .stage[data-w="phone"] .dbody { padding: 14px; }
 .stage[data-w="phone"] .dtop { gap: 14px; }
 .stage[data-w="phone"] .dtop .cv { width: 92px; height: 123px; }
 /* 手机：控制条只留常用的 5 个。9 个按钮在 400px 下要先横滑才够得着
    （实测 footW 380 / scrollW 428），翻章和换源藏在「更多」里。 */
-.stage[data-w="phone"] #fPrev,
-.stage[data-w="phone"] #fNext,
-.stage[data-w="phone"] #fCache,
-.stage[data-w="phone"] #fTts,
-.stage[data-w="phone"] #fSrc,
-.stage[data-w="phone"] .rfoot .sp { display: none; }
-.stage[data-w="phone"] .rfoot { gap: 0; padding: 4px; }
-.stage[data-w="phone"] .rfoot button { min-width: 56px; }
+.stage[data-narrow="1"] #fPrev,
+.stage[data-narrow="1"] #fNext,
+.stage[data-narrow="1"] #fCache,
+.stage[data-narrow="1"] #fTts,
+.stage[data-narrow="1"] #fSrc,
+.stage[data-narrow="1"] .rfoot .sp { display: none; }
+.stage[data-narrow="1"] .rfoot { gap: 0; padding: 4px; }
+.stage[data-narrow="1"] .rfoot button { min-width: 56px; }
 /* 桌面/平板不需要「更多」，那 9 个直接摆得下 */
-.stage[data-w="desktop"] #fMore,
-.stage[data-w="tablet"] #fMore { display: none; }
+.stage[data-narrow="0"] #fMore { display: none; }
 
 .stage[data-w="phone"] .rpage { padding: 64px 20px 180px; }
 .stage[data-w="phone"] .rpage h2 { font-size: 21px; }
@@ -922,6 +1001,16 @@ function applyCols() {
   if (g) g.style.gridTemplateColumns = `repeat(${colsFor(g.clientWidth)}, 1fr)`
 }
 
+/* 按容器实际宽度标记窄屏。
+   只看 data-w 是不够的：用户选「桌面」但窗口只有 767px 时，
+   顶栏照样会被挤成竖排（实测过）。真实浏览器里窗口宽度是变量，
+   所以布局要跟着实际宽度走，而不是跟着用户选的档位。 */
+function applyNarrow() {
+  const w = stage.clientWidth
+  stage.dataset.narrow = w < 760 ? '1' : '0'
+  stage.dataset.mid = w >= 760 && w < 1000 ? '1' : '0'
+}
+
 /* ============================================================
    外壳
    ============================================================ */
@@ -1041,6 +1130,7 @@ function renderShelf() {
   stage.innerHTML = shell(content, 'shelf')
   bindNav(stage)
   applyCols()
+  applyNarrow()
 
   $$('[data-book]').forEach(el => el.addEventListener('click', () => {
     state.curBook = BOOKS.find(b => b.id === Number(el.dataset.book))
@@ -1999,14 +2089,15 @@ $('#wTabs').addEventListener('click', (e) => {
   applyWidth()
   closeReader()
   render()
-  setTimeout(applyCols, 320)
+  setTimeout(() => { applyCols(); applyNarrow() }, 320)
 })
 
-window.addEventListener('resize', () => { applyCols() })
+window.addEventListener('resize', () => { applyCols(); applyNarrow() })
 
 applyWidth()
 render()
 applyCols()
+applyNarrow()
 
 </script>
 </body>
