@@ -1255,6 +1255,68 @@ export default {
   background-color: var(--c-bg-soft);
 }
 
+
+/* 夜间下的对话框、抽屉、折叠面板、标签页 —— 这几个在设置与书源管理里高频出现 */
+.night-theme .el-dialog,
+.night-theme .el-drawer {
+  background-color: var(--c-bg-elevated);
+  border-color: var(--c-border);
+}
+
+.night-theme .el-dialog__title,
+.night-theme .el-dialog__body,
+.night-theme .el-drawer__header {
+  color: var(--c-text);
+}
+
+.night-theme .el-dialog__headerbtn .el-dialog__close {
+  color: var(--c-text-tertiary);
+}
+
+.night-theme .el-collapse,
+.night-theme .el-collapse-item__header,
+.night-theme .el-collapse-item__wrap,
+.night-theme .el-collapse-item__content {
+  background-color: transparent;
+  color: var(--c-text);
+  border-bottom-color: var(--c-border-soft);
+}
+
+.night-theme .el-tabs__item {
+  color: var(--c-text-secondary);
+}
+.night-theme .el-tabs__item.is-active {
+  color: var(--c-primary);
+}
+.night-theme .el-tabs__nav-wrap::after {
+  background-color: var(--c-border-soft);
+}
+
+.night-theme .el-form-item__label {
+  color: var(--c-text-secondary);
+}
+
+.night-theme .el-checkbox__label,
+.night-theme .el-radio__label,
+.night-theme .el-switch__label {
+  color: var(--c-text);
+}
+
+.night-theme .el-pagination,
+.night-theme .el-pagination button,
+.night-theme .el-pagination .el-pager li {
+  background-color: transparent;
+  color: var(--c-text-secondary);
+}
+
+.night-theme .el-loading-mask {
+  background-color: color-mix(in srgb, var(--c-bg) 82%, transparent);
+}
+
+.night-theme .el-empty__description p {
+  color: var(--c-text-tertiary);
+}
+
 </style>
 <style lang="stylus">
 .popper-component {
