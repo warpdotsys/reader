@@ -106,7 +106,7 @@
       </div>
       <div class="bottom-icons">
         <a href="https://github.com/warpdotsys/reader-dev" target="_blank"><div class="bottom-icon"><img v-if="isNight" :src="require('../assets/imgs/github.png')" alt="" /><img v-else :src="require('../assets/imgs/github2.png')" alt="" /></div></a>
-        <span class="theme-item" :style="themeColor" ref="themes" @click="toogleNight"><i class="el-icon-moon" v-if="!isNight"></i><i class="el-icon-sunny" v-else></i></span>
+        <span class="theme-item" :style="themeColor" ref="themes" @click="toogleNight" role="button" tabindex="0" :title="isNight ? '切换到白天' : '切换到夜间'" :aria-label="isNight ? '切换到白天' : '切换到夜间'" @keydown.enter.prevent="toogleNight" @keydown.space.prevent="toogleNight"><i class="el-icon-moon" v-if="!isNight" aria-hidden="true"></i><i class="el-icon-sunny" v-else aria-hidden="true"></i></span>
       </div>
     </div>
     <div class="shelf-wrapper" :class="isWebApp && !isNight ? 'status-bar-light-bg' : ''" ref="shelfWrapper" @click="hideMenu">
