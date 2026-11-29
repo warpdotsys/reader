@@ -33,7 +33,11 @@ const VirtList = defineComponent({
   setup(props, { emit }) {
     const clientRefEl = ref(null);
     const listRefEl = ref(null);
-    const sizesMap = reactive(new Map());
+    // Vue 2 不支持 Map/Set 的响应式（控制台会持续 warn
+    // "Vue 2 does not support reactive collection types such as Map or Set"）。
+    // 这里只用作「itemKey → 高度」的查找表，用普通对象即可，
+    // 改动后外部无引用受影响（已 grep 确认）。
+    const sizesMap = reactive({});
     const reactiveData = reactive({
       scrollTop: 0,
       viewportSize: 0,
@@ -53,7 +57,7 @@ const VirtList = defineComponent({
       if (!item) {
         return props.minSize;
       }
-      return sizesMap.get(item[props.itemKey]) || props.minSize;
+      return sizesMap[item[props.itemKey]] || props.minSize;
     };
     const getOffset = index => {
       let top = 0;
@@ -175,7 +179,7 @@ const VirtList = defineComponent({
       scrollToIndex(index);
     };
     const deleteItemSize = key => {
-      sizesMap.delete(key);
+      delete sizesMap[key];
     };
     const recordSize = (index, el) => {
       const item = props.list[index];
@@ -184,8 +188,8 @@ const VirtList = defineComponent({
       }
       const key = item[props.itemKey];
       const size = props.horizontal ? el.offsetWidth : el.offsetHeight;
-      if (size && size !== sizesMap.get(key)) {
-        sizesMap.set(key, size);
+      if (size && size !== sizesMap[key]) {
+        sizesMap[key] = size;
         updateRange();
       }
     };
