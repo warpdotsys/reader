@@ -3363,7 +3363,7 @@ export default {
       letter-spacing: var(--type-caption-ls);
       font-family: -apple-system, "Noto Sans", "Helvetica Neue", Helvetica, "Nimbus Sans L", Arial, "Liberation Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "Source Han Sans CN", "Microsoft YaHei", "Wenquanyi Micro Hei", "WenQuanYi Zen Hei", "ST Heiti", SimHei, "WenQuanYi Zen Hei Sharp", sans-serif;
       margin-top: 16px;
-      color: var(--c-text-disabled);
+      color: var(--c-text-tertiary);
     }
 
     .search-wrapper {
@@ -3383,7 +3383,7 @@ export default {
 
       .recent-title {
         font-size: 14px;
-        color: var(--c-text-disabled);
+        color: var(--c-text-tertiary);
         font-family: -apple-system, "Noto Sans", "Helvetica Neue", Helvetica, "Nimbus Sans L", Arial, "Liberation Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "Source Han Sans CN", "Microsoft YaHei", "Wenquanyi Micro Hei", "WenQuanYi Zen Hei", "ST Heiti", SimHei, "WenQuanYi Zen Hei Sharp", sans-serif;
       }
 
@@ -3613,7 +3613,7 @@ export default {
     color: var(--c-text);
   }
   >>>.shelf-title {
-    color: var(--c-text-disabled);
+    color: var(--c-text);
   }
   >>>.shelf-wrapper {
     /* 原来写成 var(--c-text)，那是文字色（夜间 #e0e0e0），
@@ -3859,7 +3859,7 @@ export default {
 }
 .night-theme .popper-intro {
   background: var(--c-bg);
-  color: var(--c-text-disabled) !important;
+  color: var(--c-text-secondary) !important;
   border: none;
 }
 .night-theme .popper-intro.el-popper[x-placement^="bottom"] .popper__arrow,
@@ -4155,7 +4155,7 @@ export default {
   color: var(--c-link);
 }
 .night .wrapper .book[style*="--book-item-width"] .name {
-  color: var(--c-text-disabled) !important;
+  color: var(--c-text) !important;
 }
 
 /* 探索书源（书海） */
