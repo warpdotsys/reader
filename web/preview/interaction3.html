@@ -1382,84 +1382,278 @@ function renderSource() {
   $('[data-act="add"]').addEventListener('click', () => toast('新建书源'))
 }
 
+
 /* ============================================================
-   设置
+   管理子页：书籍 / 分组 / 书签 / 替换规则
+   ============================================================ */
+const BOOKMARKS = [
+  { b: '剑来', ch: '第三章　雨夜', at: 62, note: '这里开始转折', t: '2024-03-14' },
+  { b: '剑来', ch: '第七章　雪落', at: 18, note: '', t: '2024-03-18' },
+  { b: '诡秘之主', ch: '第一百章　灰雾之上', at: 88, note: '克莱恩第一次进灰雾', t: '2024-02-02' },
+]
+const RULES = [
+  { n: '去广告-通用', from: '本章未完.*?请收藏', to: '', scope: '正文', on: true },
+  { n: '去网址提示', from: 'https?://[\\w./]+', to: '', scope: '正文', on: true },
+  { n: '繁转简', from: '', to: '', scope: '正文', on: false },
+  { n: '书名号清理', from: '《([^》]+)》', to: '$1', scope: '目录', on: true },
+]
+const GROUPS = [
+  { n: '全部', c: 18, d: '默认分组，不可删除' },
+  { n: '在读', c: 3, d: '阅读进度 1-99% 的书' },
+  { n: '更新', c: 1, d: '有新章节的书' },
+  { n: '仙侠', c: 6, d: '' },
+  { n: '玄幻', c: 4, d: '' },
+  { n: '都市', c: 3, d: '' },
+  { n: '历史', c: 2, d: '' },
+]
+
+function renderSub(kind) {
+  let title = '', body = ''
+  if (kind === 'books') {
+    title = '书籍管理'
+    body = `
+      <div class="fbar">
+        <span class="chip on">全部 18</span><span class="chip">在读 3</span>
+        <span class="grow"></span>
+        <span class="st">按最近阅读</span>
+      </div>
+      <div class="body scroll"><div class="list-view">
+        ${BOOKS.slice(0, 12).map(b => `
+          <div class="lrow">
+            <div class="cv" style="background:${b.c}"></div>
+            <div class="tx">
+              <div class="n">${esc(b.n)}</div>
+              <div class="d">${esc(b.a)} · ${b.g} · ${b.cur}/${b.ch} 章 · ${esc(b.src)}</div>
+            </div>
+            <div class="rt" style="display:flex;gap:5px">
+              <button class="btn sm" data-edit="${b.id}">编辑</button>
+              <button class="btn sm danger" data-del="${b.id}">删除</button>
+            </div>
+          </div>`).join('')}
+      </div></div>`
+  } else if (kind === 'groups') {
+    title = '分组管理'
+    body = `
+      <div class="body scroll"><div class="srclist">
+        ${GROUPS.map(g => `
+          <div class="srcitem">
+            <div class="top">
+              <span class="nm">${esc(g.n)}</span>
+              <span class="tagx">${g.c} 本</span>
+              <span class="grow"></span>
+              ${g.n === '全部' ? '<span class="tagx">内置</span>' : `
+                <button class="btn sm">重命名</button>
+                <button class="btn sm danger">删除</button>`}
+            </div>
+            ${g.d ? `<div class="url" style="font-family:inherit">${esc(g.d)}</div>` : ''}
+          </div>`).join('')}
+        <button class="btn pri" style="width:100%;margin-top:8px">+ 新建分组</button>
+      </div></div>`
+  } else if (kind === 'bookmarks') {
+    title = '书签管理'
+    body = `
+      <div class="fbar"><span class="chip on">全部 ${BOOKMARKS.length}</span><span class="chip">有备注</span>
+        <span class="grow"></span><span class="st">按时间倒序</span></div>
+      <div class="body scroll"><div class="srclist">
+        ${BOOKMARKS.map((m, i) => `
+          <div class="srcitem">
+            <div class="top">
+              <span class="nm">${esc(m.b)}</span>
+              <span class="tagx acc">${esc(m.ch)}</span>
+              <span class="grow"></span>
+              <button class="btn sm" data-goto="${i}">跳转</button>
+              <button class="btn sm danger">删除</button>
+            </div>
+            ${m.note ? `<div class="url" style="font-family:inherit;color:var(--ink-2)">${esc(m.note)}</div>` : ''}
+            <div class="meta"><span>进度 ${m.at}%</span><span>${m.t}</span></div>
+          </div>`).join('')}
+        <button class="btn" style="width:100%;margin-top:8px">导入书签</button>
+      </div></div>`
+  } else if (kind === 'rules') {
+    title = '替换规则'
+    body = `
+      <div class="fbar"><span class="chip on">全部 ${RULES.length}</span><span class="chip">已启用</span>
+        <span class="grow"></span><span class="st">按优先级</span></div>
+      <div class="body scroll"><div class="srclist">
+        ${RULES.map((r, i) => `
+          <div class="srcitem">
+            <div class="top">
+              <span class="nm">${esc(r.n)}</span>
+              <span class="tagx">${esc(r.scope)}</span>
+              <span class="grow"></span>
+              <div class="switch${r.on ? ' on' : ''}" data-rule="${i}"></div>
+            </div>
+            <div class="url">${r.from ? '替换 ' + esc(r.from) + ' → ' + (r.to || '（删除）') : '繁转简（内置转换）'}</div>
+            <div class="acts">
+              <button class="btn sm">编辑</button>
+              <button class="btn sm">上移</button>
+              <button class="btn sm danger">删除</button>
+            </div>
+          </div>`).join('')}
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <button class="btn" style="flex:1">导入规则</button>
+          <button class="btn pri" style="flex:1">+ 新建规则</button>
+        </div>
+      </div></div>`
+  }
+
+  const content = `
+    <div class="phead">
+      <button class="btn sm" data-back2>← 设置</button>
+      <span class="ttl">${title}</span>
+      <div class="grow"></div>
+    </div>
+    ${body}`
+
+  stage.innerHTML = shell(content, 'setting')
+  bindNav(stage)
+  $('[data-back2]').addEventListener('click', () => { route = 'setting'; render() })
+  $$('[data-switch]').forEach(x => x.addEventListener('click', () => x.classList.toggle('on')))
+  $$('[data-edit]').forEach(x => x.addEventListener('click', () => toast('编辑书籍 #' + x.dataset.edit)))
+  $$('[data-del]').forEach(x => x.addEventListener('click', () => toast('已删除（演示）')))
+  $$('[data-goto]').forEach(x => x.addEventListener('click', () => {
+    const m = BOOKMARKS[Number(x.dataset.goto)]
+    const b = BOOKS.find(z => z.n === m.b)
+    if (b) { openReader(b, 2) }
+  }))
+  $$('[data-rule]').forEach(x => x.addEventListener('click', () => {
+    const i = Number(x.dataset.rule)
+    RULES[i].on = !RULES[i].on
+    renderSub('rules')
+  }))
+}
+
+/* 设置页里点击管理类入口跳到这里 */
+/* ============================================================
+   设置：按旧版侧栏的 7 个分组 34 个入口重做
    ============================================================ */
 function renderSetting() {
+  const G = [
+    { t: '搜索设置', items: [
+      ['精确搜书', 'act'], ['手动加书', 'act'],
+    ]},
+    { t: '后端设定', items: [
+      ['后端地址', 'val', 'http://127.0.0.1:4396'], ['连接状态', 'tag', '已连接'],
+      ['服务端版本', 'val', '3.2.29'], ['测试连接', 'act'],
+    ]},
+    { t: '书源设置', items: [
+      ['书源管理', 'act'], ['探索书源', 'act'], ['导入书源', 'act'],
+      ['书源订阅', 'act'], ['失效书源', 'act'], ['调试书源', 'act'], ['直通登录', 'act'],
+    ]},
+    { t: '书架设置', items: [
+      ['书架设置', 'act'], ['书籍管理', 'act'], ['分组管理', 'act'],
+      ['导入书籍', 'act'], ['浏览书仓', 'act'], ['书签管理', 'act'],
+      ['替换规则', 'act'], ['刷新缓存', 'act'], ['文件管理', 'act'],
+    ]},
+    { t: '用户空间', items: [
+      ['当前用户', 'val', '肖宇涛'], ['备份我的配置', 'act'],
+      ['同步我的配置', 'act'], ['我的数据管理', 'act'], ['下载数据备份', 'act'],
+    ]},
+    { t: '授权', items: [
+      ['授权状态', 'tag', '已激活 · 永久'], ['授权管理', 'act'],
+      ['查看授权信息', 'act'], ['进入管理模式', 'act'],
+      ['用户权限管理', 'act'], ['数据目录管理', 'act'], ['退出管理模式', 'act'],
+    ]},
+    { t: 'WebDAV', items: [
+      ['服务器', 'val', 'dav.example.com'], ['账号', 'val', 'xiaoyutao'],
+      ['保存备份', 'act'], ['上次备份', 'val', '2 小时前'],
+    ]},
+    { t: '本地缓存', items: [
+      ['已用空间', 'val', '86 MB'], ['清空书源缓存', 'act'],
+      ['清空 RSS 源缓存', 'act'], ['清空章节列表', 'act'],
+      ['清空章节内容', 'act'], ['清空 TTS 缓存', 'act'],
+    ]},
+  ]
+
   const content = `
-    <div class="phead"><span class="ttl">设置</span><div class="grow"></div></div>
-    <div class="body scroll">
-      <div class="setsec">
-        <h3>阅读</h3>
-        <div class="setbox">
-          <div class="setrow"><span class="lb">字号<span class="hint">正文大小</span></span>
-            <input type="range" class="rng" id="setFont" min="14" max="26" value="${state.readFont}">
-            <span class="val">${state.readFont}px</span></div>
-          <div class="setrow"><span class="lb">行距</span>
-            <input type="range" class="rng" id="setLh" min="16" max="26" value="${Math.round(state.readLh * 10)}">
-            <span class="val">${state.readLh.toFixed(1)}</span></div>
-          <div class="setrow"><span class="lb">翻页方式</span>
-            <div class="seg2"><button class="on">滚动</button><button>平移</button><button>无动画</button></div></div>
-          <div class="setrow"><span class="lb">自动缓存下一章</span><div class="switch on" data-switch></div></div>
-        </div>
-      </div>
+    <div class="phead">
+      <span class="ttl">设置</span>
+      <span class="sub">${G.reduce((a, g) => a + g.items.length, 0)} 项</span>
+      <div class="grow"></div>
+      <button class="btn sm ghost" data-open="read">阅读设置</button>
+    </div>
+    <div class="body scroll" style="padding-bottom:24px">
+      ${G.map(g => `
+        <div class="setsec">
+          <h3>${g.t}</h3>
+          <div class="setbox">
+            ${g.items.map(([lb, kind, val]) => `
+              <div class="setrow"${kind === 'act' ? ` data-set="${esc(lb)}"` : ''}>
+                <span class="lb">${esc(lb)}</span>
+                ${kind === 'val' ? `<span class="val">${esc(val || '')}</span>` : ''}
+                ${kind === 'tag' ? `<span class="tagx ok">${esc(val || '')}</span>` : ''}
+                ${kind === 'act' ? '<span style="color:var(--ink-4);font-size:16px">›</span>' : ''}
+              </div>`).join('')}
+          </div>
+        </div>`).join('')}
+    </div>
 
-      <div class="setsec">
-        <h3>主题</h3>
-        <div class="setbox">
-          <div class="setrow"><span class="lb">日间主题</span><span class="val">纸质</span></div>
-          <div class="setrow"><span class="lb">夜间主题</span><span class="val">纯黑</span></div>
-          <div class="setrow"><span class="lb">跟随系统</span><div class="switch" data-switch></div></div>
-        </div>
-      </div>
+    <div class="mask" id="setMask"></div>
 
-      <div class="setsec">
-        <h3>同步与备份</h3>
-        <div class="setbox">
-          <div class="setrow"><span class="lb">自动同步<span class="hint">阅读进度、书签、书源</span></span><div class="switch on" data-switch></div></div>
-          <div class="setrow"><span class="lb">上次同步</span><span class="val">2 分钟前</span></div>
-          <div class="setrow"><span class="lb">立即同步</span><button class="btn sm">同步</button></div>
-          <div class="setrow"><span class="lb">WebDAV 备份</span><span class="val">已配置</span></div>
-        </div>
-      </div>
+    <!-- 阅读设置：按 ReadSettings.vue 的实际字段 -->
+    <div class="sheet right" id="shRead">
+      <div class="sh"><span class="t">阅读设置</span><button class="x" data-close2>×</button></div>
+      <div class="sb scroll" style="padding:0">
+        <div style="padding:9px 16px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-4);background:var(--sunken)">外观</div>
+        <div class="setrow"><span class="lb">主题模式</span>
+          <div class="seg2"><button class="on">日间</button><button>夜间</button><button>跟随系统</button></div></div>
+        <div class="setrow"><span class="lb">背景色</span>
+          <div style="display:flex;gap:6px">
+            ${['#fdfcfa','#ffffff','#cce8cf','#f4ecd8','#141416','#000000'].map(c =>
+              `<span style="width:22px;height:22px;border-radius:5px;background:${c};border:1px solid var(--line);cursor:pointer"></span>`).join('')}
+          </div></div>
+        <div class="setrow"><span class="lb">正文色</span><span class="val">#24262b</span></div>
+        <div class="setrow"><span class="lb">弹窗色</span><span class="val">#ffffff</span></div>
 
-      <div class="setsec">
-        <h3>缓存</h3>
-        <div class="setbox">
-          <div class="setrow"><span class="lb">已缓存章节</span><span class="val">1,284 章 · 86 MB</span></div>
-          <div class="setrow"><span class="lb">清理缓存</span><button class="btn sm danger">清理</button></div>
-          <div class="setrow"><span class="lb">缓存上限</span><span class="val">500 MB</span></div>
-        </div>
-      </div>
+        <div style="padding:9px 16px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-4);background:var(--sunken)">排版</div>
+        <div class="setrow"><span class="lb">正文字体</span><span class="val">思源宋体</span></div>
+        <div class="setrow"><span class="lb">字体大小</span><input type="range" class="rng" min="12" max="30" value="${state.readFont}"><span class="val">${state.readFont}px</span></div>
+        <div class="setrow"><span class="lb">字重</span><div class="seg2"><button>细</button><button class="on">常规</button><button>粗</button></div></div>
+        <div class="setrow"><span class="lb">行高</span><input type="range" class="rng" min="14" max="30" value="${Math.round(state.readLh*10)}"><span class="val">${state.readLh.toFixed(1)}</span></div>
+        <div class="setrow"><span class="lb">段落间距</span><input type="range" class="rng" min="0" max="30" value="12"><span class="val">12</span></div>
+        <div class="setrow"><span class="lb">左右边距</span><input type="range" class="rng" min="0" max="60" value="24"><span class="val">24</span></div>
+        <div class="setrow"><span class="lb">上边距</span><input type="range" class="rng" min="0" max="80" value="40"><span class="val">40</span></div>
+        <div class="setrow"><span class="lb">下边距</span><input type="range" class="rng" min="0" max="80" value="40"><span class="val">40</span></div>
 
-      <div class="setsec">
-        <h3>听书</h3>
-        <div class="setbox">
-          <div class="setrow"><span class="lb">语音引擎</span><span class="val">HTTP TTS</span></div>
-          <div class="setrow"><span class="lb">语速</span>
-            <input type="range" class="rng" min="50" max="200" value="100"><span class="val">1.0x</span></div>
-          <div class="setrow"><span class="lb">自动播放下一章</span><div class="switch on" data-switch></div></div>
-        </div>
-      </div>
+        <div style="padding:9px 16px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-4);background:var(--sunken)">翻页</div>
+        <div class="setrow"><span class="lb">翻页方式</span>
+          <div class="seg2"><button class="on">滚动</button><button>平移</button><button>仿真</button><button>无动画</button></div></div>
+        <div class="setrow"><span class="lb">动画时长</span><input type="range" class="rng" min="0" max="600" value="300"><span class="val">300ms</span></div>
 
-      <div class="setsec">
-        <h3>账号</h3>
-        <div class="setbox">
-          <div class="setrow"><span class="lb">当前用户</span><span class="val">肖宇涛</span></div>
-          <div class="setrow"><span class="lb">用户管理</span><button class="btn sm">打开</button></div>
-          <div class="setrow"><span class="lb">授权状态</span><span class="tagx ok">已激活 · 永久</span></div>
-          <div class="setrow"><span class="lb">版本</span><span class="val">3.2.29</span></div>
-        </div>
-      </div>
+        <div style="padding:9px 16px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-4);background:var(--sunken)">自动阅读</div>
+        <div class="setrow"><span class="lb">每行停留</span><input type="range" class="rng" min="50" max="1000" value="300"><span class="val">300ms</span></div>
+        <div class="setrow"><span class="lb">滚动像素</span><input type="range" class="rng" min="1" max="20" value="3"><span class="val">3px</span></div>
 
-      <div style="height:20px"></div>
+        <div style="padding:9px 16px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-4);background:var(--sunken)">高级</div>
+        <div class="setrow"><span class="lb">章节请求超时</span><input type="range" class="rng" min="5" max="120" value="60"><span class="val">60s</span></div>
+        <div class="setrow"><span class="lb">特殊模式</span><div class="switch" data-switch></div></div>
+        <div class="setrow"><span class="lb">页面模式</span><span class="val">分页</span></div>
+        <div class="setrow"><span class="lb">快捷键</span><button class="btn sm">配置</button></div>
+        <div class="setrow" style="border:0"><span class="lb">自定义配置</span>
+          <button class="btn sm ghost">重置</button><button class="btn sm pri">保存</button></div>
+      </div>
     </div>`
 
   stage.innerHTML = shell(content, 'setting')
   bindNav(stage)
   $$('[data-switch]').forEach(x => x.addEventListener('click', () => x.classList.toggle('on')))
-  $('#setFont')?.addEventListener('input', (e) => { state.readFont = Number(e.target.value); })
-  $('#setLh')?.addEventListener('input', (e) => { state.readLh = Number(e.target.value) / 10; })
+
+  const mask = $('#setMask')
+  const shRead = $('#shRead')
+  const openRead = () => { shRead.classList.add('show'); mask.classList.add('show') }
+  const closeAll = () => { shRead.classList.remove('show'); mask.classList.remove('show') }
+  mask.addEventListener('click', closeAll)
+  $$('[data-close2]').forEach(x => x.addEventListener('click', closeAll))
+  $('[data-open="read"]')?.addEventListener('click', openRead)
+
+  const SUB = { '书籍管理': 'books', '分组管理': 'groups', '书签管理': 'bookmarks', '替换规则': 'rules' }
+  $$('[data-set]').forEach(el => el.addEventListener('click', () => {
+    const k = el.dataset.set
+    if (SUB[k]) { renderSub(SUB[k]); return }
+    if (/清空|刷新|下载|保存备份/.test(k)) toast('已执行：' + k)
+    else if (/管理|设置|订阅|书仓|登录|调试|探索|导入/.test(k)) toast('打开：' + k)
+    else toast(k)
+  }))
 }
 
 /* ============================================================
