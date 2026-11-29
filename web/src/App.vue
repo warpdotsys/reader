@@ -1832,7 +1832,7 @@ body > *:focus-visible {
     background-color: transparent;
   }
   .el-table {
-    color: #888;
+    color: var(--c-text-secondary);
     background-color: transparent;
   }
   .el-table--enable-row-hover .el-table__body tr:hover>td {
