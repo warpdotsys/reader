@@ -21,11 +21,10 @@ services:
     ports:
       - "${READER_PORT:-4396}:8080"
     volumes:
-      # 书籍、封面、缓存、日志、用户数据都在这里
+      # 整目录挂载。书籍、封面、缓存、日志，以及 /storage/data 下
+      # 每个用户各自的目录（default 和新注册用户的用户名）全在里面，
+      # 注册多少用户都不用改 compose、不用重建容器。
       - "${READER_DATA:-./data/storage}:/storage"
-      # 用户空间单独一个卷，方便单独备份与迁移
-      # 用户空间。默认用户名是 default，多用户部署时改成各自的用户名
-      - reader-userdata:/storage/data/${READER_USER_NS:-default}
     environment:
       TZ: ${TZ:-Asia/Shanghai}
       READER_APP_WORKDIR: /
@@ -72,6 +71,3 @@ services:
       timeout: 5s
       retries: 3
       start_period: 20s
-
-volumes:
-  reader-userdata:
