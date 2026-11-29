@@ -111,7 +111,7 @@
     </div>
     <div class="shelf-wrapper" :class="isWebApp && !isNight ? 'status-bar-light-bg' : ''" ref="shelfWrapper" @click="hideMenu">
       <div class="shelf-title">
-        <i class="el-icon-menu" v-if="$store.getters.isNormalPage && collapseMenu" @click.stop="toggleMenu"></i> {{ isSearchResult ? isExploreResult ? "探索" : isShowSearchBookSourceListDesc ? "书源" : "搜索" : "书架" }} ({{ bookList.length }})
+        <i class="el-icon-menu" v-if="$store.getters.isNormalPage && collapseMenu" role="button" tabindex="0" title="搜索与设置" aria-label="打开搜索与设置面板" @click.stop="toggleMenu" @keydown.enter.prevent="toggleMenu" @keydown.space.prevent="toggleMenu"></i> {{ isSearchResult ? isExploreResult ? "探索" : isShowSearchBookSourceListDesc ? "书源" : "搜索" : "书架" }} ({{ bookList.length }})
         <div class="title-btn" v-if="$store.getters.isNormalPage && isSearchResult" @click="backToShelf"> 书架 </div>
         <div class="title-btn" v-if="$store.getters.isNormalPage && isSearchResult && !isShowSearchBookSourceListDesc" @click="loadMore"><i class="el-icon-loading" v-if="loadingMore"></i> {{ loadingMore ? "加载中..." : "加载更多" }} </div>
         <div class="title-btn" v-if="$store.getters.isNormalPage && isSearchResult && isShowSearchBookSourceListDesc" @click="displaySearchResult"> {{ "返回搜索" }} </div>
