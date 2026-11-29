@@ -1317,6 +1317,50 @@ export default {
   color: var(--c-text-tertiary);
 }
 
+
+/* ------------------------------------------------------------------ */
+/* 输入框的 hover 与焦点反馈                                          */
+/*                                                                     */
+/* Element 的 el-input 默认只有 focus 时变蓝边框，鼠标悬停没有任何   */
+/* 反馈。按 apple-design 原则 1（即时反馈），悬停时也该有可感知的     */
+/* 变化，但要比 focus 弱一档，形成「预备 → 就位」两级。               */
+/* ------------------------------------------------------------------ */
+#app .el-input__inner:hover,
+#app .el-textarea__inner:hover {
+  border-color: var(--c-border-strong);
+}
+
+#app .el-input__inner:focus,
+#app .el-textarea__inner:focus {
+  border-color: var(--c-primary);
+  box-shadow: 0 0 0 3px var(--c-primary-weak);
+}
+
+/* 搜索框是胶囊形（Index.vue 里 50px），这里只补焦点光晕，不改圆角 */
+#app .search-input .el-input__inner:focus {
+  box-shadow: 0 0 0 3px var(--c-primary-weak);
+}
+
+/* select 的下拉触发框跟 input 保持一致 */
+#app .el-select .el-input.is-focus .el-input__inner {
+  border-color: var(--c-primary);
+}
+
+/* 表格行悬停：给一个极轻的背景变化，而不是只有光标变手型 */
+#app .el-table--enable-row-hover .el-table__body tr:hover > td.el-table__cell {
+  background-color: var(--c-bg-soft);
+}
+
+/* 减弱动态 */
+@media (prefers-reduced-motion: reduce) {
+  #app .el-input__inner:hover,
+  #app .el-input__inner:focus,
+  #app .el-textarea__inner:hover,
+  #app .el-textarea__inner:focus {
+    box-shadow: none !important;
+  }
+}
+
 </style>
 <style lang="stylus">
 .popper-component {
