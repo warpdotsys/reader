@@ -29,13 +29,6 @@
   --sp-6: 32px;
   --sp-7: 48px;
 
-  /* 字号：五档够用，避免组件里出现 13px/13.5px 这种 */
-  --fs-xs: 12px;
-  --fs-sm: 13px;
-  --fs-md: 14px;
-  --fs-lg: 16px;
-  --fs-xl: 20px;
-
   --lh-tight: 1.35;
   --lh-normal: 1.6;
 
@@ -209,13 +202,6 @@
   --sp-3: 16px;
   --sp-4: 22px;
   --sp-5: 32px;
-
-  /* 字号也放大：墨水屏近看不如 LCD 锐利 */
-  --fs-xs: 14px;
-  --fs-sm: 15px;
-  --fs-md: 17px;
-  --fs-lg: 19px;
-  --fs-xl: 24px;
 
   /* 圆角收紧：墨水屏上大圆角的锯齿很明显 */
   --radius-sm: 0;
