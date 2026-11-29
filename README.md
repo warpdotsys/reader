@@ -161,13 +161,6 @@ git tag v3.2.16
 git push origin v3.2.16
 ```
 
-## 已知限制
-
-虚拟滚动列表（`web/src/components/`）目前用简化实现，列表项全量渲染。
-数据量很大时滚动性能不如虚拟滚动，功能不受影响。
-
-通过 `config.virtualOptimize` 开关控制，默认关闭。
-
 ## 许可
 
 GNU General Public License v3.0

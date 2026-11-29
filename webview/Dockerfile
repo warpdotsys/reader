@@ -10,7 +10,7 @@
 #   docker run -d --name readerwebview --network reader-net \
 #     --restart always -e TZ=Asia/Shanghai remote-webview:latest
 
-FROM node:18-bookworm-slim
+FROM node:20-bookworm-slim
 
 ENV TZ=Asia/Shanghai \
     PLAYWRIGHT_SKIP_BROWSER_GC=1 \
