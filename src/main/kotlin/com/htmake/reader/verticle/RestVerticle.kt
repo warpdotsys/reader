@@ -109,7 +109,18 @@ abstract class RestVerticle : CoroutineVerticle() {
             router
         }
         logger.info("port: {}", port)
-        val httpServer = vertx.createHttpServer()
+        /* 开启响应压缩。实测未压缩时首屏要下载约 3.4MB：
+           reader.js 1.3MB、main.js 231KB、几个播放器库（hls/flv/pear/webtorrent）
+           加起来 1.26MB、CSS 合计 404KB。gzip 通常能压到 25-30%，
+           首屏少下 2MB 以上 —— 对移动网络是实打实的差别。
+
+           用 HttpServerOptions 在服务器层面开，而不是 CompressionHandler：
+           后者在 vertx-web 4.5.13 里不在 io.vertx.ext.web.handler 包下
+           （试过编译不过：Unresolved reference 'CompressionHandler'）。 */
+        val httpServer = vertx.createHttpServer(
+            io.vertx.core.http.HttpServerOptions()
+                .setCompressionSupported(true)
+        )
             .requestHandler(mainRouter)
             .exceptionHandler { error -> onException(error) }
 

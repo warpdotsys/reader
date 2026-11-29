@@ -83,6 +83,7 @@ open class YueduApi : RestVerticle() {
             ctx.response().putHeader("Pragma", "no-cache")
             ctx.next()
         }
+
         val noCacheStatic = StaticHandler.create("web")
             .setDefaultContentEncoding("UTF-8")
             .setCachingEnabled(false)
