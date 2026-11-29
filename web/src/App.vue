@@ -1098,6 +1098,74 @@ export default {
   font-size: 22px;
   line-height: 24px;
 }
+
+/* ------------------------------------------------------------------ */
+/* Element UI 圆角统一                                                  */
+/*                                                                     */
+/* 这套界面大量依赖 Element 的默认组件（el-input / el-select /         */
+/* el-button / el-tag / el-dialog），它们默认 4px 圆角、且各自为政。   */
+/* 统一走 --radius token，换主题时能一起变（电纸书主题是 0/2/4px）。  */
+/*                                                                     */
+/* 只改圆角与过渡，不动尺寸、颜色、布局，风险最低。                    */
+/* ------------------------------------------------------------------ */
+#app .el-input__inner,
+#app .el-textarea__inner,
+#app .el-select .el-input__inner {
+  border-radius: var(--radius-md);
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+#app .el-button {
+  border-radius: var(--radius-md);
+  transition: transform 0.12s ease, border-color 0.12s ease,
+    background-color 0.12s ease;
+}
+
+/* 原则 1：按下瞬间给反馈，不等 click */
+#app .el-button:active {
+  transform: scale(0.97);
+}
+
+#app .el-button--mini {
+  border-radius: var(--radius-sm);
+}
+
+#app .el-tag {
+  border-radius: var(--radius-sm);
+}
+
+#app .el-dialog {
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+#app .el-popover,
+#app .el-dropdown-menu,
+#app .el-select-dropdown {
+  border-radius: var(--radius-lg);
+}
+
+#app .el-card {
+  border-radius: var(--radius-lg);
+}
+
+#app .el-message {
+  border-radius: var(--radius-pill);
+}
+
+/* 减弱动态：所有 Element 过渡压到几乎瞬时 */
+@media (prefers-reduced-motion: reduce) {
+  #app .el-button,
+  #app .el-input__inner,
+  #app .el-textarea__inner,
+  #app .el-select .el-input__inner {
+    transition-duration: 0.01ms !important;
+  }
+  #app .el-button:active {
+    transform: none !important;
+  }
+}
+
 </style>
 <style lang="stylus">
 .popper-component {

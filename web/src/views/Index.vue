@@ -3335,8 +3335,10 @@ export default {
     }
 
     .navigation-title {
-      font-size: 24px;
-      font-weight: 600;
+      /* 24px 在 260px 侧栏里偏笨重，跟分组标题拉不开层次。收到 20px + 负字距 */
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
       font-family: -apple-system, "Noto Sans", "Helvetica Neue", Helvetica, "Nimbus Sans L", Arial, "Liberation Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "Source Han Sans CN", "Microsoft YaHei", "Wenquanyi Micro Hei", "WenQuanYi Zen Hei", "ST Heiti", SimHei, "WenQuanYi Zen Hei Sharp", sans-serif;
 
       .version-text {
@@ -3351,8 +3353,10 @@ export default {
     }
 
     .navigation-sub-title {
-      font-size: 16px;
-      font-weight: 500;
+      /* 16px 跟正文一样重，分不清副标题还是正文。降到 12.5px 退回装饰位 */
+      font-size: 12.5px;
+      font-weight: 400;
+      letter-spacing: 0.02em;
       font-family: -apple-system, "Noto Sans", "Helvetica Neue", Helvetica, "Nimbus Sans L", Arial, "Liberation Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "Source Han Sans CN", "Microsoft YaHei", "Wenquanyi Micro Hei", "WenQuanYi Zen Hei", "ST Heiti", SimHei, "WenQuanYi Zen Hei Sharp", sans-serif;
       margin-top: 16px;
       color: var(--c-text-disabled);
