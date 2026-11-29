@@ -3040,11 +3040,27 @@ export default {
     },
     ensureLoadBookCover() {
       // 手动触发滚动事件，显示书籍封面图片
-      this.$refs.bookList.dispatchEvent(new MouseEvent("scroll"));
+      if (this.$refs.bookList) {
+        this.$refs.bookList.dispatchEvent(new MouseEvent("scroll"));
+      }
 
       // 上面一步应该能搞定，下面再确认一下
-      this.$refs.bookListComp.$refs.bookCoverList.forEach(v => {
-        if (!v.show && isInContainer(v.$el, this.$refs.bookList)) {
+      //
+      // 这里原来直接 this.$refs.bookListComp.$refs.bookCoverList.forEach(...)，
+      // 但 v-for 里的 ref 在两种情况下不是数组：
+      //   列表为空   → $refs.bookCoverList 是 undefined
+      //   只渲染一个 → 是单个组件实例而不是数组
+      // 于是切分组（showBookGroup → setTimeout）时就抛
+      //   TypeError: ...bookCoverList.forEach is not a function
+      // 这个错误不影响界面，但每次都往控制台里丢一条。
+      const refs =
+        this.$refs.bookListComp && this.$refs.bookListComp.$refs
+          ? this.$refs.bookListComp.$refs.bookCoverList
+          : null;
+      if (!refs) return;
+      const list = Array.isArray(refs) ? refs : [refs];
+      list.forEach((v) => {
+        if (v && !v.show && isInContainer(v.$el, this.$refs.bookList)) {
           v.show = true;
         }
       });
