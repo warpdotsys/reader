@@ -247,14 +247,14 @@ export default {
           overflow: hidden;
           white-space: nowrap;
           text-overflow: ellipsis;
-          color: #888;
+          color: var(--c-text-tertiary);
           font-size: 14px;
           margin-top: 6px;
         }
 
         &.selected {
           .book-name {
-            color: #EB4259;
+            color: var(--c-primary);
           }
         }
       }
@@ -279,14 +279,14 @@ export default {
   .night {
     .shelfbook-list {
       .book-item {
-        border-bottom: 1px solid #333;
+        border-bottom: 1px solid var(--c-border);
 
         .book-title {
-          color: #888;
+          color: var(--c-text-tertiary);
         }
 
         .chapter-text {
-          color: #555;
+          color: var(--c-text-secondary);
         }
       }
     }
@@ -294,7 +294,7 @@ export default {
 
   .day {
     >>>.book-item {
-      border-bottom: 1px solid #eee;
+      border-bottom: 1px solid var(--c-border-soft);
     }
   }
 }

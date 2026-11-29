@@ -400,11 +400,11 @@ export default {
       justify-content: space-between;
 
       .cached {
-        color: #444;
+        color: var(--c-text);
       }
 
       .selected .log-text {
-        color: #EB4259 !important;
+        color: var(--c-primary) !important;
       }
 
       .log {
@@ -430,17 +430,17 @@ export default {
 
   .night {
     >>>.log {
-      border-bottom: 1px solid #333;
+      border-bottom: 1px solid var(--c-border);
     }
   }
 
   .day {
     >>>.log {
-      border-bottom: 1px solid #eee;
+      border-bottom: 1px solid var(--c-border-soft);
     }
 
     >>>.cached {
-      color: #bbb !important;
+      color: var(--c-text-disabled) !important;
     }
   }
 }

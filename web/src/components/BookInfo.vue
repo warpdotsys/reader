@@ -325,7 +325,7 @@ export default {
   }
 }
 .last-check-error {
-  color: #f56c6c;
+  color: var(--c-danger);
   font-size: 12px;
 }
 .book-info-container {
@@ -419,7 +419,7 @@ export default {
 .night-theme {
   .book-info-container {
     .book-name {
-      color: #eee !important;
+      color: var(--c-text-disabled) !important;
     }
   }
 }

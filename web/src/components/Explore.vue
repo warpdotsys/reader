@@ -411,25 +411,25 @@ export default {
 
   .night {
     >>>.el-collapse-item__header {
-      border-bottom: 1px solid #666;
+      border-bottom: 1px solid var(--c-border);
     }
     >>>.el-collapse-item__wrap {
-      border-bottom: 1px solid #666;
+      border-bottom: 1px solid var(--c-border);
     }
     >>>.explore-group {
-      border-bottom: 1px dashed #333;
+      border-bottom: 1px dashed var(--c-border);
     }
   }
 
   .day {
     >>>.el-collapse-item__header {
-      border-bottom: 1px solid #EBEEF5;
+      border-bottom: 1px solid var(--c-border-soft);
     }
     >>>.el-collapse-item__wrap {
-      border-bottom: 1px solid #EBEEF5;
+      border-bottom: 1px solid var(--c-border-soft);
     }
     >>>.explore-group {
-      border-bottom: 1px dashed #efefef;
+      border-bottom: 1px dashed var(--c-border-soft);
     }
   }
 }

@@ -4386,11 +4386,11 @@ export default {
           line-height: 36px;
         }
         .el-icon-moon {
-          color: #121212;
+          color: var(--c-text);
           line-height: 34px;
         }
         .el-icon-sunny {
-          color: #666;
+          color: var(--c-text-secondary);
           line-height: 34px;
         }
       }
@@ -4543,12 +4543,12 @@ export default {
 
     >>>.el-icon-loading {
       font-size: 36px;
-      color: #B5B5B5;
+      color: var(--c-text-disabled);
     }
 
     >>>.el-loading-text {
       font-weight: 500;
-      color: #B5B5B5;
+      color: var(--c-text-disabled);
     }
 
     .click-zone {
@@ -4558,9 +4558,9 @@ export default {
       bottom: 0;
       left: 0;
       right: 0;
-      background: #333;
+      background: var(--c-bg-elevated);
       opacity: 0.8;
-      color: #fff;
+      color: var(--c-text-inverse);
       font-size: 14px;
       pointer-events: none;
 
@@ -4668,7 +4668,7 @@ export default {
   >>>.tool-icon {
     border: 1px solid rgba(0, 0, 0, 0.1);
     margin-top: -1px;
-    color: #000;
+    color: var(--c-text);
 
     .icon-text {
       color: rgba(0, 0, 0, 0.4);
@@ -4684,15 +4684,15 @@ export default {
   }
 
   >>>.float-left-btn-zone {
-    color: #121212;
+    color: var(--c-text);
   }
 
   >>>.float-right-btn-zone {
-    color: #121212;
+    color: var(--c-text);
   }
 
   >>>.reader-bar-inner {
-    color: #121212;
+    color: var(--c-text);
 
     .setting-title {
       color: rgba(0, 0, 0, 0.8);
@@ -4704,8 +4704,8 @@ export default {
   }
 
   >>>.chapter {
-    border: 1px solid #d8d8d8;
-    color: #262626;
+    border: 1px solid var(--c-border);
+    color: var(--c-text);
   }
 
   .bottom-bar, .top-bar {
@@ -4713,11 +4713,11 @@ export default {
   }
 
   >>>.el-slider__runway {
-    background-color: #fff;
+    background-color: var(--c-text-inverse);
   }
 
   >>>.play-pause-btn {
-    color: #409EFF;
+    color: var(--c-primary);
   }
 }
 
@@ -4727,57 +4727,57 @@ export default {
   }
 
   >>>.tool-icon {
-    border: 1px solid #444;
+    border: 1px solid var(--c-border);
     margin-top: -1px;
-    color: #666;
+    color: var(--c-text-secondary);
 
     .icon-text {
-      color: #666;
+      color: var(--c-text-secondary);
     }
   }
 
   >>>.progress-tip {
-    color: #666;
+    color: var(--c-text-secondary);
   }
 
   >>>.cache-content-zone {
-    color: #666;
+    color: var(--c-text-secondary);
   }
 
   >>>.float-left-btn-zone {
-    color: #666;
+    color: var(--c-text-secondary);
   }
 
   >>>.float-right-btn-zone {
-    color: #666;
+    color: var(--c-text-secondary);
   }
 
   >>>.reader-bar-inner {
-    color: #666;
+    color: var(--c-text-secondary);
   }
 
   >>>.chapter {
-    border: 1px solid #444;
-    color: #666;
+    border: 1px solid var(--c-border);
+    color: var(--c-text-secondary);
   }
 
   >>>.popper__arrow {
-    background: #666;
+    background: var(--c-bg-elevated);
   }
 
   .bottom-bar, .top-bar {
-    color: #666;
+    color: var(--c-text-secondary);
   }
 
   >>>.el-slider__runway {
-    background-color: #282828;
+    background-color: var(--c-bg-soft);
   }
   >>>.el-slider__bar {
     background-color: var(--c-link);
   }
   >>>.el-slider__button {
     border: 2px solid var(--c-link);
-    background-color: #282828;
+    background-color: var(--c-bg-soft);
   }
   >>>.play-pause-btn {
     color: var(--c-link);
@@ -5010,8 +5010,8 @@ html.mobile-scroll-read::-webkit-scrollbar
       box-shadow: none !important;
     }
     .el-radio-button__inner {
-      background-color: #bbb;
-      border-color: #bbb;
+      background-color: var(--c-text-disabled);
+      border-color: var(--c-text-disabled);
     }
     .el-radio-button__inner:hover {
       color: var(--c-link);
@@ -5019,7 +5019,7 @@ html.mobile-scroll-read::-webkit-scrollbar
     .el-radio-button__orig-radio:checked+.el-radio-button__inner {
       background-color: var(--c-link);
       border-color: var(--c-link);
-      color: #fff;
+      color: var(--c-text-inverse);
       box-shadow: none;
     }
   }
@@ -5027,19 +5027,19 @@ html.mobile-scroll-read::-webkit-scrollbar
 .kindle-page {
   .day {
     .tool-icon {
-      border: 1px solid #fefefefe;
+      border: 1px solid var(--c-border);
 
       .icon-text {
-        color: #444;
+        color: var(--c-text);
       }
     }
 
     .progress-tip {
-      color: #444;
+      color: var(--c-text);
     }
 
     .cache-content-zone {
-      color: #444;
+      color: var(--c-text);
     }
 
     .reader-bar-inner {
@@ -5049,12 +5049,12 @@ html.mobile-scroll-read::-webkit-scrollbar
       }
 
       .setting-value {
-        color: #444;
+        color: var(--c-text);
       }
     }
 
     .bottom-bar, .top-bar {
-      color: #444;
+      color: var(--c-text);
     }
   }
 }

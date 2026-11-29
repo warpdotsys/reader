@@ -973,15 +973,15 @@ h3.reading {
 .day {
   .content-audio {
     .book-operation {
-      color: #222;
+      color: var(--c-text);
     }
 
     .book-intro {
       .title {
-        color: #121212;
+        color: var(--c-text);
       }
       .subtitle {
-        color: #666;
+        color: var(--c-text-secondary);
       }
     }
   }
@@ -989,15 +989,15 @@ h3.reading {
 .night {
   .content-audio {
     .book-operation {
-      color: #888;
+      color: var(--c-text-tertiary);
     }
 
     .book-intro {
       .title {
-        color: #888;
+        color: var(--c-text-tertiary);
       }
       .subtitle {
-        color: #666;
+        color: var(--c-text-secondary);
       }
     }
   }

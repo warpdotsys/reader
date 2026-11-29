@@ -1144,7 +1144,7 @@ export default {
           margin-right: 16px;
           vertical-align: top;
           line-height: 36px;
-          color: #666;
+          color: var(--c-text-secondary);
         }
         .font-color-title {
           line-height: 40px;
@@ -1298,7 +1298,7 @@ export default {
           }
 
           .lang {
-            color: #a6a6a6;
+            color: var(--c-text-tertiary);
             font-weight: 400;
             font-family: -apple-system, "Noto Sans", "Helvetica Neue", Helvetica, "Nimbus Sans L", Arial, "Liberation Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "Source Han Sans CN", "Microsoft YaHei", "Wenquanyi Micro Hei", "WenQuanYi Zen Hei", "ST Heiti", SimHei, "WenQuanYi Zen Hei Sharp", sans-serif;
           }
@@ -1337,11 +1337,11 @@ export default {
 
 .night {
   >>>.theme-item {
-    border: 1px solid #666;
+    border: 1px solid var(--c-border);
   }
 
   >>>.selected {
-    border: 1px solid #666;
+    border: 1px solid var(--c-border);
   }
 
   >>>.moon-icon {
@@ -1349,23 +1349,23 @@ export default {
   }
 
   .span-item {
-    border: 1px solid #666;
+    border: 1px solid var(--c-border);
     background: rgba(45, 45, 45, 0.5);
   }
 
   >>>.resize {
-    border: 1px solid #666;
+    border: 1px solid var(--c-border);
     background: rgba(45, 45, 45, 0.5);
 
     b {
-      border-right: 1px solid #666;
+      border-right: 1px solid var(--c-border);
     }
   }
 }
 
 .day {
   >>>.theme-item {
-    border: 1px solid #e5e5e5;
+    border: 1px solid var(--c-border);
   }
 
   >>>.selected {
@@ -1383,11 +1383,11 @@ export default {
   }
 
   >>>.resize {
-    border: 1px solid #e5e5e5;
+    border: 1px solid var(--c-border);
     background: rgba(255, 255, 255, 0.5);
 
     b {
-      border-right: 1px solid #e5e5e5;
+      border-right: 1px solid var(--c-border);
     }
   }
 }
@@ -1412,7 +1412,7 @@ export default {
     text-align: center;
     width: 72px;
     font-size: 14px;
-    color: #a6a6a6;
+    color: var(--c-text-tertiary);
   }
 }
 </style>
