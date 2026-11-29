@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="modern">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reader 设计 token 预览</title>
+<style>
+/* 直接把 tokens.css 的内容贴进来，这份文件是独立分发的，不依赖构建 */
+/* Reader 设计 token
+ *
+ * 目的：把散落在各组件 scoped style 里的颜色、字号、间距归一化，
+ * 之后换皮只改这一处，不用逐个组件翻。
+ *
+ * 取值来源：现有代码里实际出现频次最高的值（不是凭感觉新造的）。
+ *   主色 #ed4259（34 次）、次要文字 #606266（17 次）、
+ *   夜间背景 #121212（13 次）、蓝色 #185798（12 次）、
+ *   米色 #ede7da（4 次，已经带一点纸质感）
+ *
+ * 两套映射：
+ *   [data-theme="modern"]  现代：沿用现有观感，只做归一化
+ *   [data-theme="epaper"]  电纸书：去掉动画、加深对比、放大点击区
+ *
+ * 用法：给 <html> 或某个容器加 data-theme 即可，不需要改组件。
+ * 默认走 modern，未声明时行为与改前一致。
+ */
+
+/* ------------------------------------------------------------------ */
+/* 与主题无关的尺度（两套共用）                                        */
+/* ------------------------------------------------------------------ */
+:root {
+  /* 间距：4 的倍数，避免出现 7px 10px 13px 这种随手值 */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+
+  /* 字号：五档够用，避免组件里出现 13px/13.5px 这种 */
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+
+  --lh-tight: 1.35;
+  --lh-normal: 1.6;
+
+  --fw-normal: 400;
+  --fw-medium: 500;
+  --fw-bold: 600;
+
+  /* 圆角 */
+  --radius-sm: 3px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-pill: 999px;
+
+  /* 层级 */
+  --z-header: 100;
+  --z-dialog: 2000;
+  --z-toast: 3000;
+
+  /* 过渡：电纸书会把它压到 0 */
+  --motion-fast: 120ms;
+  --motion-base: 200ms;
+  --motion-slow: 320ms;
+  --motion-ease: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* 点击区最小边长：电纸书会放大 */
+  --tap-min: 28px;
+}
+
+/* ------------------------------------------------------------------ */
+/* 现代：沿用现有观感                                                  */
+/* ------------------------------------------------------------------ */
+[data-theme="modern"],
+:root:not([data-theme]) {
+  /* 品牌 */
+  --c-primary: #ed4259;
+  --c-primary-hover: #f26579;
+  --c-primary-active: #d33549;
+  --c-primary-weak: rgba(237, 66, 89, 0.12);
+
+  --c-link: #185798;
+  --c-link-hover: #2068b3;
+
+  /* 状态 */
+  --c-success: #13ce66;
+  --c-warning: #ffba00;
+  --c-danger: #ff4949;
+  --c-info: #909399;
+
+  /* 中性 */
+  --c-text: #303133;
+  --c-text-secondary: #606266;
+  --c-text-tertiary: #909399;
+  --c-text-disabled: #b5b5b5;
+  --c-text-inverse: #ffffff;
+
+  /* 背景 */
+  --c-bg: #ffffff;
+  --c-bg-soft: #f7f7f7;
+  --c-bg-elevated: #ffffff;
+  --c-bg-mask: rgba(0, 0, 0, 0.5);
+
+  /* 边框 */
+  --c-border: #dcdfe6;
+  --c-border-soft: #ebeef5;
+  --c-divider: #ebeef5;
+
+  /* 阴影 */
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.08);
+  --shadow-md: 0 2px 12px rgba(0, 0, 0, 0.1);
+  --shadow-lg: 0 4px 24px rgba(0, 0, 0, 0.14);
+
+  /* 阅读区：影响正文观看，单独给 */
+  --reader-bg: #ffffff;
+  --reader-text: #303133;
+  --reader-font: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+/* 现代 - 夜间 */
+[data-theme="modern"][data-night="true"] {
+  --c-primary: #ed4259;
+  --c-primary-hover: #f26579;
+  --c-primary-active: #d33549;
+  --c-primary-weak: rgba(237, 66, 89, 0.2);
+
+  --c-link: #4d9fe0;
+  --c-link-hover: #6fb3e8;
+
+  --c-text: #e0e0e0;
+  --c-text-secondary: #a8a8a8;
+  --c-text-tertiary: #7a7a7a;
+  --c-text-disabled: #555555;
+
+  --c-bg: #121212;
+  --c-bg-soft: #1c1c1c;
+  --c-bg-elevated: #242424;
+  --c-bg-mask: rgba(0, 0, 0, 0.72);
+
+  --c-border: #333333;
+  --c-border-soft: #2a2a2a;
+  --c-divider: #2a2a2a;
+
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 2px 12px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 4px 24px rgba(0, 0, 0, 0.6);
+
+  --reader-bg: #121212;
+  --reader-text: #c8c8c8;
+}
+
+/* ------------------------------------------------------------------ */
+/* 电纸书：为墨水屏调，不是"把现代模式调暗"                            */
+/* ------------------------------------------------------------------ */
+/*
+ * 墨水屏的物理特性决定了几条硬约束：
+ *   1. 灰阶只有 16 级左右，低对比度的浅灰文字会糊成一片
+ *   2. 每次刷新有 200~500ms 的闪黑，动画只会让人难受
+ *   3. 触摸层采样率低，小按钮点不准
+ *   4. 频繁局部刷新会留残影，能用整块换就别用细碎动效
+ *
+ * 所以这里的做法是：纯黑纯白拉开对比、把间距与点击区放大、
+ * 把过渡压到 0、去掉阴影（阴影在灰阶上表现为脏灰色块）。
+ */
+[data-theme="epaper"] {
+  --c-primary: #000000;
+  --c-primary-hover: #1a1a1a;
+  --c-primary-active: #000000;
+  --c-primary-weak: rgba(0, 0, 0, 0.08);
+
+  --c-link: #000000;
+  --c-link-hover: #000000;
+
+  --c-success: #1a6b3a;
+  --c-warning: #7a5c00;
+  --c-danger: #8b1a1a;
+  --c-info: #444444;
+
+  /* 纯黑配纯白，把灰阶差拉到最大 */
+  --c-text: #000000;
+  --c-text-secondary: #1f1f1f;
+  --c-text-tertiary: #3a3a3a;
+  --c-text-disabled: #666666;
+  --c-text-inverse: #ffffff;
+
+  --c-bg: #ffffff;
+  --c-bg-soft: #f2f2f2;
+  --c-bg-elevated: #ffffff;
+  --c-bg-mask: rgba(0, 0, 0, 0.7);
+
+  /* 边框加粗到 2px，否则在灰阶上几乎看不见 */
+  --c-border: #000000;
+  --c-border-soft: #767676;
+  --c-divider: #000000;
+
+  /* 阴影全去掉：墨水屏上只会变成脏灰块 */
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-lg: none;
+
+  /* 动画归零 */
+  --motion-fast: 0ms;
+  --motion-base: 0ms;
+  --motion-slow: 0ms;
+
+  /* 点击区与间距放大一档 */
+  --tap-min: 44px;
+  --sp-1: 6px;
+  --sp-2: 12px;
+  --sp-3: 16px;
+  --sp-4: 22px;
+  --sp-5: 32px;
+
+  /* 字号也放大：墨水屏近看不如 LCD 锐利 */
+  --fs-xs: 14px;
+  --fs-sm: 15px;
+  --fs-md: 17px;
+  --fs-lg: 19px;
+  --fs-xl: 24px;
+
+  /* 圆角收紧：墨水屏上大圆角的锯齿很明显 */
+  --radius-sm: 0;
+  --radius-md: 2px;
+  --radius-lg: 4px;
+
+  --reader-bg: #ffffff;
+  --reader-text: #000000;
+  --reader-font: "Noto Serif CJK SC", "Source Han Serif SC", serif;
+}
+
+/* 电纸书 - 夜间：反色，但保持高对比而不是压暗 */
+[data-theme="epaper"][data-night="true"] {
+  --c-primary: #ffffff;
+  --c-primary-hover: #e6e6e6;
+  --c-primary-active: #ffffff;
+  --c-primary-weak: rgba(255, 255, 255, 0.12);
+
+  --c-link: #ffffff;
+  --c-text: #ffffff;
+  --c-text-secondary: #e0e0e0;
+  --c-text-tertiary: #c0c0c0;
+  --c-text-disabled: #8a8a8a;
+
+  --c-bg: #000000;
+  --c-bg-soft: #0d0d0d;
+  --c-bg-elevated: #000000;
+
+  --c-border: #ffffff;
+  --c-border-soft: #8a8a8a;
+  --c-divider: #ffffff;
+
+  --reader-bg: #000000;
+  --reader-text: #ffffff;
+}
+
+/* ------------------------------------------------------------------ */
+/* 两个通用工具类：让组件不必各自判断                                 */
+/* ------------------------------------------------------------------ */
+/* 把最小点击区套到交互元素上 */
+[data-theme] .tap-target {
+  min-width: var(--tap-min);
+  min-height: var(--tap-min);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 电纸书下禁用所有过渡与动画，一条规则覆盖全部组件 */
+[data-theme="epaper"] *,
+[data-theme="epaper"] *::before,
+[data-theme="epaper"] *::after {
+  transition-duration: 0ms !important;
+  animation-duration: 0ms !important;
+  animation-iteration-count: 1 !important;
+}
+
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--c-bg-soft);
+  color: var(--c-text);
+  transition: background-color var(--motion-base) var(--motion-ease);
+}
+
+/* 顶栏 */
+.bar {
+  position: sticky; top: 0; z-index: var(--z-header);
+  display: flex; align-items: center; gap: var(--sp-3);
+  flex-wrap: wrap;
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--c-bg);
+  border-bottom: 1px solid var(--c-border);
+  box-shadow: var(--shadow-sm);
+}
+.bar h1 { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-bold); }
+.bar .grow { flex: 1; }
+
+.seg {
+  display: inline-flex; border: 1px solid var(--c-border);
+  border-radius: var(--radius-md); overflow: hidden;
+}
+.seg button {
+  min-height: var(--tap-min); padding: 0 var(--sp-3);
+  font-size: var(--fs-sm); font-family: inherit;
+  background: var(--c-bg); color: var(--c-text-secondary);
+  border: 0; cursor: pointer;
+  transition: all var(--motion-fast) var(--motion-ease);
+}
+.seg button + button { border-left: 1px solid var(--c-border); }
+.seg button.on { background: var(--c-primary); color: var(--c-text-inverse); font-weight: var(--fw-medium); }
+
+/* 布局 */
+.wrap { max-width: 1080px; margin: 0 auto; padding: var(--sp-5) var(--sp-4) var(--sp-7); }
+.grid { display: grid; gap: var(--sp-4); grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+
+.card {
+  background: var(--c-bg-elevated);
+  border: 1px solid var(--c-border-soft);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  padding: var(--sp-4);
+}
+.card h2 { margin: 0 0 var(--sp-3); font-size: var(--fs-md); font-weight: var(--fw-bold); }
+.card p  { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); color: var(--c-text-secondary); line-height: var(--lh-normal); }
+
+/* 色板 */
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--sp-2); }
+.sw { border-radius: var(--radius-sm); overflow: hidden; border: 1px solid var(--c-border-soft); }
+.sw .chip { height: 44px; }
+.sw .name { padding: 4px 6px; font-size: 11px; color: var(--c-text-tertiary); background: var(--c-bg); }
+
+/* 按钮 */
+.btn {
+  min-height: var(--tap-min); min-width: var(--tap-min);
+  padding: 0 var(--sp-4);
+  font-size: var(--fs-sm); font-family: inherit; font-weight: var(--fw-medium);
+  border-radius: var(--radius-md); border: 1px solid transparent;
+  cursor: pointer;
+  transition: all var(--motion-fast) var(--motion-ease);
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1);
+}
+.btn-primary { background: var(--c-primary); color: var(--c-text-inverse); }
+.btn-primary:hover { background: var(--c-primary-hover); }
+.btn-ghost { background: var(--c-bg); color: var(--c-text); border-color: var(--c-border); }
+.btn-ghost:hover { border-color: var(--c-primary); color: var(--c-primary); }
+.btn-danger { background: var(--c-danger); color: #fff; }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.row { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; }
+
+/* 输入 */
+.field { display: flex; flex-direction: column; gap: var(--sp-1); margin-bottom: var(--sp-3); }
+.field label { font-size: var(--fs-xs); color: var(--c-text-secondary); }
+.field input {
+  min-height: var(--tap-min); padding: 0 var(--sp-3);
+  font-size: var(--fs-sm); font-family: inherit;
+  color: var(--c-text); background: var(--c-bg);
+  border: 1px solid var(--c-border); border-radius: var(--radius-md);
+  outline: none;
+  transition: border-color var(--motion-fast) var(--motion-ease);
+}
+.field input:focus { border-color: var(--c-primary); }
+
+/* 标签 */
+.tag {
+  display: inline-flex; align-items: center; min-height: calc(var(--tap-min) - 8px);
+  padding: 0 var(--sp-2); font-size: var(--fs-xs);
+  border-radius: var(--radius-sm); border: 1px solid var(--c-border);
+  color: var(--c-text-secondary); background: var(--c-bg);
+}
+.tag.ok   { color: var(--c-success); border-color: var(--c-success); }
+.tag.warn { color: var(--c-warning); border-color: var(--c-warning); }
+.tag.err  { color: var(--c-danger);  border-color: var(--c-danger); }
+
+/* 列表 */
+.list { display: flex; flex-direction: column; gap: var(--sp-1); }
+.item {
+  display: flex; align-items: center; gap: var(--sp-3);
+  min-height: var(--tap-min); padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--c-border-soft);
+  background: var(--c-bg);
+  transition: background-color var(--motion-fast) var(--motion-ease);
+}
+.item:hover { background: var(--c-bg-soft); }
+.item .title { flex: 1; font-size: var(--fs-sm); }
+.item .meta  { font-size: var(--fs-xs); color: var(--c-text-tertiary); }
+
+/* 正文预览 */
+.reader {
+  background: var(--reader-bg); color: var(--reader-text);
+  font-family: var(--reader-font);
+  padding: var(--sp-4); border-radius: var(--radius-md);
+  border: 1px solid var(--c-border-soft);
+  font-size: var(--fs-md); line-height: var(--lh-normal);
+}
+.reader h3 { margin: 0 0 var(--sp-3); font-size: var(--fs-lg); }
+
+/* 对比说明 */
+.note {
+  margin-top: var(--sp-5); padding: var(--sp-4);
+  background: var(--c-bg-elevated); border-left: 3px solid var(--c-primary);
+  border-radius: var(--radius-md); font-size: var(--fs-sm);
+  color: var(--c-text-secondary); line-height: var(--lh-normal);
+}
+.note b { color: var(--c-text); }
+.measure { margin-top: var(--sp-3); display: flex; gap: var(--sp-4); flex-wrap: wrap; font-size: var(--fs-xs); color: var(--c-text-tertiary); }
+.measure span b { color: var(--c-text); font-weight: var(--fw-medium); }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <h1>Reader 设计 token</h1>
+  <div class="grow"></div>
+  <div class="seg" id="themeSeg">
+    <button data-theme-val="modern" class="on">现代</button>
+    <button data-theme-val="epaper">电纸书</button>
+  </div>
+  <div class="seg" id="nightSeg">
+    <button data-night-val="false" class="on">日间</button>
+    <button data-night-val="true">夜间</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="grid">
+
+    <div class="card">
+      <h2>色板</h2>
+      <div class="swatches" id="swatches"></div>
+    </div>
+
+    <div class="card">
+      <h2>按钮与标签</h2>
+      <div class="row" style="margin-bottom: var(--sp-3)">
+        <button class="btn btn-primary">主要操作</button>
+        <button class="btn btn-ghost">次要操作</button>
+        <button class="btn btn-danger">危险</button>
+        <button class="btn btn-ghost" disabled>禁用</button>
+      </div>
+      <div class="row">
+        <span class="tag">默认</span>
+        <span class="tag ok">成功</span>
+        <span class="tag warn">警告</span>
+        <span class="tag err">错误</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>表单</h2>
+      <div class="field">
+        <label>书源地址</label>
+        <input value="https://www.example.com" />
+      </div>
+      <div class="field">
+        <label>分组</label>
+        <input placeholder="留空表示不分组" />
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>列表</h2>
+      <div class="list">
+        <div class="item">
+          <span class="title">剑来</span>
+          <span class="meta">烽火戏诸侯</span>
+          <span class="tag ok">已读</span>
+        </div>
+        <div class="item">
+          <span class="title">诡秘之主</span>
+          <span class="meta">爱潜水的乌贼</span>
+          <span class="tag">在读</span>
+        </div>
+        <div class="item">
+          <span class="title">赘婿</span>
+          <span class="meta">愤怒的香蕉</span>
+          <span class="tag warn">更新</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="grid-column: 1 / -1">
+      <h2>阅读区</h2>
+      <div class="reader">
+        <h3>第一章　山上的风</h3>
+        <p>陈平安坐在泥瓶巷的门口，看着远处的山。山不高，但云压得低，像是随时要落到屋檐上。</p>
+        <p>他手里捏着一块碎瓷片，边缘磨得很滑。这是他从窑址捡回来的，据说是早年烧坏的一批贡器，砸碎了埋进土里，几十年后被雨水冲出来。</p>
+        <p>巷子里没什么人。这个时辰，能出去的都出去了，出不去的也不愿意站在门口吹风。</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="note">
+    <b>这套 token 想解决什么</b><br>
+    现在颜色、字号、间距散在各个组件的 scoped style 里，改一处观感要翻十几个文件。
+    这里把它们归一成变量，两套映射共用同一份组件代码，换主题只切 <code>data-theme</code>。<br><br>
+    <b>电纸书不是「把现代模式调暗」</b>：墨水屏只有十几级灰阶，低对比的浅灰会糊成一片，
+    所以文字用纯黑、边框加粗到可见；每次刷新有几百毫秒闪黑，所以过渡全部归零；
+    触摸层采样率低，所以点击区从 28px 放大到 44px；阴影在灰阶上表现为脏灰块，所以直接去掉。
+  </div>
+
+  <div class="measure" id="measure"></div>
+</div>
+
+<script>
+const TOKENS = [
+  ['--c-primary', '主色'],
+  ['--c-primary-hover', '主色-悬停'],
+  ['--c-link', '链接'],
+  ['--c-success', '成功'],
+  ['--c-warning', '警告'],
+  ['--c-danger', '危险'],
+  ['--c-text', '正文'],
+  ['--c-text-secondary', '次要文字'],
+  ['--c-text-tertiary', '辅助文字'],
+  ['--c-border', '边框'],
+  ['--c-bg', '背景'],
+  ['--c-bg-soft', '背景-浅'],
+  ['--reader-bg', '阅读区背景'],
+  ['--reader-text', '阅读区文字'],
+]
+
+function renderSwatches() {
+  const cs = getComputedStyle(document.documentElement)
+  document.getElementById('swatches').innerHTML = TOKENS.map(([k, label]) => {
+    const v = cs.getPropertyValue(k).trim()
+    return `<div class="sw">
+      <div class="chip" style="background:${v}"></div>
+      <div class="name">${label}<br>${v}</div>
+    </div>`
+  }).join('')
+}
+
+function renderMeasure() {
+  const cs = getComputedStyle(document.documentElement)
+  const g = (k) => cs.getPropertyValue(k).trim()
+  document.getElementById('measure').innerHTML = [
+    ['字号', `${g('--fs-xs')} / ${g('--fs-sm')} / ${g('--fs-md')} / ${g('--fs-lg')}`],
+    ['间距', `${g('--sp-1')} / ${g('--sp-2')} / ${g('--sp-3')} / ${g('--sp-4')}`],
+    ['最小点击区', g('--tap-min')],
+    ['过渡时长', g('--motion-base')],
+    ['圆角', `${g('--radius-sm')} / ${g('--radius-md')} / ${g('--radius-lg')}`],
+  ].map(([k, v]) => `<span>${k} <b>${v}</b></span>`).join('')
+}
+
+const root = document.documentElement
+let theme = 'modern'
+let night = 'false'
+
+document.getElementById('themeSeg').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-theme-val]')
+  if (!b) return
+  theme = b.dataset.themeVal
+  root.dataset.theme = theme
+  document.querySelectorAll('#themeSeg button').forEach((x) => x.classList.toggle('on', x === b))
+  renderSwatches(); renderMeasure()
+})
+
+document.getElementById('nightSeg').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-night-val]')
+  if (!b) return
+  night = b.dataset.nightVal
+  root.dataset.night = night
+  document.querySelectorAll('#nightSeg button').forEach((x) => x.classList.toggle('on', x === b))
+  renderSwatches(); renderMeasure()
+})
+
+renderSwatches(); renderMeasure()
+</script>
+</body>
+</html>
