@@ -95,8 +95,42 @@ module.exports = {
             }
           })()
       ),
+      /* 原来这里用的是 Date.now()，导致每次构建产出的 main.js 内容都不同，
+         contenthash 也随之变化 —— 同样的源码两次构建得到两个不同的文件名，
+         产物完全不可重现。后果：CI 缓存失效、无法用 hash 比对两次构建是否等价、
+         Docker 层缓存每次都 miss。
+
+         改成「版本号 + git commit 短 hash + 有无未提交改动」：
+           有 commit hash  → 同一份代码永远产出同一个 hash
+           工作区脏时加 -dirty → 提醒这不是一个干净的构建
+
+         非 git 环境（比如只用源码包）则退化到一个固定值，不再用时间戳。 */
       'process.env.VUE_APP_BUILD_VERSION': JSON.stringify(
-        'v' + require('./package.json').version + '-' + Date.now()
+        'v' +
+          require('./package.json').version +
+          '-' +
+          (() => {
+            try {
+              const { execSync } = require('child_process');
+              const sha = execSync('git rev-parse --short HEAD', {
+                encoding: 'utf8',
+                stdio: ['ignore', 'pipe', 'ignore'],
+              }).trim();
+              let dirty = '';
+              try {
+                const st = execSync('git status --porcelain', {
+                  encoding: 'utf8',
+                  stdio: ['ignore', 'pipe', 'ignore'],
+                }).trim();
+                if (st) dirty = '-dirty';
+              } catch (e) {
+                /* 拿不到状态就不加后缀 */
+              }
+              return sha + dirty;
+            } catch (e) {
+              return 'nogit';
+            }
+          })()
       ),
     }),
     new HtmlWebpackPlugin({
