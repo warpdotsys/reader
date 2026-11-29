@@ -4269,6 +4269,36 @@ export default {
         padding-top: 12px;
         cursor: pointer;
         outline: none;
+        /* 原来只有一个鼠标手型，hover 和 active 都没有任何视觉反馈 ——
+           58x48 的点击区按下去像按在一块布上。补三层：
+           hover 轻微提亮、active 缩放、过渡走 token 缓动。
+           背景色用伪元素叠，避免和 :style 绑定的行内 background 打架。 */
+        position: relative;
+        border-radius: var(--radius-md);
+        transition: transform 0.12s var(--ease-out-soft);
+
+        &::before {
+          content: "";
+          position: absolute;
+          inset: 4px;
+          border-radius: var(--radius-md);
+          background: var(--c-primary-weak);
+          opacity: 0;
+          transition: opacity 0.14s var(--ease-out-soft);
+          pointer-events: none;
+        }
+
+        &:hover::before {
+          opacity: 0.55;
+        }
+
+        &:active {
+          transform: scale(0.94);
+
+          &::before {
+            opacity: 0.85;
+          }
+        }
 
         .iconfont {
           font-family: iconfont;
