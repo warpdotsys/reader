@@ -1,5 +1,7 @@
 package com.htmake.reader.utils
 
+import java.net.URI
+
 import io.legado.app.help.http.CookieStore
 import io.legado.app.help.http.StrResponse
 import io.legado.app.help.http.getProxyClient
@@ -34,6 +36,12 @@ object RemoteWebview {
             throw Exception("不支持webview")
         }
         var remoteApi = remoteWebviewApi + "/render.html"
+        // sourceHost 用来给会话状态分目录：同一用户访问同一站点复用 cookie，
+        // 不同用户、不同站点互相隔离。取 url 的域名，取不到就传空。
+        val sourceHost = url?.let {
+            runCatching { URI(it).host ?: "" }.getOrDefault("")
+        } ?: ""
+
         var requestBody = jsonEncode(
             mapOf(
                 "url" to url,
@@ -45,7 +53,10 @@ object RemoteWebview {
                 "body" to body,
                 "encode" to encode,
                 "tag" to tag,
-                "sourceRegex" to sourceRegex
+                "sourceRegex" to sourceRegex,
+                // 会话隔离两个键，见 webview/src/state.js
+                "userNS" to userNameSpace,
+                "sourceHost" to sourceHost
             )
         )
         val strResponse = getProxyClient(debugLog = debugLog).newCallStrResponse {

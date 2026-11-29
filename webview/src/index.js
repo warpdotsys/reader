@@ -7,9 +7,10 @@
 // http_method / body / encode / tag / sourceRegex。
 
 const http = require('http');
-const https = require('https');
 const { URL } = require('url');
 const { webkit, devices } = require('playwright');
+const { applyStealth } = require('./stealth');
+const state = require('./state');
 
 // ---------------------------------------------------------------------------
 // 配置
@@ -166,54 +167,7 @@ function detectJson(body) {
   }
 }
 
-function requestBody(uri, headers, body, encode, timeoutMs) {
-  return new Promise((resolve, reject) => {
-    let target;
-    try {
-      target = new URL(uri);
-    } catch (e) {
-      reject(new Error(`invalid url: ${uri}`));
-      return;
-    }
-    const mod = target.protocol === 'https:' ? https : http;
-    const isJson = detectJson(body);
-    const payload = Buffer.from(body || '', 'utf-8');
 
-    const req = mod.request(
-      {
-        protocol: target.protocol,
-        hostname: target.hostname,
-        port: target.port || (target.protocol === 'https:' ? 443 : 80),
-        path: target.pathname + target.search,
-        method: 'POST',
-        headers: {
-          ...(headers || {}),
-          // 原实现把 isJson 用 const 后又赋值，赋值失败被 catch 吞掉，
-          // 于是这里永远是 form-urlencoded，JSON body 会被目标站拒收。
-          'Content-Type': isJson
-            ? 'application/json; charset=UTF-8'
-            : 'application/x-www-form-urlencoded; charset=UTF-8',
-          'Content-Length': payload.length,
-        },
-        timeout: timeoutMs,
-      },
-      (res) => {
-        const chunks = [];
-        res.on('data', (c) => chunks.push(c));
-        res.on('end', () => {
-          resolve({
-            body: Buffer.concat(chunks).toString(encode || 'utf-8'),
-            setCookie: res.headers['set-cookie'] || [],
-          });
-        });
-      }
-    );
-    req.on('timeout', () => req.destroy(new Error('request timeout')));
-    req.on('error', reject);
-    req.write(payload);
-    req.end();
-  });
-}
 
 // ---------------------------------------------------------------------------
 // 渲染
@@ -233,18 +187,18 @@ async function renderInto(payload, setCookies) {
     body,
     encode,
     sourceRegex,
+    userNS,
+    sourceHost,
   } = payload || {};
 
   if (!url && !rawHtml) throw new Error('either url or html is required');
 
   let html = rawHtml;
 
-  if (httpMethod === 'POST') {
-    if (!url) throw new Error('http_method=POST requires url');
-    const r = await requestBody(url, headers, body, encode, config.loadTimeoutMs);
-    html = r.body;
-    if (r.setCookie.length) setCookies.push(...r.setCookie);
-  }
+  // http_method=POST 的预请求不能在这里做——那时还没有 page，
+  // 只能用 Node 的 https 模块，而 Node 的 TLS 指纹（JA3）与任何浏览器都不同，
+  // 目标站或 Cloudflare 在握手阶段就能识别。
+  // 挪到 page 建好之后，用页面内的 fetch 发，TLS 指纹就跟着浏览器走。
 
   const browser = await getBrowser();
 
@@ -263,8 +217,24 @@ async function renderInto(payload, setCookies) {
     contextOptions.proxy = p;
   }
 
+  // ---- 会话状态 ----
+  // 同一用户 + 同一站点复用 cookie / localStorage，登录一次后续免登。
+  // 不同用户、不同站点互相隔离（存储按 /<用户>/<域名哈希>.json 分）。
+  const ns = userNS || 'default';
+  const host = sourceHost || state.hostOf(url) || '';
+  const savedState = state.load(ns, host);
+  if (savedState) {
+    contextOptions.storageState = savedState;
+  }
+
   const context = await browser.newContext(contextOptions);
   try {
+    // 反自动化检测。用本次实际生效的 UA 推该报的 languages / platform / GPU
+    const ua = (headers && headers['User-Agent']) || contextOptions.userAgent || ''
+    if (process.env.STEALTH !== '0') {
+      await applyStealth(context, ua);
+    }
+
     const page = await context.newPage();
     page.setDefaultTimeout(config.loadTimeoutMs);
 
@@ -274,6 +244,36 @@ async function renderInto(payload, setCookies) {
     });
 
     const loadOptions = { timeout: config.loadTimeoutMs, waitUntil: 'load' };
+
+    // http_method=POST：用页面内 fetch 预取 HTML。
+    // 这样 TLS 指纹、HTTP/2 指纹、UA 全都由浏览器内核负责，与后续导航一致，
+    // 不会出现「先 Node 后浏览器」两套指纹的破绽。
+    if (httpMethod === 'POST') {
+      if (!url) throw new Error('http_method=POST requires url');
+      // 先给页面一个同源基准，fetch 才能带对 Origin / Referer
+      await page.goto(new URL('/', url).href, { timeout: config.loadTimeoutMs, waitUntil: 'domcontentloaded' }).catch(() => {});
+      const fetched = await page.evaluate(
+        async ({ u, h, b, enc }) => {
+          try {
+            const r = await fetch(u, {
+              method: 'POST',
+              headers: h || {},
+              body: b || '',
+              credentials: 'include',
+            });
+            const buf = await r.arrayBuffer();
+            const dec = new TextDecoder(enc || 'utf-8');
+            return { ok: true, text: dec.decode(buf), setCookie: [] };
+          } catch (e) {
+            return { ok: false, err: String(e) };
+          }
+        },
+        { u: url, h: headers, b: body, enc: encode }
+      );
+      if (!fetched.ok) throw new Error(`预请求失败: ${fetched.err}`);
+      html = fetched.text;
+      if (fetched.setCookie && fetched.setCookie.length) setCookies.push(...fetched.setCookie);
+    }
 
     const navigate = async () => {
       if (html) await page.setContent(html, loadOptions);
@@ -329,6 +329,20 @@ async function renderInto(payload, setCookies) {
     } catch (e) {
       /* ignore */
     }
+
+    // 回写会话状态。只在有 cookie 或 localStorage 时才写，避免给空站点建文件。
+    // 失败只打日志，不影响本次响应。
+    try {
+      if (host) {
+        const st = await context.storageState();
+        if ((st.cookies && st.cookies.length) || (st.origins && st.origins.length)) {
+          await state.save(ns, host, st);
+        }
+      }
+    } catch (e) {
+      console.warn(`[state] 保存 ${ns}/${host} 失败: ${e.message}`);
+    }
+
     await context.close().catch(() => {});
   }
 }
@@ -409,6 +423,64 @@ const server = http.createServer(async (req, res) => {
       rejectedCount,
       maxConcurrent: config.maxConcurrent,
     });
+    return;
+  }
+
+  // ---- 导入 cookie ----
+  //
+  //   POST /import-cookies
+  //   { userNS, sourceUrl, format: 'storageState'|'netscape'|'simple', data }
+  //
+  // 校验 cookie 的 domain 必须与 sourceUrl 的 host 匹配（允许父域），
+  // 不匹配的丢弃并在响应里列出，避免把 A 站的 cookie 塞给 B 站。
+  if (pathname === '/import-cookies') {
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { ok: false, error: 'method not allowed' });
+      return;
+    }
+    let raw;
+    try {
+      raw = await readBody(req);
+    } catch (e) {
+      sendJson(res, 413, { ok: false, error: e.message });
+      return;
+    }
+    let body;
+    try {
+      body = JSON.parse(raw);
+    } catch (e) {
+      sendJson(res, 400, { ok: false, error: 'body must be JSON' });
+      return;
+    }
+    const { userNS: iNs, sourceUrl, format = 'storageState', data } = body || {};
+    const iHost = state.hostOf(sourceUrl);
+    if (!iHost) {
+      sendJson(res, 400, { ok: false, error: 'sourceUrl 无效或缺少域名' });
+      return;
+    }
+    try {
+      const { state: st, rejected } = state.normalizeImport(iHost, format, data);
+      if (!st.cookies.length) {
+        sendJson(res, 400, { ok: false, host: iHost, error: '没有域名匹配的 cookie', rejected });
+        return;
+      }
+      const ok = await state.save(iNs || 'default', iHost, st);
+      state.invalidate(iNs || 'default', iHost);
+      console.log(`[import] ${iNs || 'default'} / ${iHost}: 接收 ${st.cookies.length} 条，丢弃 ${rejected.length} 条`);
+      sendJson(res, 200, { ok, host: iHost, kept: st.cookies.length, rejected });
+    } catch (e) {
+      sendJson(res, 400, { ok: false, host: iHost, error: e.message });
+    }
+    return;
+  }
+
+  // ---- 列出已保存登录态的站点 ----
+  if (pathname === '/sites') {
+    const ns = (() => {
+      try { return new URL(req.url, 'http://localhost').searchParams.get('userNS') || 'default'; }
+      catch (e) { return 'default'; }
+    })();
+    sendJson(res, 200, { ok: true, userNS: ns, sites: state.listSites(ns) });
     return;
   }
 

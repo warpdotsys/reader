@@ -330,7 +330,7 @@ docker run --rm -v "$PWD/data/storage:/data" -v "$PWD:/out" alpine \
 ### 方式二：docker run
 
 ```bash
-docker build -t reader:3.2.18 .
+docker build -t reader:3.2.20 .
 
 docker run -d --name reader \
   -p 8080:8080 \
@@ -339,7 +339,7 @@ docker run -d --name reader \
   -e READER_APP_SECUREKEY=<管理员密码> \
   -e READER_APP_INVITECODE=<邀请码> \
   -e READER_APP_REMOTEWEBVIEWAPI=http://readerwebview:8050 \
-  reader:3.2.18
+  reader:3.2.20
 ```
 
 ### 镜像构成
@@ -374,8 +374,8 @@ JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75 -XX:+UseG1GC
 发版：
 
 ```bash
-git tag v3.2.18
-git push origin v3.2.18
+git tag v3.2.20
+git push origin v3.2.20
 ```
 
 ## 许可

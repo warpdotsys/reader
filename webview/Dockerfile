@@ -24,8 +24,8 @@ RUN npm install --omit=dev --no-audit --no-fund \
  && npx playwright install --with-deps webkit \
  && npm cache clean --force
 
-# 再拷源码
-COPY src/index.js ./
+# 再拷源码（src 下所有 .js，避免新增模块时漏拷）
+COPY src/*.js ./
 
 EXPOSE 8050
 
