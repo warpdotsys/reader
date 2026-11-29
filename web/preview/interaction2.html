@@ -181,6 +181,10 @@ body {
      再给总宽一个上限：8 列 × 200px + 间距，超过就居中，
      否则 3840px 屏上每本封面会有 480px 宽。 */
   grid-template-columns: repeat(3, 1fr);
+  /* 必须显式给 width:100%：.home 是 flex 容器，网格是 flex 项，
+     配 margin:auto 会变成 shrink-to-fit，宽度只包住内容，
+     列宽被压到 66px——封面看着就像只有一半。 */
+  width: 100%;
   max-width: calc(8 * 200px + 7 * 20px + 48px);
   margin-inline: auto;
   align-content: start;
@@ -624,6 +628,8 @@ function openReader() {
   stage.appendChild(el)
   requestAnimationFrame(() => el.classList.add('show'))
 
+
+
   const $ = (s) => el.querySelector(s)
   const bar = $('#rbar'), foot = $('#rfoot'), page = $('#rPage')
   const mask = $('#rMask')
@@ -632,7 +638,13 @@ function openReader() {
   const showChrome = (on) => {
     bar.classList.toggle('show', on)
     foot.classList.toggle('show', on)
+    // 浮条出现时给正文补底部留白，否则会盖住最后几行字。
+    // 收起来后恢复，避免阅读时平白多出一段空白。
+    page.style.paddingBottom = on ? '188px' : '130px'
   }
+  // 进来就亮着，不自动收起：否则用户正在看第一段时控件无声消失，
+  // 下次想找目录得先猜「点哪里才会出来」。
+  showChrome(true)
   const closeAll = () => {
     Object.values(sheets).forEach((s) => s.classList.remove('show'))
     mask.classList.remove('show')
@@ -650,7 +662,8 @@ function openReader() {
     if (mask.classList.contains('show')) return
     showChrome(y < 68 || y > r.height - 105)
   })
-  el.addEventListener('mouseleave', () => { if (!mask.classList.contains('show')) showChrome(false) })
+  // 不在这里隐藏：阅读器是全屏，鼠标离开只是移到浏览器边缘，
+  // 一离开就把控件藏掉会很烦。隐藏交给「点正文中间」这个明确动作。
 
   // 触屏：轻点中间切换浮条
   let lastTap = 0
