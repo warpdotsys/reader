@@ -1361,6 +1361,66 @@ export default {
   }
 }
 
+
+/* ------------------------------------------------------------------ */
+/* el-tag 的交互反馈                                                   */
+/*                                                                     */
+/* 侧栏里那些设置入口（书源管理/探索书源/导入书源…）全是 el-tag，      */
+/* 默认是扁平灰块，既没有 hover 也没有 active，按下去像按在一块布上。 */
+/* 这里补一圈边框 + hover 提亮 + 按下缩放。                            */
+/* ------------------------------------------------------------------ */
+#app .el-tag {
+  border: 1px solid var(--c-border);
+  transition: border-color 0.14s ease, background-color 0.14s ease,
+    transform 0.12s ease;
+  cursor: pointer;
+}
+
+#app .el-tag:hover {
+  border-color: var(--c-primary);
+  background-color: var(--c-primary-weak);
+}
+
+#app .el-tag:active {
+  transform: scale(0.95);
+}
+
+/* 禁用态不要给指针手型 */
+#app .el-tag.is-disabled,
+#app .el-tag--disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+#app .el-tag.is-disabled:hover,
+#app .el-tag--disabled:hover {
+  border-color: var(--c-border);
+  background-color: inherit;
+}
+
+/* ------------------------------------------------------------------ */
+/* 滚动条统一                                                          */
+/* ------------------------------------------------------------------ */
+#app ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+#app ::-webkit-scrollbar-thumb {
+  background: var(--c-border-strong);
+  border-radius: var(--radius-pill);
+}
+#app ::-webkit-scrollbar-thumb:hover {
+  background: var(--c-text-tertiary);
+}
+#app ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #app .el-tag:active {
+    transform: none !important;
+  }
+}
+
 </style>
 <style lang="stylus">
 .popper-component {
