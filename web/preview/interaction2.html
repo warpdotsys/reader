@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reader 交互设计 · 二稿</title>
+<style>
+/* ============================================================
+   二稿：把「找书要密度」和「读书要沉浸」拆成两个状态，
+   但用同一份数据、同一套组件，靠宽度自适应而不是三套布局。
+
+   上一稿的问题：
+     - 三栏固定占 582px 只放列表 → 密度极低
+     - 平板/手机只是媒体查询折叠成抽屉 → 没为触屏设计
+     - 阅读页丢功能、主页不能沉浸
+
+   这一稿：
+     主页   全宽网格。宽度越宽列越多，一屏看 20+ 本。
+            目录/书源/设置全部按需浮层，不常驻占位。
+            手机底部 tab 栏（触屏顺手），桌面顶部栏。
+     阅读   全屏沉浸。鼠标 hover 边缘出控制，触屏轻点出控制。
+            所有功能都在浮层里，不丢。
+   ============================================================ */
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --ink: #14161a;
+  --ink-2: #4a5060;
+  --ink-3: #8b93a3;
+  --line: #e3e6ec;
+  --bg: #fbfcfd;
+  --card: #fff;
+  --sunken: #f1f3f7;
+  --accent: #2f6bff;
+  --accent-2: #eef3ff;
+  --serif: "Noto Serif SC", "Songti SC", Georgia, serif;
+  --mono: ui-monospace, "SF Mono", Consolas, monospace;
+  --shadow: 0 1px 3px rgba(20,22,26,.06), 0 8px 24px rgba(20,22,26,.06);
+  --shadow-lg: 0 24px 80px rgba(20,22,26,.22);
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+               "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  background: #e8eaef;
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+}
+
+/* ---------- 外部工具条 ---------- */
+.tb {
+  flex-shrink: 0; display: flex; align-items: center; gap: 10px;
+  padding: 9px 16px; background: #fff; border-bottom: 1px solid var(--line);
+  z-index: 50; flex-wrap: wrap;
+}
+.tb .logo { font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+.tb .logo i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.tb .grow { flex: 1; }
+.seg { display: inline-flex; gap: 2px; padding: 3px; background: var(--sunken); border-radius: 7px; }
+.seg button {
+  min-height: 26px; padding: 0 11px; border: 0; cursor: pointer;
+  font: inherit; font-size: 11.5px; font-weight: 500; color: var(--ink-2);
+  background: transparent; border-radius: 5px; transition: all .14s ease; white-space: nowrap;
+}
+.seg button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+
+.stagewrap { flex: 1; min-height: 0; display: flex; align-items: stretch; justify-content: center; padding: 14px; }
+.stage {
+  width: 100%; height: 100%; max-width: var(--sw, 1400px);
+  background: var(--bg); border-radius: 10px; overflow: hidden; position: relative;
+  box-shadow: 0 4px 40px rgba(20,22,26,.12), 0 0 0 1px rgba(20,22,26,.05);
+  transition: max-width .28s ease;
+}
+.stage[data-w="phone"] { max-width: 400px; border-radius: 24px; }
+
+/* ============================================================
+   主页：全宽网格
+   ============================================================ */
+.home { height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+
+/* 桌面顶栏（手机隐藏，换底部 tab） */
+.home-top {
+  flex-shrink: 0; height: 52px; padding: 0 20px;
+  display: flex; align-items: center; gap: 14px;
+  border-bottom: 1px solid var(--line); background: #fff;
+}
+.home-top .brand { font-size: 14px; font-weight: 700; }
+.home-top .search {
+  flex: 1; max-width: 420px; height: 32px; padding: 0 12px;
+  display: flex; align-items: center; gap: 8px;
+  background: var(--sunken); border-radius: 8px; cursor: text;
+  font-size: 13px; color: var(--ink-3);
+}
+.home-top .nav { display: flex; gap: 4px; }
+.home-top .nav a {
+  min-height: 30px; padding: 0 11px; display: flex; align-items: center;
+  font-size: 12.5px; color: var(--ink-2); border-radius: 7px; cursor: pointer;
+  text-decoration: none; transition: all .14s ease;
+}
+.home-top .nav a:hover { background: var(--sunken); color: var(--ink); }
+.home-top .nav a.on { background: var(--accent-2); color: var(--accent); font-weight: 500; }
+
+/* 筛选行：分组 chip，横向滚动 */
+.home-filter {
+  flex-shrink: 0; padding: 10px 20px; display: flex; gap: 6px;
+  overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line);
+  background: #fff;
+}
+.home-filter::-webkit-scrollbar { display: none; }
+.home-filter .chip {
+  flex-shrink: 0; font-size: 12px; padding: 5px 13px; border-radius: 20px;
+  border: 1px solid var(--line); color: var(--ink-2); cursor: pointer;
+  transition: all .14s ease; white-space: nowrap;
+}
+.home-filter .chip:hover { border-color: var(--accent); color: var(--accent); }
+.home-filter .chip.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+
+/* 网格本体：列数完全由宽度决定 */
+.home-grid {
+  flex: 1; overflow-y: auto; padding: 20px;
+  display: grid; gap: 22px 18px;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 158px));
+  justify-content: start;
+  align-content: start;
+}
+/* 宽屏时列宽更大，避免碎片化 */
+.stage[data-w="desktop"] .home-grid {
+  grid-template-columns: repeat(auto-fill, minmax(140px, 176px));
+  gap: 26px 22px; padding: 24px;
+}
+
+.bk { cursor: pointer; }
+.bk .cv {
+  position: relative; aspect-ratio: 3 / 4; border-radius: 6px;
+  overflow: hidden; box-shadow: var(--shadow);
+  transition: transform .2s cubic-bezier(.4,0,.2,1), box-shadow .2s ease;
+  display: flex; align-items: flex-end; padding: 12px;
+}
+.bk:hover .cv { transform: translateY(-4px); box-shadow: 0 10px 28px rgba(20,22,26,.18); }
+.bk .cv .ttl {
+  font-family: var(--serif); font-size: 14px; font-weight: 700; line-height: 1.3;
+  color: rgba(255,255,255,.94); writing-mode: vertical-rl;
+  letter-spacing: .08em; max-height: 76%; overflow: hidden;
+}
+.bk .cv .bg {
+  position: absolute; top: 9px; left: 9px; font-size: 9.5px; font-weight: 600;
+  padding: 2px 7px; border-radius: 20px; background: rgba(255,255,255,.92); color: #14161a;
+}
+.bk .cv .pg {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 3px;
+  background: rgba(0,0,0,.28);
+}
+.bk .cv .pg i { display: block; height: 100%; background: rgba(255,255,255,.9); }
+.bk .mt { margin-top: 8px; }
+.bk .mt .n { font-size: 12.5px; font-weight: 500; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bk .mt .a { font-size: 11px; color: var(--ink-3); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 手机底部 tab */
+.home-tabbar {
+  display: none; flex-shrink: 0; height: 54px; padding-bottom: env(safe-area-inset-bottom);
+  background: #fff; border-top: 1px solid var(--line);
+  align-items: center; justify-content: space-around;
+}
+.home-tabbar .tb-item {
+  flex: 1; height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 2px;
+  font-size: 10px; color: var(--ink-3); cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.home-tabbar .tb-item .ic { font-size: 17px; line-height: 1; }
+.home-tabbar .tb-item.on { color: var(--accent); }
+
+/* 手机下隐藏桌面顶栏，用底部 tab + 精简搜索条
+   注意：这里用 [data-w] 而不是 @media。舞台是在模拟设备，
+   相机（视口）可能比模拟的机器宽得多，看视口会把桌面样式套到手机上。 */
+.stage[data-w="phone"] .home-top { display: none; }
+.stage[data-w="phone"] .home-tabbar { display: flex; }
+.stage[data-w="phone"] .home-filter { padding: 9px 14px; }
+.stage[data-w="phone"] .home-grid {
+  padding: 14px; gap: 18px 10px;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 124px));
+  justify-content: space-between;
+}
+.stage[data-w="phone"] .bk .mt .n { font-size: 12px; }
+
+/* 手机专属搜索条（只在手机显示） */
+.m-search { display: none; flex-shrink: 0; padding: 10px 14px; background: #fff; }
+.m-search .box {
+  height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 12px;
+  background: var(--sunken); border-radius: 9px; font-size: 13px; color: var(--ink-3);
+}
+.stage[data-w="phone"] .m-search { display: block; }
+
+/* ============================================================
+   阅读：全屏沉浸，功能都在浮层里
+   ============================================================ */
+.reader {
+  position: absolute; inset: 0; background: #fdfcfa; z-index: 40;
+  display: flex; flex-direction: column;
+  transform: translateX(100%); transition: transform .3s cubic-bezier(.4,0,.2,1);
+}
+.reader.show { transform: translateX(0); }
+
+.reader-page { flex: 1; overflow-y: auto; padding: 76px 7vw 130px; }
+.stage[data-w="phone"] .reader-page { padding: 64px 22px 118px; }
+.stage[data-w="phone"] .reader-page h2 { font-size: 21px; }
+.stage[data-w="phone"] .reader-page p { font-size: 16px; line-height: 1.95; }
+.stage[data-w="tablet"] .reader-page { padding: 72px 9vw 126px; }
+.reader-page .inner { max-width: 34em; margin: 0 auto; }
+.reader-page h2 {
+  font-family: var(--serif); font-size: 26px; margin-bottom: 28px; letter-spacing: .01em;
+}
+.reader-page p {
+  font-family: var(--serif); font-size: 17px; line-height: 2.05;
+  margin-bottom: 20px; color: #24262b;
+}
+
+/* 顶部浮条 */
+.rbar {
+  position: absolute; left: 0; right: 0; top: 0;
+  display: flex; align-items: center; gap: 10px; padding: 13px 18px;
+  background: linear-gradient(180deg, rgba(253,252,250,.98), rgba(253,252,250,.88) 70%, rgba(253,252,250,0));
+  transform: translateY(-100%); transition: transform .24s cubic-bezier(.4,0,.2,1);
+  z-index: 44;
+}
+.rbar.show { transform: translateY(0); }
+.rbar .btn {
+  min-height: 32px; padding: 0 11px; border: 0; cursor: pointer;
+  font: inherit; font-size: 12.5px; border-radius: 7px;
+  background: transparent; color: var(--ink-2);
+  display: inline-flex; align-items: center; gap: 5px; transition: all .13s ease;
+}
+.rbar .btn:hover { background: var(--sunken); color: var(--ink); }
+.rbar .t { flex: 1; font-size: 13px; font-weight: 600; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 底部浮条：所有功能都在这 */
+.rfoot {
+  position: absolute; left: 50%; bottom: 24px;
+  transform: translate(-50%, 150%);
+  display: flex; align-items: center; gap: 2px; padding: 6px;
+  background: rgba(255,255,255,.94); backdrop-filter: blur(18px);
+  border-radius: 15px; box-shadow: 0 2px 8px rgba(0,0,0,.06), 0 14px 44px rgba(0,0,0,.14);
+  transition: transform .26s cubic-bezier(.34,1.3,.64,1); z-index: 45;
+  max-width: calc(100% - 24px);
+}
+.rfoot.show { transform: translate(-50%, 0); }
+.rfoot button {
+  min-width: 42px; height: 40px; padding: 0 11px; border: 0; cursor: pointer;
+  font: inherit; font-size: 12px; background: transparent; border-radius: 10px;
+  color: var(--ink-2); display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 1px;
+  transition: all .13s ease; -webkit-tap-highlight-color: transparent;
+}
+.rfoot button:hover { background: var(--sunken); color: var(--ink); }
+.rfoot button .ic { font-size: 15px; line-height: 1; }
+.rfoot button .lb { font-size: 9px; color: var(--ink-3); }
+.rfoot .sep { width: 1px; height: 22px; background: var(--line); margin: 0 3px; }
+
+/* 翻章热区 */
+.hz {
+  position: absolute; top: 55px; bottom: 100px; width: 11%;
+  display: flex; align-items: center; justify-content: center;
+  opacity: 0; transition: opacity .2s ease; cursor: pointer;
+  font-size: 20px; color: var(--ink-3); z-index: 43;
+}
+.hz:hover { opacity: 1; }
+.hz.l { left: 0; } .hz.r { right: 0; }
+
+/* 通用浮层面板（目录 / 设置 / 搜索） */
+.sheet-mask {
+  position: absolute; inset: 0; background: rgba(20,22,26,.3);
+  opacity: 0; pointer-events: none; transition: opacity .2s ease; z-index: 60;
+}
+.sheet-mask.show { opacity: 1; pointer-events: auto; }
+
+.sheet {
+  position: absolute; background: #fff; z-index: 61;
+  display: flex; flex-direction: column;
+  transition: transform .26s cubic-bezier(.4,0,.2,1);
+}
+/* 桌面：右侧面板 */
+.sheet.right {
+  top: 0; right: 0; bottom: 0; width: min(360px, 88%);
+  transform: translateX(100%); border-radius: 0;
+}
+.sheet.right.show { transform: translateX(0); }
+/* 手机：底部抽屉 */
+.stage[data-w="phone"] .sheet.right {
+  top: auto; left: 0; right: 0; bottom: 0; width: 100%;
+  max-height: 76%; border-radius: 18px 18px 0 0;
+  transform: translateY(100%);
+}
+.stage[data-w="phone"] .sheet.right.show { transform: translateY(0); }
+
+.sheet .sh {
+  flex-shrink: 0; padding: 15px 18px; display: flex; align-items: center; gap: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.sheet .sh .t { flex: 1; font-size: 14px; font-weight: 600; }
+.sheet .sh .x {
+  width: 30px; height: 30px; border: 0; background: transparent; cursor: pointer;
+  font-size: 19px; color: var(--ink-3); border-radius: 7px;
+}
+.sheet .sh .x:hover { background: var(--sunken); }
+.sheet .sb { flex: 1; overflow-y: auto; padding: 8px; }
+
+.crow {
+  padding: 11px 13px; border-radius: 8px; cursor: pointer;
+  transition: background-color .12s ease;
+}
+.crow:hover { background: var(--sunken); }
+.crow.on { background: var(--accent-2); }
+.crow .t { font-size: 13.5px; line-height: 1.4; }
+.crow .m { font-size: 11px; color: var(--ink-3); margin-top: 3px; font-family: var(--mono); }
+
+/* 设置项 */
+.srow {
+  display: flex; align-items: center; gap: 12px;
+  padding: 13px 13px; border-bottom: 1px solid var(--line);
+}
+.srow:last-child { border-bottom: 0; }
+.srow .t { flex: 1; font-size: 13.5px; }
+.srow .v { font-size: 12px; color: var(--ink-3); }
+.srow .rng { flex: 1; max-width: 130px; -webkit-appearance: none; height: 4px; border-radius: 2px; background: var(--sunken); outline: none; }
+.srow .rng::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--accent); cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,.2);
+}
+
+/* 阅读器内部的搜索（不丢功能） */
+.rsearch {
+  display: flex; align-items: center; gap: 8px; padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.rsearch input {
+  flex: 1; border: 0; outline: none; font: inherit; font-size: 13.5px;
+  background: transparent; color: var(--ink);
+}
+.rsearch .cnt { font-size: 11px; color: var(--ink-3); font-family: var(--mono); }
+
+/* 提示 */
+.toast {
+  position: absolute; left: 50%; bottom: 90px; transform: translate(-50%, 20px);
+  padding: 9px 18px; border-radius: 20px; background: rgba(20,22,26,.88);
+  color: #fff; font-size: 12.5px; z-index: 80;
+  opacity: 0; pointer-events: none; transition: all .22s ease;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+
+<div class="tb">
+  <span class="logo"><i></i>二稿</span>
+  <div class="seg" id="wTabs">
+    <button data-w="desktop" class="on">桌面</button>
+    <button data-w="tablet">平板</button>
+    <button data-w="phone">手机</button>
+  </div>
+  <div class="grow"></div>
+  <span style="font-size:11px;color:var(--ink-3)">主页看密度 · 点书进沉浸 · 手机上换底部 tab</span>
+</div>
+
+<div class="stagewrap">
+  <div class="stage" id="stage" data-w="desktop"></div>
+</div>
+
+<script>
+const BOOKS = [
+  { n: '剑来', a: '烽火戏诸侯', p: 0, badge: '在读', c: 'linear-gradient(150deg,#3b2f24,#17130e)' },
+  { n: '诡秘之主', a: '爱潜水的乌贼', p: 100, badge: '', c: 'linear-gradient(150deg,#2a3a4a,#101820)' },
+  { n: '赘婿', a: '愤怒的香蕉', p: 38, badge: '更新', c: 'linear-gradient(150deg,#4a2d2d,#1f1212)' },
+  { n: '牧神记', a: '宅猪', p: 15, badge: '', c: 'linear-gradient(150deg,#2f4034,#131b16)' },
+  { n: '大道朝天', a: '猫腻', p: 81, badge: '', c: 'linear-gradient(150deg,#3d3428,#191410)' },
+  { n: '凡人修仙传', a: '忘语', p: 100, badge: '', c: 'linear-gradient(150deg,#333042,#15141c)' },
+  { n: '雪中悍刀行', a: '烽火戏诸侯', p: 54, badge: '', c: 'linear-gradient(150deg,#2c3540,#12161b)' },
+  { n: '庆余年', a: '猫腻', p: 72, badge: '', c: 'linear-gradient(150deg,#40302c,#1c1412)' },
+  { n: '诡秘地海', a: '孤独的兔子', p: 22, badge: '新', c: 'linear-gradient(150deg,#233040,#0e1319)' },
+  { n: '深空彼岸', a: '辰东', p: 61, badge: '', c: 'linear-gradient(150deg,#3a2f3d,#171318)' },
+  { n: '择日飞升', a: '爱潜水的乌贼', p: 44, badge: '', c: 'linear-gradient(150deg,#2f3a2c,#131812)' },
+  { n: '赤心巡天', a: '情何以甚', p: 88, badge: '', c: 'linear-gradient(150deg,#442f2f,#1d1313)' },
+  { n: '大奉打更人', a: '卖报小郎君', p: 100, badge: '', c: 'linear-gradient(150deg,#33302a,#151412)' },
+  { n: '夜的命名术', a: '会说话的肘子', p: 33, badge: '', c: 'linear-gradient(150deg,#2a2f42,#11141c)' },
+  { n: '万相之王', a: '天蚕土豆', p: 67, badge: '', c: 'linear-gradient(150deg,#3d352c,#181510)' },
+  { n: '道诡异仙', a: '狐尾的笔', p: 51, badge: '', c: 'linear-gradient(150deg,#2e3a3a,#121818)' },
+  { n: '玄鉴仙族', a: '季越人', p: 29, badge: '', c: 'linear-gradient(150deg,#36302a,#161412)' },
+  { n: '灵境行者', a: '卖报小郎君', p: 95, badge: '', c: 'linear-gradient(150deg,#2b3340,#101319)' },
+]
+
+const GROUPS = ['全部 18', '在读 3', '更新 1', '仙侠 6', '玄幻 4', '都市 3', '历史 2']
+
+const CHAPTERS = [
+  '第一章　山上的风', '第二章　碎瓷片', '第三章　雨夜', '第四章　泥瓶巷',
+  '第五章　陈氏祠堂', '第六章　小镇的规矩', '第七章　雪落', '第八章　旧账',
+  '第九章　一把伞', '第十章　过桥', '第十一章　远处的灯火', '第十二章　他回来了',
+]
+
+const PARAS = [
+  '陈平安坐在泥瓶巷的门口，看着远处的山。山不高，但云压得低，像是随时要落到屋檐上。他手里捏着一块碎瓷片，边缘磨得很滑。',
+  '这是他从窑址捡回来的，据说是早年烧坏的一批贡器，砸碎了埋进土里，几十年后被雨水冲出来。瓷片上还留着半截青色的纹，像一条没画完的线。',
+  '巷子里没什么人。这个时辰，能出去的都出去了，出不去的也不愿意站在门口吹风。',
+  '他把瓷片翻过来，看了看背面。那里有一道很浅的划痕，是他前几日不小心弄的，如今也被磨得圆润了。',
+  '远处传来一声钟响，是祠堂那边。镇上的人说，这钟一天只响两次，一次清晨，一次黄昏。',
+]
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))
+const paras = () => PARAS.map((p) => `<p>${esc(p)}</p>`).join('')
+
+let width = 'desktop'
+let inReader = false
+let curBook = BOOKS[0]
+let curChapter = 0
+
+const stage = document.getElementById('stage')
+
+/* ============================================================
+   主页
+   ============================================================ */
+function renderHome() {
+  inReader = false
+  stage.innerHTML = `
+  <div class="home">
+    <div class="home-top">
+      <span class="brand">书架</span>
+      <div class="search" id="hSearch"><span>⌕</span><span>搜索书名、作者</span></div>
+      <div class="nav">
+        <a class="on">书架</a>
+        <a id="hSource">书源</a>
+        <a id="hSetting">设置</a>
+      </div>
+    </div>
+
+    <div class="m-search"><div class="box" id="mSearch"><span>⌕</span><span>搜索书名、作者</span></div></div>
+
+    <div class="home-filter">
+      ${GROUPS.map((g, i) => `<span class="chip${i === 0 ? ' on' : ''}">${esc(g)}</span>`).join('')}
+    </div>
+
+    <div class="home-grid">
+      ${BOOKS.map((b, i) => `
+        <div class="bk" data-i="${i}">
+          <div class="cv" style="background:${b.c}">
+            ${b.badge ? `<span class="bg">${esc(b.badge)}</span>` : ''}
+            <span class="ttl">${esc(b.n)}</span>
+            ${b.p > 0 ? `<span class="pg"><i style="width:${b.p}%"></i></span>` : ''}
+          </div>
+          <div class="mt"><div class="n">${esc(b.n)}</div><div class="a">${esc(b.a)}</div></div>
+        </div>`).join('')}
+    </div>
+
+    <div class="home-tabbar">
+      <div class="tb-item on"><span class="ic">▤</span><span>书架</span></div>
+      <div class="tb-item" id="mTabSearch"><span class="ic">⌕</span><span>搜索</span></div>
+      <div class="tb-item" id="mTabSource"><span class="ic">◈</span><span>书源</span></div>
+      <div class="tb-item" id="mTabSetting"><span class="ic">⚙</span><span>设置</span></div>
+    </div>
+  </div>`
+
+  stage.querySelectorAll('.bk').forEach((el) => {
+    el.addEventListener('click', () => {
+      curBook = BOOKS[Number(el.dataset.i)]
+      openReader()
+    })
+  })
+  stage.querySelectorAll('.home-filter .chip').forEach((el) => {
+    el.addEventListener('click', () => {
+      stage.querySelectorAll('.home-filter .chip').forEach((x) => x.classList.remove('on'))
+      el.classList.add('on')
+    })
+  })
+
+  const bind = (id, fn) => { const e = stage.querySelector(id); if (e) e.addEventListener('click', fn) }
+  bind('#hSource', () => toast('打开书源管理'))
+  bind('#hSetting', () => toast('打开设置'))
+  bind('#mTabSource', () => toast('打开书源管理'))
+  bind('#mTabSetting', () => toast('打开设置'))
+  bind('#hSearch', () => toast('打开搜索'))
+  bind('#mSearch', () => toast('打开搜索'))
+  bind('#mTabSearch', () => toast('打开搜索'))
+}
+
+/* ============================================================
+   阅读器
+   ============================================================ */
+function openReader() {
+  inReader = true
+  curChapter = 0
+
+  const el = document.createElement('div')
+  el.className = 'reader'
+  el.id = 'reader'
+  el.innerHTML = `
+    <div class="rbar" id="rbar">
+      <button class="btn" id="rBack">← 书架</button>
+      <span class="t" id="rTitle">${esc(curBook.n)}</span>
+      <button class="btn" id="rSearchBtn">⌕</button>
+      <button class="btn" id="rCatBtn">☰</button>
+    </div>
+
+    <div class="reader-page" id="rPage"><div class="inner">
+      <h2 id="rCh">${esc(CHAPTERS[0])}</h2>
+      ${paras()}${paras()}
+    </div></div>
+
+    <div class="hz l" id="rPrev">‹</div>
+    <div class="hz r" id="rNext">›</div>
+
+    <div class="rfoot" id="rfoot">
+      <button id="fCat"><span class="ic">☰</span><span class="lb">目录</span></button>
+      <button id="fFont"><span class="ic">Aa</span><span class="lb">字号</span></button>
+      <button id="fTheme"><span class="ic">◐</span><span class="lb">主题</span></button>
+      <button id="fSearch"><span class="ic">⌕</span><span class="lb">搜索</span></button>
+      <span class="sep"></span>
+      <button id="fPrev"><span class="ic">‹</span><span class="lb">上一章</span></button>
+      <button id="fNext"><span class="ic">›</span><span class="lb">下一章</span></button>
+    </div>
+
+    <div class="sheet-mask" id="rMask"></div>
+
+    <div class="sheet right" id="rCat">
+      <div class="sh"><span class="t">目录 · ${curBook.ch || 428} 章</span><button class="x" id="catX">×</button></div>
+      <div class="sb" id="catBody">
+        ${CHAPTERS.map((c, i) => `<div class="crow${i === 0 ? ' on' : ''}" data-ch="${i}"><div class="t">${esc(c)}</div><div class="m">2024-03-${String(12 + i).padStart(2, '0')}</div></div>`).join('')}
+      </div>
+    </div>
+
+    <div class="sheet right" id="rSet">
+      <div class="sh"><span class="t">阅读设置</span><button class="x" id="setX">×</button></div>
+      <div class="sb" style="padding:0">
+        <div class="srow"><span class="t">字号</span><input type="range" class="rng" min="14" max="26" value="17" id="setFont"><span class="v" id="setFontV">17</span></div>
+        <div class="srow"><span class="t">行距</span><input type="range" class="rng" min="16" max="26" value="20" id="setLh"><span class="v" id="setLhV">2.0</span></div>
+        <div class="srow"><span class="t">主题</span><span class="v">纸质</span></div>
+        <div class="srow"><span class="t">翻页动画</span><span class="v">滑动</span></div>
+        <div class="srow"><span class="t">缓存本章</span><span class="v">未缓存</span></div>
+      </div>
+    </div>
+
+    <div class="sheet right" id="rSearchPanel">
+      <div class="sh"><span class="t">在本书中搜索</span><button class="x" id="sX">×</button></div>
+      <div class="rsearch">
+        <input id="sInput" placeholder="输入关键词">
+        <span class="cnt" id="sCnt">0 处</span>
+      </div>
+      <div class="sb" id="sBody"></div>
+    </div>
+
+    <div class="toast" id="rToast"></div>
+  `
+  stage.appendChild(el)
+  requestAnimationFrame(() => el.classList.add('show'))
+
+  const $ = (s) => el.querySelector(s)
+  const bar = $('#rbar'), foot = $('#rfoot'), page = $('#rPage')
+  const mask = $('#rMask')
+  const sheets = { cat: $('#rCat'), set: $('#rSet'), search: $('#rSearchPanel') }
+
+  const showChrome = (on) => {
+    bar.classList.toggle('show', on)
+    foot.classList.toggle('show', on)
+  }
+  const closeAll = () => {
+    Object.values(sheets).forEach((s) => s.classList.remove('show'))
+    mask.classList.remove('show')
+  }
+  const openSheet = (k) => {
+    closeAll()
+    sheets[k].classList.add('show')
+    mask.classList.add('show')
+  }
+
+  // 鼠标：上缘 / 下缘出浮条
+  el.addEventListener('mousemove', (e) => {
+    const r = el.getBoundingClientRect()
+    const y = e.clientY - r.top
+    if (mask.classList.contains('show')) return
+    showChrome(y < 68 || y > r.height - 105)
+  })
+  el.addEventListener('mouseleave', () => { if (!mask.classList.contains('show')) showChrome(false) })
+
+  // 触屏：轻点中间切换浮条
+  let lastTap = 0
+  page.addEventListener('click', (e) => {
+    if (mask.classList.contains('show')) return
+    const r = el.getBoundingClientRect()
+    const y = e.clientY - r.top
+    if (y < 70 || y > r.height - 110) return
+    const now = Date.now()
+    if (now - lastTap < 300) return
+    lastTap = now
+    showChrome(!foot.classList.contains('show'))
+  })
+
+  // 浮动 foot 之外点一下收起（只在浮条展开时）
+  el.addEventListener('click', (e) => {
+    if (!foot.classList.contains('show')) return
+    if (e.target.closest('.rfoot') || e.target.closest('.rbar') || e.target.closest('.sheet')) return
+    const r = el.getBoundingClientRect()
+    const y = e.clientY - r.top
+    if (y > 100 && y < r.height - 130) showChrome(false)
+  })
+
+  mask.addEventListener('click', closeAll)
+  $('#catX').addEventListener('click', closeAll)
+  $('#setX').addEventListener('click', closeAll)
+  $('#sX').addEventListener('click', closeAll)
+
+  $('#rBack').addEventListener('click', () => {
+    el.classList.remove('show')
+    setTimeout(() => { el.remove(); renderHome() }, 300)
+  })
+
+  const goChapter = (i) => {
+    curChapter = Math.max(0, Math.min(CHAPTERS.length - 1, i))
+    $('#rCh').textContent = CHAPTERS[curChapter]
+    page.scrollTop = 0
+    closeAll()
+    showChrome(false)
+    $('#catBody').querySelectorAll('.crow').forEach((x, k) => x.classList.toggle('on', k === curChapter))
+  }
+
+  $('#rPrev').addEventListener('click', () => goChapter(curChapter - 1))
+  $('#rNext').addEventListener('click', () => goChapter(curChapter + 1))
+  $('#fPrev').addEventListener('click', () => goChapter(curChapter - 1))
+  $('#fNext').addEventListener('click', () => goChapter(curChapter + 1))
+
+  $('#fCat').addEventListener('click', () => openSheet('cat'))
+  $('#rCatBtn').addEventListener('click', () => openSheet('cat'))
+  $('#fFont').addEventListener('click', () => openSheet('set'))
+  $('#fTheme').addEventListener('click', () => {
+    rxToast('切换主题')
+  })
+  $('#fSearch').addEventListener('click', () => { openSheet('search'); setTimeout(() => $('#sInput').focus(), 80) })
+  $('#rSearchBtn').addEventListener('click', () => { openSheet('search'); setTimeout(() => $('#sInput').focus(), 80) })
+
+  $('#catBody').querySelectorAll('.crow').forEach((x) => {
+    x.addEventListener('click', () => goChapter(Number(x.dataset.ch)))
+  })
+
+  // 字号 / 行距实时生效
+  $('#setFont').addEventListener('input', (e) => {
+    const v = e.target.value
+    $('#setFontV').textContent = v
+    page.querySelectorAll('p').forEach((p) => { p.style.fontSize = v + 'px' })
+    $('#rCh').style.fontSize = (Number(v) + 9) + 'px'
+  })
+  $('#setLh').addEventListener('input', (e) => {
+    const v = (e.target.value / 10).toFixed(1)
+    $('#setLhV').textContent = v
+    page.querySelectorAll('p').forEach((p) => { p.style.lineHeight = v })
+  })
+
+  // 在书内搜索：真的在正文里找
+  const sInput = $('#sInput'), sCnt = $('#sCnt'), sBody = $('#sBody')
+  sInput.addEventListener('input', () => {
+    const q = sInput.value.trim()
+    if (!q) { sCnt.textContent = '0 处'; sBody.innerHTML = ''; return }
+    const hits = []
+    page.querySelectorAll('p').forEach((p, pi) => {
+      let idx = 0
+      const txt = p.textContent
+      while ((idx = txt.indexOf(q, idx)) >= 0) {
+        hits.push({ para: pi, at: idx, ctx: txt.slice(Math.max(0, idx - 12), idx + q.length + 12) })
+        idx += q.length
+      }
+    })
+    sCnt.textContent = hits.length + ' 处'
+    sBody.innerHTML = hits.length
+      ? hits.slice(0, 20).map((h, i) => `
+        <div class="crow" data-para="${h.para}">
+          <div class="t">…${esc(h.ctx)}…</div>
+          <div class="m">第 ${h.para + 1} 段 · 第 ${i + 1} 处</div>
+        </div>`).join('')
+      : '<div class="crow"><div class="t" style="color:var(--ink-3)">没有找到</div></div>'
+  })
+
+  sBody.addEventListener('click', (e) => {
+    const row = e.target.closest('[data-para]')
+    if (!row) return
+    const p = page.querySelectorAll('p')[Number(row.dataset.para)]
+    if (p) {
+      p.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      p.style.transition = 'background-color .3s ease'
+      p.style.backgroundColor = 'rgba(47,107,255,.13)'
+      setTimeout(() => { p.style.backgroundColor = '' }, 1200)
+    }
+    closeAll()
+    showChrome(false)
+  })
+
+  function rxToast(msg) {
+    const t = $('#rToast')
+    t.textContent = msg
+    t.classList.add('show')
+    setTimeout(() => t.classList.remove('show'), 1400)
+  }
+}
+
+function toast(msg) {
+  const t = document.createElement('div')
+  t.className = 'toast'
+  t.textContent = msg
+  t.style.position = 'fixed'
+  t.style.left = '50%'
+  t.style.bottom = '40px'
+  t.style.transform = 'translate(-50%, 12px)'
+  document.body.appendChild(t)
+  requestAnimationFrame(() => {
+    t.style.opacity = '1'
+    t.style.transform = 'translate(-50%, 0)'
+  })
+  setTimeout(() => {
+    t.style.opacity = '0'
+    setTimeout(() => t.remove(), 240)
+  }, 1400)
+}
+
+/* ---------- 切换 ---------- */
+function applyWidth() {
+  stage.dataset.w = width
+  stage.style.setProperty('--sw', width === 'desktop' ? '1400px' : width === 'tablet' ? '900px' : '400px')
+}
+
+document.getElementById('wTabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-w]')
+  if (!b) return
+  width = b.dataset.w
+  document.querySelectorAll('#wTabs button').forEach((x) => x.classList.toggle('on', x === b))
+  applyWidth()
+  // 切宽度时回到主页，避免状态错乱
+  const r = stage.querySelector('#reader')
+  if (r) r.remove()
+  renderHome()
+})
+
+applyWidth()
+renderHome()
+</script>
+</body>
+</html>
