@@ -1797,6 +1797,65 @@ body.night-theme .el-tabs__item.is-active {
   color: var(--c-text-tertiary);
 }
 
+
+/* ------------------------------------------------------------------ */
+/* 日间模式的对比度修正                                                */
+/*                                                                     */
+/* Element 的 light 型 tag 是「浅色底 + 该色系的中间调文字」，实测：    */
+/*   warning #e6a23c on #fdf6ec = 2.04:1                              */
+/*   success #67c23a on #f0f9eb = 2.08:1                              */
+/*   info    #909399 on #f4f4f5 = 2.80:1                              */
+/*                                                                     */
+/* 都不达 AA。修法：保留浅色底（那是它的语义色），把文字压深一到两档。 */
+/* 这些规则不带 .night-theme，所以夜间会被上面那批覆盖，互不干扰。     */
+/* ------------------------------------------------------------------ */
+#app .el-tag.el-tag--warning {
+  color: #8a5a0f;
+}
+
+#app .el-tag.el-tag--success {
+  color: #3d7a1f;
+}
+
+#app .el-tag.el-tag--info {
+  color: #5a5e66;
+}
+
+#app .el-tag.el-tag--danger {
+  color: #b0202a;
+}
+
+/* 日间激活的标签页：#ed4259 在 #fff 上是 3.80，压到 #c9182f = 5.36 */
+#app .el-tabs__item.is-active {
+  color: #c9182f;
+}
+
+/* 图片占位文字：日间 #909399 在 #f7f7f7 上 2.87 → #606266 = 5.7 */
+#app .el-image__error,
+#app .el-image__placeholder {
+  color: var(--c-text-secondary);
+}
+
+/* 日间的主文字按钮（Element 蓝 #409EFF on #fff = 2.9） */
+#app .el-button--text {
+  color: #1a6fb5;
+}
+
+#app .el-button--text:hover,
+#app .el-button--text:focus {
+  color: #2b8ad4;
+}
+
+
+/* 书籍列表里的作者名。
+   Index.vue 的模板里有 .author 这个 class，但样式表里从来没有对应规则 ——
+   它一直继承父级的颜色，日间继承了 #909399（3.08:1，不达标）。
+   这里给它一个明确的两主题通吃的颜色：日间 #606266（5.7:1），
+   夜间 #a8a8a8（6.0:1）。 */
+#app .wrapper .book .author {
+  color: var(--c-text-secondary);
+}
+
 </style>
 <style lang="stylus">
 .popper-component {
