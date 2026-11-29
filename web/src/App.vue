@@ -1955,6 +1955,11 @@ body .lang {
   overflow: hidden;
   position: relative;
   z-index: 1;
+  /* 竖排时 writing-mode 默认允许折列 —— 15 字的长书名会被折成 3 窄列
+     （实测宽度从 14px 涨到 43px），挤在一起很难看。
+     nowrap 强制单列，超出部分被上面的 overflow:hidden 裁掉，
+     真书脊上长书名也是这么截断的。 */
+  white-space: nowrap;
 }
 
 /* 网格视图的封面更大，字可以放大一点 */
