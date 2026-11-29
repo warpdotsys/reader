@@ -81,33 +81,84 @@ body {
 .home { height: 100%; display: flex; flex-direction: column; overflow: hidden; }
 
 /* 桌面顶栏（手机隐藏，换底部 tab） */
+/* 顶栏：按宽度分级披露信息，不是把同几个元素拉宽拉窄 */
 .home-top {
-  flex-shrink: 0; height: 52px; padding: 0 20px;
-  display: flex; align-items: center; gap: 14px;
+  flex-shrink: 0; height: 46px; padding: 0 16px;
+  display: flex; align-items: center; gap: 12px;
   border-bottom: 1px solid var(--line); background: #fff;
 }
-.home-top .brand { font-size: 14px; font-weight: 700; }
-.home-top .search {
-  flex: 1; max-width: 420px; height: 32px; padding: 0 12px;
-  display: flex; align-items: center; gap: 8px;
-  background: var(--sunken); border-radius: 8px; cursor: text;
-  font-size: 13px; color: var(--ink-3);
+.ht-l { display: flex; align-items: baseline; gap: 9px; flex-shrink: 0; }
+.ht-l .brand { font-size: 14.5px; font-weight: 700; letter-spacing: -.01em; }
+.ht-l .stat {
+  font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums;
+  font-family: var(--mono); white-space: nowrap;
 }
-.home-top .nav { display: flex; gap: 4px; }
-.home-top .nav a {
-  min-height: 30px; padding: 0 11px; display: flex; align-items: center;
-  font-size: 12.5px; color: var(--ink-2); border-radius: 7px; cursor: pointer;
-  text-decoration: none; transition: all .14s ease;
-}
-.home-top .nav a:hover { background: var(--sunken); color: var(--ink); }
-.home-top .nav a.on { background: var(--accent-2); color: var(--accent); font-weight: 500; }
+.ht-l .stat b { color: var(--ink-2); font-weight: 600; }
 
-/* 筛选行：分组 chip，横向滚动 */
+/* 搜索：宽度自适应，但有上下限；窄屏收成图标 */
+.ht-search {
+  flex: 0 1 420px; min-width: 90px; height: 30px;
+  padding: 0 11px; display: flex; align-items: center; gap: 7px;
+  background: var(--sunken); border-radius: 8px; cursor: text;
+  font-size: 12.5px; color: var(--ink-3); transition: all .15s ease;
+}
+.ht-search:hover { background: #e9ecf2; }
+.ht-search .ph { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ht-mid { flex: 1; display: flex; justify-content: center; }
+
+/* 右侧动作区：按优先级从右往左删 */
+.ht-r { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.ht-btn {
+  min-height: 28px; padding: 0 9px; border: 0; cursor: pointer;
+  font: inherit; font-size: 12px; color: var(--ink-2); background: transparent;
+  border-radius: 6px; display: inline-flex; align-items: center; gap: 5px;
+  transition: all .13s ease; white-space: nowrap;
+}
+.ht-btn:hover { background: var(--sunken); color: var(--ink); }
+.ht-btn .ic { font-size: 13px; line-height: 1; }
+.ht-btn.icon-only { min-width: 28px; padding: 0; justify-content: center; }
+.ht-sep { width: 1px; height: 16px; background: var(--line); margin: 0 4px; }
+
+/* 同步状态：只有宽屏给 */
+.ht-sync {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11px; color: var(--ink-3); font-family: var(--mono);
+  padding: 0 8px; white-space: nowrap;
+}
+.ht-sync .dot { width: 5px; height: 5px; border-radius: 50%; background: #22c55e; }
+
+/* 分级：桌面全给，平板减两项，手机只留图标 */
+.stage[data-w="desktop"] .ht-l .stat .tight { display: none; }
+
+/* 平板：去掉同步状态，统计只留「18 本」，按钮收成纯图标 */
+.stage[data-w="tablet"] .ht-sync { display: none; }
+.stage[data-w="tablet"] .ht-l .stat .extra { display: none; }
+.stage[data-w="tablet"] .ht-btn .lbl { display: none; }
+.stage[data-w="tablet"] .ht-btn { min-width: 30px; padding: 0; justify-content: center; }
+.stage[data-w="tablet"] .home-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+
+/* 手机：顶栏整条不出现，换底部 tab */
+.stage[data-w="phone"] .home-top { display: none; }
+
+/* 桌面但在中等宽度（浏览器窄于 1000px）时也降级，因为舞台是等比缩放而非真实宽度 */
+@media (max-width: 1000px) {
+  .ht-btn .lbl { display: none; }
+  .ht-btn { min-width: 30px; padding: 0; justify-content: center; }
+  .ht-sync { display: none; }
+  .ht-l .stat .extra { display: none; }
+}
+@media (max-width: 700px) {
+  .ht-search { min-width: 80px; }
+  .ht-search .ph { display: none; }
+}
+
+/* ---------- 筛选行：并进顶栏下方的紧凑条 ---------- */
 .home-filter {
-  flex-shrink: 0; padding: 10px 20px; display: flex; gap: 6px;
+  flex-shrink: 0; padding: 0 16px; height: 38px; display: flex; align-items: center; gap: 6px;
   overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line);
   background: #fff;
 }
+
 .home-filter::-webkit-scrollbar { display: none; }
 .home-filter .chip {
   flex-shrink: 0; font-size: 12px; padding: 5px 13px; border-radius: 20px;
@@ -116,22 +167,29 @@ body {
 }
 .home-filter .chip:hover { border-color: var(--accent); color: var(--accent); }
 .home-filter .chip.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+.fstat {
+  flex-shrink: 0; font-size: 11px; color: var(--ink-3);
+  font-family: var(--mono); white-space: nowrap; padding-left: 10px;
+}
+.stage[data-w="phone"] .fstat { display: none; }
 
 /* 网格本体：列数完全由宽度决定 */
 .home-grid {
   flex: 1; overflow-y: auto; padding: 20px;
   display: grid; gap: 22px 18px;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 158px));
-  justify-content: start;
+  /* auto-fill 用 min 决定能放几列，max 限制单列不超宽，
+     剩下的空隙用 space-between 摊开——固定 px 会让右侧空一大片 */
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  justify-content: space-between;
   align-content: start;
 }
 /* 宽屏时列宽更大，避免碎片化 */
 .stage[data-w="desktop"] .home-grid {
-  grid-template-columns: repeat(auto-fill, minmax(140px, 176px));
-  gap: 26px 22px; padding: 24px;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 26px 20px; padding: 24px;
 }
 
-.bk { cursor: pointer; }
+.bk { cursor: pointer; min-width: 0; }
 .bk .cv {
   position: relative; aspect-ratio: 3 / 4; border-radius: 6px;
   overflow: hidden; box-shadow: var(--shadow);
@@ -175,12 +233,11 @@ body {
 /* 手机下隐藏桌面顶栏，用底部 tab + 精简搜索条
    注意：这里用 [data-w] 而不是 @media。舞台是在模拟设备，
    相机（视口）可能比模拟的机器宽得多，看视口会把桌面样式套到手机上。 */
-.stage[data-w="phone"] .home-top { display: none; }
 .stage[data-w="phone"] .home-tabbar { display: flex; }
 .stage[data-w="phone"] .home-filter { padding: 9px 14px; }
 .stage[data-w="phone"] .home-grid {
   padding: 14px; gap: 18px 10px;
-  grid-template-columns: repeat(auto-fill, minmax(96px, 124px));
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
   justify-content: space-between;
 }
 .stage[data-w="phone"] .bk .mt .n { font-size: 12px; }
@@ -423,12 +480,24 @@ function renderHome() {
   stage.innerHTML = `
   <div class="home">
     <div class="home-top">
-      <span class="brand">书架</span>
-      <div class="search" id="hSearch"><span>⌕</span><span>搜索书名、作者</span></div>
-      <div class="nav">
-        <a class="on">书架</a>
-        <a id="hSource">书源</a>
-        <a id="hSetting">设置</a>
+      <div class="ht-l">
+        <span class="brand">书架</span>
+        <span class="stat">
+          <span class="extra"><b>18</b> 本 · <b>3</b> 在读 · </span><span class="tight"><b>18</b> 本</span>
+        </span>
+      </div>
+
+      <div class="ht-search" id="hSearch">
+        <span>⌕</span><span class="ph">搜索书名、作者、标签</span>
+      </div>
+
+      <div class="ht-r">
+        <button class="ht-btn" id="hSort"><span class="ic">⇅</span><span class="lbl">排序</span></button>
+        <button class="ht-btn" id="hView"><span class="ic">▦</span><span class="lbl">视图</span></button>
+        <span class="ht-sep"></span>
+        <span class="ht-sync"><span class="dot"></span>2 分钟前同步</span>
+        <button class="ht-btn icon-only" id="hSource" title="书源"><span class="ic">◈</span></button>
+        <button class="ht-btn icon-only" id="hSetting" title="设置"><span class="ic">⚙</span></button>
       </div>
     </div>
 
@@ -436,6 +505,8 @@ function renderHome() {
 
     <div class="home-filter">
       ${GROUPS.map((g, i) => `<span class="chip${i === 0 ? ' on' : ''}">${esc(g)}</span>`).join('')}
+      <span style="flex:1"></span>
+      <span class="fstat" id="fStat">最近阅读优先</span>
     </div>
 
     <div class="home-grid">
@@ -474,6 +545,8 @@ function renderHome() {
   const bind = (id, fn) => { const e = stage.querySelector(id); if (e) e.addEventListener('click', fn) }
   bind('#hSource', () => toast('打开书源管理'))
   bind('#hSetting', () => toast('打开设置'))
+  bind('#hSort', () => toast('切换排序：最近阅读 / 书名 / 进度'))
+  bind('#hView', () => toast('切换视图：网格 / 列表 / 紧凑'))
   bind('#mTabSource', () => toast('打开书源管理'))
   bind('#mTabSetting', () => toast('打开设置'))
   bind('#hSearch', () => toast('打开搜索'))
