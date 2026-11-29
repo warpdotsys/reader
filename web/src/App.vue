@@ -2046,6 +2046,43 @@ body .lang {
   color: var(--c-text-tertiary);
 }
 
+
+/* ------------------------------------------------------------------ */
+/* 书架空结果提示                                                      */
+/*                                                                     */
+/* 实测：编辑模式里输入一个匹配不到的词，标题变成「书架 (0)」，        */
+/* 下面的 .virt-list__inner 变成空的 <div>，没有任何提示 ——            */
+/* 用户会以为搜索还在进行、或者界面卡住了。                            */
+/*                                                                     */
+/* 用 :empty 命中，但有个坑：虚拟列表在首次渲染、切换分组、恢复输入时  */
+/* 都会短暂出现空的 .virt-list__inner，直接显示提示会闪一下。          */
+/* 所以用 animation-delay 延后 0.35s 再出现 —— 如果列表在这期间渲染出来， */
+/* :empty 就不再匹配，伪元素自然消失，不会闪。                         */
+/* ------------------------------------------------------------------ */
+#app .shelf-wrapper .virt-list__inner:empty::after {
+  content: '没有符合条件的书籍\A换个关键词，或点「书海」导入';
+  display: block;
+  padding: 96px 24px;
+  text-align: center;
+  white-space: pre-line;
+  line-height: 2;
+  font-size: 13px;
+  color: var(--c-text-tertiary);
+  animation: reader-empty-hint 0.24s var(--ease-out-soft) 0.35s both;
+}
+
+@keyframes reader-empty-hint {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #app .shelf-wrapper .virt-list__inner:empty::after {
+    animation: none;
+    opacity: 1;
+  }
+}
+
 </style>
 <style lang="stylus">
 .popper-component {
