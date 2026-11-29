@@ -204,7 +204,11 @@ body {
 .tabbar .tbi.on { color: var(--accent); }
 
 .stage[data-w="phone"] .nav-rail { display: none; }
-.stage[data-w="phone"] .tabbar { display: flex; }
+/* 手机：整壳改成纵向。只隐藏左栏不改方向的话，tabbar 会变成右侧一列
+   （实测挤到右上角、只有 80px 宽）。 */
+.stage[data-w="phone"] .app { flex-direction: column; }
+.stage[data-w="phone"] .tabbar { display: flex; width: 100%; height: 54px; flex-shrink: 0; }
+.stage[data-w="phone"] .main { flex: 1; min-height: 0; }
 .stage[data-w="tablet"] .nav-rail { width: 62px; padding: 10px 6px; }
 .stage[data-w="tablet"] .nav-rail .brand span { display: none; }
 .stage[data-w="tablet"] .nav-rail .brand { justify-content: center; padding-bottom: 12px; }
@@ -610,6 +614,7 @@ body {
 
 .rbar {
   position: absolute; left: 0; right: 0; top: 0; z-index: 44;
+  box-sizing: border-box;
   display: flex; align-items: center; gap: 8px; padding: 11px 16px;
   background: linear-gradient(180deg, rgba(253,252,250,.98), rgba(253,252,250,.9) 65%, rgba(253,252,250,0));
   transform: translateY(-100%); transition: transform .24s cubic-bezier(.4,0,.2,1);
@@ -705,11 +710,42 @@ body {
 
 /* 手机适配 */
 .stage[data-w="phone"] .grid { padding: 12px; gap: 16px 10px; grid-template-columns: repeat(3, 1fr); }
-.stage[data-w="phone"] .phead { padding: 0 14px; height: 46px; }
+.stage[data-w="phone"] .phead {
+  padding: 0 10px; height: 48px; gap: 6px;
+}
+/* 400px 宽放不下「18 本 · 14 在读」+ 搜索框 + 两个带文字的按钮。
+   硬塞的结果是「最近阅读优先」被挤成竖排（实测过）。
+   窄屏只留标题与图标，文字全部收掉，统计挪到下面的筛选条。 */
+.stage[data-w="phone"] .phead .sub { display: none; }
+.stage[data-w="phone"] .phead .search {
+  flex: 0 0 30px; min-width: 30px; height: 30px; padding: 0;
+  justify-content: center; border-radius: 8px;
+}
+.stage[data-w="phone"] .phead .search .lbl { display: none; }
+.stage[data-w="phone"] .phead .btn.sm { padding: 0 8px; min-width: 32px; justify-content: center; }
+.stage[data-w="phone"] .phead .btn.sm .lbl { display: none; }
+.stage[data-w="phone"] .phead .ttl { font-size: 15px; }
+/* 筛选条右侧补上统计，信息不丢 */
+.stage[data-w="phone"] .fbar { padding: 0 10px; height: 38px; }
+.stage[data-w="phone"] .fbar .st { font-size: 10.5px; }
 .stage[data-w="phone"] .fbar { padding: 0 14px; }
 .stage[data-w="phone"] .dbody { padding: 14px; }
 .stage[data-w="phone"] .dtop { gap: 14px; }
 .stage[data-w="phone"] .dtop .cv { width: 92px; height: 123px; }
+/* 手机：控制条只留常用的 5 个。9 个按钮在 400px 下要先横滑才够得着
+   （实测 footW 380 / scrollW 428），翻章和换源藏在「更多」里。 */
+.stage[data-w="phone"] #fPrev,
+.stage[data-w="phone"] #fNext,
+.stage[data-w="phone"] #fCache,
+.stage[data-w="phone"] #fTts,
+.stage[data-w="phone"] #fSrc,
+.stage[data-w="phone"] .rfoot .sp { display: none; }
+.stage[data-w="phone"] .rfoot { gap: 0; padding: 4px; }
+.stage[data-w="phone"] .rfoot button { min-width: 56px; }
+/* 桌面/平板不需要「更多」，那 9 个直接摆得下 */
+.stage[data-w="desktop"] #fMore,
+.stage[data-w="tablet"] #fMore { display: none; }
+
 .stage[data-w="phone"] .rpage { padding: 64px 20px 180px; }
 .stage[data-w="phone"] .rpage h2 { font-size: 21px; }
 .stage[data-w="phone"] .rpage p { font-size: 16px; line-height: 1.95; }
@@ -986,9 +1022,9 @@ function renderShelf() {
       <span class="ttl">书架</span>
       <span class="sub">${BOOKS.length} 本 · ${counts['在读']} 在读</span>
       <div class="grow"></div>
-      <div class="search" data-act="search"><span>⌕</span><span>搜索书名、作者、标签</span></div>
-      <button class="btn sm ghost" data-act="sort"><span>⇅</span>${sortLabel}</button>
-      <button class="btn sm ghost" data-act="view"><span>${state.view === 'grid' ? '▤' : '▦'}</span>${state.view === 'grid' ? '列表' : '网格'}</button>
+      <div class="search" data-act="search"><span>⌕</span><span class="lbl">搜索书名、作者、标签</span></div>
+      <button class="btn sm ghost" data-act="sort"><span>⇅</span><span class="lbl">${sortLabel}</span></button>
+      <button class="btn sm ghost" data-act="view"><span>${state.view === 'grid' ? '▤' : '▦'}</span><span class="lbl">${state.view === 'grid' ? '列表' : '网格'}</span></button>
     </div>
     <div class="fbar">
       ${groups.map(g => `<span class="chip${state.group === g ? ' on' : ''}" data-group="${g}">${g} ${counts[g]}</span>`).join('')}
@@ -1169,6 +1205,7 @@ function openReader(book, chIdx = 0, initialSheet) {
       <button id="fCache"><span class="ic">⤓</span><span class="lb">缓存</span></button>
       <button id="fTts"><span class="ic">♪</span><span class="lb">听书</span></button>
       <button id="fSrc"><span class="ic">⇄</span><span class="lb">换源</span></button>
+      <button id="fMore"><span class="ic">⋯</span><span class="lb">更多</span></button>
     </div>
 
     <div class="mask" id="rMask"></div>
@@ -1435,6 +1472,7 @@ function openReader(book, chIdx = 0, initialSheet) {
   $('#fCache', el).addEventListener('click', () => toast('缓存中：第 ' + (state.curChapter + 1) + ' 章'))
   $('#fTts', el).addEventListener('click', () => toast('开始朗读（思源宋体·女声）'))
   $('#fSrc', el).addEventListener('click', () => toast('换源：5 个可用源'))
+  $('#fMore', el).addEventListener('click', () => openSheet('more'))
 
   $('#rBack', el).addEventListener('click', () => { closeReader(); route = 'detail'; render() })
 
