@@ -3591,7 +3591,9 @@ export default {
 .night {
   >>>.navigation-wrapper {
     background-color: var(--c-bg);
-    border-right: 1px solid #555;
+    /* 夜间边框要比 --c-border(#333) 亮一档才看得见，
+       所以用 --c-border-strong 而不是硬编码 #555 */
+    border-right: 1px solid var(--c-border-strong);
   }
   >>>.navigation-title {
     color: var(--c-text-disabled);

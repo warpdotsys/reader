@@ -99,6 +99,7 @@
 
   /* 边框 */
   --c-border: #dcdfe6;
+  --c-border-strong: #c8ccd4;
   --c-border-soft: #ebeef5;
   --c-divider: #ebeef5;
 
@@ -134,6 +135,7 @@
   --c-bg-mask: rgba(0, 0, 0, 0.72);
 
   --c-border: #333333;
+  --c-border-strong: #555555;
   --c-border-soft: #2a2a2a;
   --c-divider: #2a2a2a;
 
@@ -186,6 +188,7 @@
 
   /* 边框加粗到 2px，否则在灰阶上几乎看不见 */
   --c-border: #000000;
+  --c-border-strong: #000000;
   --c-border-soft: #767676;
   --c-divider: #000000;
 
@@ -242,6 +245,7 @@
   --c-bg-elevated: #000000;
 
   --c-border: #ffffff;
+  --c-border-strong: #ffffff;
   --c-border-soft: #8a8a8a;
   --c-divider: #ffffff;
 
