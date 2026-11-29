@@ -119,6 +119,8 @@ module.exports = {
         'js/index.*.js',
         'js/reader.*.js',
         'js/setting.*.js',
+        // 业务共享 chunk：VirtList 等被多路由共用，每次构建哈希会变
+        'js/index~reader.*.js',
         'css/main.*.css',
         'css/chunk-vendors.*.css',
         'css/[0-9]*.css',
@@ -126,6 +128,7 @@ module.exports = {
         'css/reader.*.css',
         'css/setting.*.css',
         'index.html',
+        'service-worker.js',
       ],
       dangerouslyAllowCleanPatternsOutsideProject: false,
     }),

@@ -70,3 +70,25 @@ desktop/web-dist/
 # 本地环境变量（含密码），只提交 .env.example
 .env
 .env.local
+
+# ---------------------------------------------------------------------------
+# 前端构建产物（由 web/webpack.prod.js 生成，不入库）
+#
+# 这些文件每次构建哈希都会变。入库会导致：
+#   1. 源码与产物必然不同步（改样式忘构建，CI 也发现不了）
+#   2. git 历史膨胀（每次改样式都要提交上百 KB 编译产物）
+#   3. review 时源码改动和二进制噪声混在一起看不清
+#
+# 由 CI 的 build 步骤生成，Dockerfile 多阶段构建时生成。
+# 注意：src/main/resources/web/ 下的 bg/ img/ fonts/ bookSourceDebug/ 与
+# 第三方库（dash.all.min.js 等）是源资源，仍入库，不要加到这里。
+# ---------------------------------------------------------------------------
+src/main/resources/web/js/main.*.js
+src/main/resources/web/js/chunk-vendors.*.js
+src/main/resources/web/js/index.*.js
+src/main/resources/web/js/index~reader.*.js
+src/main/resources/web/js/reader.*.js
+src/main/resources/web/js/setting.*.js
+src/main/resources/web/css/*.css
+src/main/resources/web/index.html
+src/main/resources/web/service-worker.js
