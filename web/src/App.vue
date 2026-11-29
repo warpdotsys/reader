@@ -1087,8 +1087,21 @@ export default {
   width: 0 !important;
   height: 0 !important;
 }
+/* 原来写的是 *:focus { outline: none !important } ——
+   这一条把全站的焦点环全干掉了，键盘用户按 Tab 完全看不到焦点在哪。
+   那是 2010 年代的做法（为了去掉鼠标点击后的虚线框）。
+
+   现在拆成两条：
+     :focus          → 不显示（鼠标点击时的观感还是干净的）
+     :focus-visible  → 显示（键盘导航时给出清晰焦点）
+   浏览器会自己判断是哪种输入方式。 */
 *:focus {
-  outline: none !important;
+  outline: none;
+}
+
+*:focus-visible {
+  outline: 2px solid var(--c-primary) !important;
+  outline-offset: 2px;
 }
 .el-dialog .el-dialog__header {
   padding: 20px 40px 10px 20px;
@@ -1590,6 +1603,46 @@ export default {
 /* 卡片类也抬一档，与背景区分 */
 #app .el-card {
   box-shadow: var(--shadow-sm);
+}
+
+
+/* ------------------------------------------------------------------ */
+/* 焦点可见性（无障碍的关键项）                                        */
+/*                                                                     */
+/* 全项目有 6 处 outline: none，键盘用户按 Tab 完全看不到焦点在哪。    */
+/* 用 :focus-visible 区分输入方式：                                    */
+/*   键盘导航 → 显示清晰的焦点环                                       */
+/*   鼠标点击 → 不显示（那是桌面软件的惯例，也没必要）                */
+/* 这样既保留了「点击时 outline 不好看」的观感，又不牺牲键盘可达性。  */
+/* ------------------------------------------------------------------ */
+#app *:focus-visible,
+body > *:focus-visible {
+  outline: 2px solid var(--c-primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* 输入框/文本域有自己更明显的焦点样式（前面加过 box-shadow），
+   不要再叠一层 outline */
+#app .el-input__inner:focus-visible,
+#app .el-textarea__inner:focus-visible {
+  outline: none;
+}
+
+/* Element 的 el-button 内部是 button 元素，走同一条规则即可，
+   但它的 blur 可能来自 wrap，这里补一层保险 */
+#app .el-button:focus-visible {
+  outline: 2px solid var(--c-primary);
+  outline-offset: 2px;
+}
+
+/* 高对比度下焦点环更粗更实 */
+@media (prefers-contrast: more) {
+  #app *:focus-visible,
+  #app .el-button:focus-visible {
+    outline-width: 3px;
+    outline-color: currentColor;
+  }
 }
 
 </style>
