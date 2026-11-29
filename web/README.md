@@ -89,8 +89,21 @@ git add package-lock.json
 ## 已知的环境要求
 
 - **Node 20**（CI 与 Dockerfile 都用这个版本）
-- **webpack 4.47.0** 自带 md4 的 wasm polyfill，所以 Node 17+ 的 OpenSSL 3
-  不需要 `--openssl-legacy-provider`
+- **webpack 4.47.0** 自带 md4 的**纯 JS 实现**（`lib/util/hash/md4.js`，
+  注释写着 "From Webpack 5"），默认 `hashFunction: md4` 走的就是这个 JS 版，
+  不是原生 crypto。所以 Node 17+ 的 OpenSSL 3 移除 md4 之后仍然能构建，
+  **不需要** `NODE_OPTIONS=--openssl-legacy-provider`。
+
+  实测（Node 24.22.2，OpenSSL 3）：
+  ```
+  require('webpack/lib/util/createHash')('md4').update('hello').digest('hex')
+  → 866437cb7a794bce2b727acc0362ee27
+  ```
+  与 MD4 标准测试向量一致，确认走的是 JS 实现。
+
+  （`lib/util/hash/wasm-hash.js` 是另一个东西 —— 那是 webpack 5 里
+  xxhash64 之类的 wasm 基类，跟 md4 无关。旧版本文档这里写成
+  "wasm polyfill" 是不准确的。）
 - 零原生模块，`npm ci` 不需要编译
 
 ## 排障
