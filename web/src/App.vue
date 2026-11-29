@@ -1856,6 +1856,40 @@ body.night-theme .el-tabs__item.is-active {
   color: var(--c-text-secondary);
 }
 
+
+/* ------------------------------------------------------------------ */
+/* 阅读器设置面板的文字对比度                                          */
+/*                                                                     */
+/* ReadSettings 面板里这几个类用的是日间色，夜间没跟上：               */
+/*   .span-item（特殊模式 正常/简洁）  #606266 on #222 = 2.67:1       */
+/*   .span-item.selected              #ed4259 = 4.29:1（差一点）       */
+/*   .small-tip（开启简洁模式的提示）  #606266 = 3.07:1                */
+/*   .lang（字号档位数字）             #858585 = 4.42:1                */
+/*                                                                     */
+/* 注意不动 .chapter-content —— 那是用户在 ReadSettings 里自己配的      */
+/* 正文颜色，覆盖它会破坏用户的设置。                                  */
+/* ------------------------------------------------------------------ */
+body.night-theme .span-item {
+  color: var(--c-text-secondary) !important;
+}
+
+body.night-theme .span-item.selected {
+  color: var(--c-primary-hover) !important;
+}
+
+body.night-theme .small-tip {
+  color: var(--c-text-secondary) !important;
+}
+
+body.night-theme .lang {
+  color: var(--c-text-secondary) !important;
+}
+
+/* 日间也补一遍（它们默认继承到 #606266 已经够，但 .lang 的 #858585 不够） */
+body .lang {
+  color: var(--c-text-secondary);
+}
+
 </style>
 <style lang="stylus">
 .popper-component {
