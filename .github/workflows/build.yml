@@ -180,6 +180,11 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          # 把 commit SHA 传进构建，镜像里的前端版本号才能追溯到具体提交。
+          # 不传的话 Docker 里没有 .git（被 .dockerignore 排除），
+          # 版本号会退化成 v6.1.0-nogit，所有镜像的前端 hash 都相同且无法溯源。
+          build-args: |
+            GIT_SHA=${{ github.sha }}
           # gha 缓存按 layer 内容寻址，重建时命中率高
           cache-from: type=gha
           cache-to: type=gha,mode=max

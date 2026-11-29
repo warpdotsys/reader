@@ -15,6 +15,13 @@
 # webpack 4.47 自带 md4 的 wasm polyfill，Node 17+ 的 OpenSSL 3 也能跑，
 # 不需要 --openssl-legacy-provider。这里固定 20，与 CI 保持一致。
 FROM node:20-alpine AS web
+
+# .git 被 .dockerignore 排除了（58MB，不该进构建上下文），
+# 所以 webpack 在镜像里拿不到 git SHA，版本号会退化成 v6.1.0-nogit。
+# 用 build-arg 把 SHA 传进来，镜像里的前端才能追溯到具体 commit：
+#   docker build --build-arg GIT_SHA=$(git rev-parse --short HEAD) -t reader .
+ARG GIT_SHA=
+
 WORKDIR /src
 
 # 先只拷依赖清单，利用层缓存：源码改动时不必重下依赖
@@ -26,7 +33,7 @@ RUN cd web && npm ci --no-audit --no-fund
 COPY web/ ./web/
 COPY src/main/resources/web/ ./src/main/resources/web/
 
-RUN cd web && node node_modules/webpack/bin/webpack.js --config webpack.prod.js \
+RUN cd web && GIT_SHA="${GIT_SHA}" node node_modules/webpack/bin/webpack.js --config webpack.prod.js \
  && test -f /src/src/main/resources/web/index.html \
  || (echo "前端产物缺失" && exit 1)
 

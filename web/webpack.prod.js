@@ -110,6 +110,11 @@ module.exports = {
           require('./package.json').version +
           '-' +
           (() => {
+            /* Docker 构建时 .git 被 .dockerignore 排除了，本地取不到 SHA。
+               所以优先读环境变量 GIT_SHA（由 docker build --build-arg 传进来，
+               CI 里由 build.yml 从 github.sha 取前 7 位）。
+               这样镜像里的前端版本号也能追溯到具体 commit。 */
+            if (process.env.GIT_SHA) return process.env.GIT_SHA;
             try {
               const { execSync } = require('child_process');
               const sha = execSync('git rev-parse --short HEAD', {
