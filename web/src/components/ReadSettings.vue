@@ -1118,7 +1118,7 @@ export default {
     .title-btn {
       float: right;
       font-size: 14px;
-      color: #ed4259;
+      color: var(--c-primary);
       cursor: pointer;
     }
   }
@@ -1178,7 +1178,7 @@ export default {
             top: -10px;
             right: -10px;
             font-size: 20px;
-            color: #ed4259;
+            color: var(--c-primary);
             z-index: 10;
           }
 
@@ -1190,17 +1190,17 @@ export default {
             right: -10px;
             font-size: 20px;
             z-index: 10;
-            color: #606266;
+            color: var(--c-text-secondary);
 
             &.active {
-              color: #ed4259;
+              color: var(--c-primary);
             }
           }
         }
 
         .span-item.selected  {
-          border: 1px solid #ed4259;
-          color: #ed4259;
+          border: 1px solid var(--c-primary);
+          color: var(--c-primary);
         }
 
         .custom-theme {
@@ -1235,17 +1235,17 @@ export default {
               top: -6px;
               right: -6px;
               font-size: 18px;
-              color: #ed4259;
+              color: var(--c-primary);
             }
           }
           .selected {
-            color: #ed4259;
-            border: 1px solid #ed4259;
+            color: var(--c-primary);
+            border: 1px solid var(--c-primary);
           }
           .upload-bg-btn {
             display: inline-block;
             margin-left: 10px;
-            color: #ed4259;
+            color: var(--c-primary);
             cursor: pointer;
           }
         }
@@ -1267,7 +1267,7 @@ export default {
         }
 
         .selected {
-          color: #ed4259;
+          color: var(--c-primary);
 
           .iconfont {
             display: inline;
@@ -1318,7 +1318,7 @@ export default {
 
         .span-btn {
           cursor: pointer;
-          color: #ed4259;
+          color: var(--c-primary);
         }
       }
 
@@ -1345,7 +1345,7 @@ export default {
   }
 
   >>>.moon-icon {
-    color: #ed4259;
+    color: var(--c-primary);
   }
 
   .span-item {
@@ -1369,7 +1369,7 @@ export default {
   }
 
   >>>.selected {
-    border: 1px solid #ed4259;
+    border: 1px solid var(--c-primary);
   }
 
   >>>.moon-icon {
@@ -1394,12 +1394,12 @@ export default {
 
 @media (hover: hover) {
   .span-item:hover {
-    border: 1px solid #ed4259;
-    color: #ed4259;
+    border: 1px solid var(--c-primary);
+    color: var(--c-primary);
   }
   li {
     .less:hover, .more:hover {
-      color: #ed4259;
+      color: var(--c-primary);
     }
   }
 }

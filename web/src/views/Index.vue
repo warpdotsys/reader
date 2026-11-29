@@ -3327,7 +3327,7 @@ export default {
     min-width: 260px;
     height: 100%;
     box-sizing: border-box;
-    background-color: #F7F7F7;
+    background-color: var(--c-bg-soft);
     position: relative;
     padding-top: 0;
     padding-top: constant(safe-area-inset-top) !important;
@@ -3478,7 +3478,7 @@ export default {
         pointer-events: all;
 
         .el-icon-moon {
-          color: #f7f7f7;
+          color: var(--c-bg-soft);
           line-height: 34px;
         }
         .el-icon-sunny {
@@ -3744,16 +3744,16 @@ export default {
     .source-group-wrapper {
       .source-group-btn.selected {
         color: #fff;
-        background: #185798;
-        border-color: #185798;
+        background: var(--c-link);
+        border-color: var(--c-link);
       }
     }
   }
   .book-group-wrapper {
     .book-group-btn.selected {
       color: #fff;
-      background: #185798 !important;
-      border-color: #185798 !important;
+      background: var(--c-link) !important;
+      border-color: var(--c-link) !important;
     }
   }
 }
@@ -3900,7 +3900,7 @@ export default {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: #606266;
+  color: var(--c-text-secondary);
   height: 32px;
   line-height: 32px;
   box-sizing: border-box;
@@ -4117,19 +4117,19 @@ export default {
   font-size: 18px;
   font-weight: 400;
   font-family: -apple-system, "Noto Sans", "Helvetica Neue", Helvetica, "Nimbus Sans L", Arial, "Liberation Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "Source Han Sans CN", "Microsoft YaHei", "Wenquanyi Micro Hei", "WenQuanYi Zen Hei", "ST Heiti", SimHei, "WenQuanYi Zen Hei Sharp", sans-serif;
-  color: #ed4259;
-  border-bottom: 1px solid #ed4259;
+  color: var(--c-primary);
+  border-bottom: 1px solid var(--c-primary);
   width: fit-content;
 }
 .popup-wrapper .title-btn {
   font-size: 14px;
   line-height: 26px;
-  color: #ed4259;
+  color: var(--c-primary);
 }
 .popup-wrapper .title-btn .source-count {
   display: inline-block;
   margin-right: 25px;
-  color: #606266;
+  color: var(--c-text-secondary);
 }
 .popup-wrapper .title-btn .close-btn {
   font-size: 20px;
@@ -4137,7 +4137,7 @@ export default {
   cursor: pointer;
 }
 .popup-wrapper .title-btn.loading {
-  color: #606266;
+  color: var(--c-text-secondary);
 }
 .popup-wrapper .source-group-wrapper {
   display: flex;
@@ -4153,7 +4153,7 @@ export default {
   cursor: pointer;
 }
 .popup-wrapper .source-group-wrapper .source-group-btn.selected {
-  color: #ed4259;
+  color: var(--c-primary);
 }
 .popup-wrapper .data-wrapper {
   height: 300px;
@@ -4187,10 +4187,10 @@ export default {
 .popup-wrapper .el-collapse-item__header,
 .popup-wrapper .el-collapse-item__wrap {
   background: rgba(0, 0, 0, 0);
-  color: #606266;
+  color: var(--c-text-secondary);
 }
 .popup-wrapper .el-collapse-item__content {
-  color: #606266;
+  color: var(--c-text-secondary);
   padding: 10px;
 }
 .popup-wrapper .night .el-collapse-item__header,

@@ -4525,7 +4525,7 @@ export default {
     .el-breadcrumb {
       .item {
         font-size: 14px;
-        color: #606266;
+        color: var(--c-text-secondary);
       }
     }
   }
@@ -4773,14 +4773,14 @@ export default {
     background-color: #282828;
   }
   >>>.el-slider__bar {
-    background-color: #185798;
+    background-color: var(--c-link);
   }
   >>>.el-slider__button {
-    border: 2px solid #185798;
+    border: 2px solid var(--c-link);
     background-color: #282828;
   }
   >>>.play-pause-btn {
-    color: #185798;
+    color: var(--c-link);
   }
 }
 
@@ -5000,7 +5000,7 @@ html.mobile-scroll-read::-webkit-scrollbar
 .voice-list {
   .el-radio-button__inner {
     border-radius: 4px !important;
-    border-left: 1px solid #DCDFE6;
+    border-left: 1px solid var(--c-border);
     box-shadow: none;
   }
 }
@@ -5014,11 +5014,11 @@ html.mobile-scroll-read::-webkit-scrollbar
       border-color: #bbb;
     }
     .el-radio-button__inner:hover {
-      color: #185798;
+      color: var(--c-link);
     }
     .el-radio-button__orig-radio:checked+.el-radio-button__inner {
-      background-color: #185798;
-      border-color: #185798;
+      background-color: var(--c-link);
+      border-color: var(--c-link);
       color: #fff;
       box-shadow: none;
     }

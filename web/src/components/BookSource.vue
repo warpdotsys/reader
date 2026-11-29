@@ -404,15 +404,15 @@ export default {
     font-size: 18px;
     font-weight: 400;
     font-family: -apple-system, "Noto Sans", "Helvetica Neue", Helvetica, "Nimbus Sans L", Arial, "Liberation Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "Source Han Sans CN", "Microsoft YaHei", "Wenquanyi Micro Hei", "WenQuanYi Zen Hei", "ST Heiti", SimHei, "WenQuanYi Zen Hei Sharp", sans-serif;
-    color: #ed4259;
-    border-bottom: 1px solid #ed4259;
+    color: var(--c-primary);
+    border-bottom: 1px solid var(--c-primary);
     width: fit-content;
   }
 
   .title-btn {
     font-size: 14px;
     line-height: 26px;
-    color: #ed4259;
+    color: var(--c-primary);
     cursor: pointer;
 
     .booksource-group-select {
@@ -423,13 +423,13 @@ export default {
     }
     .source-count {
       display: inline-block;
-      color: #606266;
+      color: var(--c-text-secondary);
     }
     span {
       margin-left: 15px;
     }
     &.loading {
-      color: #606266;
+      color: var(--c-text-secondary);
     }
   }
 

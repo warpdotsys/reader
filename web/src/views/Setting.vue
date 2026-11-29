@@ -283,7 +283,7 @@ export default {
 }
 .setting-page.day {
   background: #fff;
-  color: #303133;
+  color: var(--c-text);
 }
 .setting-page.night {
   background: #1c1c1e;

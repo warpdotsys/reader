@@ -891,8 +891,8 @@
   color: #666;
 }
 .night-theme .el-button--primary {
-  background: #185798;
-  border: 1px solid #185798;
+  background: var(--c-link);
+  border: 1px solid var(--c-link);
 }
 .night-theme .el-button--primary:focus,
 .night-theme .el-button--primary:hover {
@@ -902,8 +902,8 @@
 }
 .night-theme .el-input-number__increase,
 .night-theme .el-input-number__decrease {
-  background-color: #909399;
-  border-color: #909399;
+  background-color: var(--c-info);
+  border-color: var(--c-info);
   color: #fff;
 }
 .night-theme .el-checkbox__inner {

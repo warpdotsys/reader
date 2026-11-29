@@ -1140,8 +1140,8 @@ export default {
       color: #666;
   }
   .el-button--primary {
-    background: #185798;
-    border: 1px solid #185798;
+    background: var(--c-link);
+    border: 1px solid var(--c-link);
   }
   .el-button--primary:focus, .el-button--primary:hover {
       background: #2b67bb;
@@ -1149,8 +1149,8 @@ export default {
       color: #FFF;
   }
   .el-input-number__increase, .el-input-number__decrease {
-      background-color: #909399;
-      border-color: #909399;
+      background-color: var(--c-info);
+      border-color: var(--c-info);
       color: #fff;
   }
   .el-checkbox__inner {
