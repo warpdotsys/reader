@@ -2,6 +2,13 @@
   <div class="setting-page" :class="isNight ? 'night' : 'day'">
     <div class="setting-head">
       <span class="title">设置</span>
+      <!-- 这个页面是独立路由，浏览器里「取消」只调 loadConfig（非 Tauri 时
+           直接 return），等于什么都不做；页头又没有返回入口 ——
+           整页成了死胡同，只能靠浏览器后退。 -->
+      <span class="head-back" role="button" tabindex="0"
+        @click="goBack" @keydown.enter.prevent="goBack" @keydown.space.prevent="goBack">
+        <i class="el-icon-arrow-left"></i>返回书架
+      </span>
     </div>
 
     <el-alert
@@ -263,11 +270,16 @@ export default {
       }
     },
 
+    goBack() {
+      this.$router.push({ path: "/" });
+    },
+
     onCancel() {
       if (canTauri()) {
         TAURI().process.relaunch();
       } else {
-        this.loadConfig();
+        // 浏览器里 loadConfig 会直接 return（非 Tauri），点了没反应。返回书架。
+        this.goBack();
       }
     },
   },
@@ -275,6 +287,34 @@ export default {
 </script>
 
 <style scoped>
+.setting-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.head-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  border-radius: var(--radius-pill, 999px);
+  border: 1px solid var(--c-border-soft, rgba(0,0,0,.08));
+  background: var(--c-surface, #f7f8fa);
+  color: var(--c-text-secondary, #606266);
+  font-size: 12.5px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.head-back:hover {
+  background: var(--c-surface-hover, #eef0f4);
+  border-color: var(--c-border, #dcdfe6);
+  color: var(--c-text, #303133);
+}
+
 .setting-page {
   padding: 20px 24px 40px;
   min-height: 100vh;
