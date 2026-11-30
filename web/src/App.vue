@@ -1184,6 +1184,22 @@ export default {
   border-color: var(--c-border);
 }
 
+/* 表格表头：Element 默认 #909399，在白底上只有 2.8:1，
+   而表头是要被扫读的，提到次要文字色并加粗一档 */
+.el-table th > .cell {
+  color: var(--c-text-secondary);
+  font-weight: 600;
+}
+
+.el-table td > .cell {
+  color: var(--c-text);
+}
+
+/* 空数据提示同样偏淡 */
+.el-table__empty-text {
+  color: var(--c-text-tertiary);
+}
+
 /* ------------------------------------------------------------------ */
 /* Element UI 圆角统一                                                  */
 /*                                                                     */
@@ -2462,11 +2478,37 @@ body {
   float: right;
 }
 .custom-dialog-title {
+  /* 原来是一排 15px 裸文字，没有底色和圆角，跟新外壳的胶囊语言脱节。
+     这个类被书源管理、登录注册切换等多处共用，一次改全部统一。 */
   .span-btn {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 26px;
+    padding: 0 10px;
+    margin-left: 8px;
+    box-sizing: border-box;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--c-border-soft);
+    background-color: var(--c-surface);
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1;
+    color: var(--c-text-secondary);
     cursor: pointer;
-    font-size: 15px;
-    margin-right: 10px;
+    white-space: nowrap;
+    transition: background-color 0.14s ease, color 0.14s ease,
+      border-color 0.14s ease, transform 0.1s ease;
+  }
+
+  .span-btn:hover {
+    background-color: var(--c-surface-hover);
+    border-color: var(--c-border);
+    color: var(--c-text);
+  }
+
+  .span-btn:active {
+    transform: scale(0.96);
   }
 }
 </style>
