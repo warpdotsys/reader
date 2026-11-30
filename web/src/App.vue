@@ -1238,6 +1238,11 @@ export default {
 #app .el-dialog {
   border-radius: var(--radius-lg);
   overflow: hidden;
+  /* 弹窗宽度都是组件里写死的（500 / 750 / 1000...），不随视口收口。
+     实测 767px 视口下授权管理是 750 宽（两侧各剩 8px），
+     书源管理的 1000 宽会直接溢出。这里统一加一个上限。 */
+  max-width: calc(100vw - 32px);
+  box-sizing: border-box;
 }
 
 #app .el-popover,
