@@ -1349,13 +1349,13 @@ export default {
   }
 
   .span-item {
-    border: 1px solid var(--c-border);
-    background: rgba(45, 45, 45, 0.5);
+    border: 1px solid var(--c-border-soft);
+    background: var(--c-surface);
   }
 
   >>>.resize {
-    border: 1px solid var(--c-border);
-    background: rgba(45, 45, 45, 0.5);
+    border: 1px solid var(--c-border-soft);
+    background: var(--c-surface);
 
     b {
       border-right: 1px solid var(--c-border);
@@ -1377,14 +1377,16 @@ export default {
     color: rgba(255, 255, 255, 0.2);
   }
 
+  /* 原来这里是「白底上的白」+ 10% 黑描边，几乎看不出边界。
+     --c-surface / --c-border-soft 会随主题翻转，日夜都不用各写一份。 */
   .span-item {
-    background: rgba(255, 255, 255, 0.5);
-    border: 1px solid rgba(0, 0, 0, 0.1);
+    background: var(--c-surface);
+    border: 1px solid var(--c-border-soft);
   }
 
   >>>.resize {
-    border: 1px solid var(--c-border);
-    background: rgba(255, 255, 255, 0.5);
+    border: 1px solid var(--c-border-soft);
+    background: var(--c-surface);
 
     b {
       border-right: 1px solid var(--c-border);
