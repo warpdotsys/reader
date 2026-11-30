@@ -843,6 +843,7 @@ const BookColumn = {
           </el-image>
         </div>
         <div class="name"> {{ book.name }} </div>
+        <div class="author" v-if="book.author">{{ book.author }}</div>
         <div class="book-operation">
           <i
             class="el-icon-close"
@@ -4811,11 +4812,8 @@ export default {
     transition: none;
   }
 }
-</style>
-<style>
-.navigation-hidden {
-  margin-left: -260px;
-}
+
+
 .navigation-in {
   margin-left: 0px;
   transition: margin-left 0.3s;
@@ -5244,4 +5242,125 @@ export default {
   border-bottom: 1px dashed var(--c-border-soft);
 }
 
+</style><style>
+
+/* ==================================================================
+   书架网格：书封按 v3 的做法重做
+     3:4 比例、左侧薄右侧厚的书脊圆角、四层阴影、
+     书脊暗边 + 斜向受光 + 上下渐暗 + 噪点、hover 抬起并轻微旋转
+   ================================================================== */
+
+.wrapper .book[style*="--book-item-width"] .cover-img {
+  position: relative;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 4;
+  border-radius: 3px 6px 6px 3px;
+  overflow: hidden;
+  isolation: isolate;
+  box-shadow:
+    0 1px 2px rgba(20, 22, 26, 0.22),
+    0 6px 16px -2px rgba(20, 22, 26, 0.2),
+    0 14px 34px -8px rgba(20, 22, 26, 0.24),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  transition: transform 0.24s cubic-bezier(0.34, 1.2, 0.64, 1),
+    box-shadow 0.24s ease;
+}
+
+.wrapper .book[style*="--book-item-width"] .cover-img .cover {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* 书脊暗边 + 斜向受光 + 上下渐暗 */
+.wrapper .book[style*="--book-item-width"] .cover-img::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.42) 0%,
+      rgba(0, 0, 0, 0.16) 3.5%,
+      rgba(255, 255, 255, 0.05) 6%,
+      transparent 9%
+    ),
+    linear-gradient(100deg, rgba(255, 255, 255, 0.1) 0%, transparent 24%),
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.07) 0%,
+      transparent 12%,
+      transparent 84%,
+      rgba(0, 0, 0, 0.22) 100%
+    );
+}
+
+/* 纸张噪点 */
+.wrapper .book[style*="--book-item-width"] .cover-img::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0.16;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@media (hover: hover) {
+  .wrapper .book[style*="--book-item-width"]:hover .cover-img {
+    transform: translateY(-6px) rotate(-0.4deg);
+    box-shadow:
+      0 2px 4px rgba(20, 22, 26, 0.2),
+      0 14px 30px -4px rgba(20, 22, 26, 0.26),
+      0 28px 60px -14px rgba(20, 22, 26, 0.34),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  }
+}
+
+.wrapper .book[style*="--book-item-width"]:active .cover-img {
+  transform: translateY(-2px) scale(0.985);
+  transition-duration: 60ms;
+}
+
+/* 书名：左对齐，跟 v3 一致（原来是居中 14px 粗体） */
+.wrapper .book[style*="--book-item-width"] .name {
+  text-align: left;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.32;
+  letter-spacing: -0.008em;
+  max-height: none;
+  margin-top: 8px;
+  padding: 0 1px;
+  -webkit-line-clamp: 2;
+}
+
+/* 作者行 */
+.wrapper .book[style*="--book-item-width"] .author {
+  margin-top: 3px;
+  padding: 0 1px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--c-text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wrapper .book[style*="--book-item-width"] .cover-img {
+    transition: none;
+  }
+  .wrapper .book[style*="--book-item-width"]:hover .cover-img {
+    transform: none;
+  }
+}
+
+.navigation-hidden {
+  margin-left: -260px;
+}
 </style>

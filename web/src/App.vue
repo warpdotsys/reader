@@ -1948,67 +1948,48 @@ body .lang {
   position: absolute;
   inset: 0;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
-  padding: 8px 2px;
+  padding: 10px 4px;
   box-sizing: border-box;
   overflow: hidden;
-
-  /* 书脊在最左（深），受光偏左（亮），右边再压回去 —— 模拟圆柱书脊的明暗 */
-  background:
-    linear-gradient(
-      90deg,
-      rgba(0, 0, 0, 0.52) 0%,
-      rgba(0, 0, 0, 0.18) 4%,
-      rgba(255, 255, 255, 0.06) 7%,
-      rgba(255, 255, 255, 0.02) 38%,
-      rgba(0, 0, 0, 0.07) 72%,
-      rgba(0, 0, 0, 0.34) 100%
-    ),
-    linear-gradient(165deg, #3d3128 0%, #2a211a 55%, #1e1813 100%);
+  /* 克制的暖深色，不再用大块褐色渐变 —— 网格视图里封面有 243px 宽，
+     高饱和的褐色铺满整张会压过其它所有元素。 */
+  background: linear-gradient(158deg, #23201c 0%, #1a1815 100%);
+  /* 左侧一道书脊：暗线 + 极细亮边 */
+  box-shadow:
+    inset 3px 0 0 rgba(0, 0, 0, 0.38),
+    inset 4px 0 0 rgba(255, 255, 255, 0.045);
 }
 
-/* 细噪点：两层极细的纹理叠加，模拟布面书封 */
+/* 细噪点：布面质感，压到几乎看不见 */
 .cover-fallback::after {
   content: '';
   position: absolute;
   inset: 0;
+  opacity: 0.5;
   background-image:
-    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.022) 0 1px, transparent 1px 2px),
-    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.02) 0 1px, transparent 1px 3px);
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 2px),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.016) 0 1px, transparent 1px 3px);
   pointer-events: none;
 }
 
-/* 烫金字 */
 .cover-fallback .cf-title {
   writing-mode: vertical-rl;
   text-orientation: upright;
   font-family: "Songti SC", "STSong", "Noto Serif CJK SC",
     "Source Han Serif SC", "SimSun", serif;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: 0.12em;
-  color: #d9c49a;
-  /* 三层：下方一道实影模拟压印，外围一圈暖光模拟反光，上方一道极亮边 */
-  text-shadow:
-    0 1px 0 rgba(0, 0, 0, 0.65),
-    0 0 7px rgba(217, 196, 154, 0.2),
-    0 -1px 0 rgba(255, 238, 200, 0.14);
-  max-height: 86px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.24;
+  letter-spacing: 0.1em;
+  color: rgba(226, 214, 192, 0.8);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+  max-height: 78%;
   overflow: hidden;
   position: relative;
   z-index: 1;
-  /* 竖排时 writing-mode 默认允许折列 —— 15 字的长书名会被折成 3 窄列
-     （实测宽度从 14px 涨到 43px），挤在一起很难看。
-     nowrap 强制单列，超出部分被上面的 overflow:hidden 裁掉，
-     真书脊上长书名也是这么截断的。 */
   white-space: nowrap;
-}
-
-/* 网格视图的封面更大，字可以放大一点 */
-.el-image.cover .cover-fallback .cf-title {
-  font-size: 12px;
 }
 
 /* 减弱动态的偏好下这一块本来就无动画，无需额外处理；
