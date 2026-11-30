@@ -31,7 +31,7 @@
         @click.stop="toogleNight" @keydown.enter.prevent="toogleNight" @keydown.space.prevent="toogleNight">
         <i class="el-icon-moon" v-if="!isNight" aria-hidden="true"></i><i class="el-icon-sunny" v-else aria-hidden="true"></i>
       </div>
-      <a class="rail-action" href="https://github.com/warpdotsys/reader-dev" target="_blank" title="GitHub" aria-label="GitHub">
+      <a class="rail-action" href="https://github.com/warpdotsys/reader" target="_blank" title="GitHub" aria-label="GitHub">
         <img v-if="isNight" :src="require('../assets/imgs/github.png')" alt="" /><img v-else :src="require('../assets/imgs/github2.png')" alt="" />
       </a>
     </nav>

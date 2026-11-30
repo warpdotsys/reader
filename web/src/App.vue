@@ -2146,9 +2146,12 @@ body .lang {
 
 </style>
 <style lang="stylus">
-.popper-component {
-  top: 0 !important;
-}
+/* 注意：这里原来有一条 `.popper-component { top: 0 !important }`，
+   给全站所有浮窗强制 top:0 —— 结果触发控件在底栏（y≈855）时，
+   浮窗也会被钉到屏幕顶端，出现「点底部的目录、面板却弹在右上角」。
+   移动端真正需要的前面板布局在下面的 .mini-interface 块里已经完整定义
+   （top/left/width 100vw/margin 0），所以全局这条是多余且有害的，移除。
+   Element 自己会按 placement 计算 top。 */
 .code-editor {
   max-height: calc(var(--vh, 1vh) * 80 - 54px - 60px - 66px);
   overflow-y: auto;
