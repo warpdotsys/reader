@@ -1240,6 +1240,27 @@ body .el-tag {
   border-radius: var(--radius-sm);
 }
 
+/* el-alert 之前压根没注册（Setting.vue 用了但 plugins/element.js 里没引），
+   补注册后用的是 Element 默认的 4px 圆角 + 灰底，对齐到全站语言。 */
+/* Element 的 .el-alert--info.is-light 是 (0,2,0)，压过 body .el-alert 的 (0,1,1)。
+   加回 .is-light 到 (0,2,1) 才盖得住。 */
+body .el-alert,
+body .el-alert.is-light {
+  border-radius: var(--radius-lg);
+  background-color: var(--c-surface);
+  border: 1px solid var(--c-border-soft);
+  color: var(--c-text);
+}
+
+body .el-alert .el-alert__title {
+  color: var(--c-text);
+  font-weight: 600;
+}
+
+body .el-alert .el-alert__description {
+  color: var(--c-text-secondary);
+}
+
 /* 注意：这里**不能**加 #app 前缀。WebviewLogin 这类对话框用的是
    append-to-body，挂在 body 上而不是 #app 里 —— 加了前缀就匹配不到，
    实测它的 900px 宽度会溢出 767 视口（max-width 算出来是 none）。 */

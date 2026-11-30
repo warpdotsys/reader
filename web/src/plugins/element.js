@@ -1,5 +1,6 @@
 import Vue from "vue";
 import {
+  Alert,
   Button,
   Divider,
   MessageBox,
@@ -38,6 +39,7 @@ import {
   DropdownMenu
 } from "element-ui";
 
+Vue.use(Alert);
 Vue.use(Button);
 Vue.use(Divider);
 Vue.use(Breadcrumb);
