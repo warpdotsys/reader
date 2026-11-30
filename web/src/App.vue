@@ -526,7 +526,12 @@ export default {
     autoTheme(val) {
       this.autoSetTheme(val);
     },
-    miniInterface() {
+    /* 原来这里写的是 miniInterface()，但 App.vue 里**没有**这个 computed，
+       watcher 监视的是一个不存在的属性，永远不会触发。
+       结果 body 上的 .mini-interface 类只在 beforeMount 时加过一次
+       （那时 store 还没从缓存同步完），而「手机模式」正是靠这个类
+       强制移动端布局 —— 宽屏下切过去什么都不变。 */
+    "$store.state.miniInterface"() {
       this.setMiniInterfaceClass();
     },
     connected(val) {

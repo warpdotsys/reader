@@ -4910,6 +4910,80 @@ export default {
   }
 }
 
+/* 手机模式：config.pageMode === "手机模式" 时给 body 加 .mini-interface，
+   强制移动端布局。上面那批规则只写在 @media (max-width: 750px) 里，
+   宽屏下切「手机模式」不会有任何变化（实测 767px 下正文宽度、字号全不变）。
+   这里把同一批规则按 body.mini-interface 前缀再写一份。 */
+body.mini-interface .index-wrapper {
+    flex-direction: column;
+}
+body.mini-interface .nav-rail {
+    display: none;
+}
+body.mini-interface .panel-head {
+    padding: 18px 16px 12px;
+}
+body.mini-interface .panel-stats,
+body.mini-interface .panel-body {
+    padding-left: 16px;
+    padding-right: 16px;
+}
+body.mini-interface .panel-heading h2 {
+    font-size: 19px;
+}
+body.mini-interface .panel-heading p {
+    display: none;
+}
+body.mini-interface .panel-stats {
+    padding: 12px 16px 0;
+    gap: 8px;
+}
+body.mini-interface .stat {
+    flex: 1 1 40%;
+    padding: 10px 12px;
+}
+body.mini-interface .stat-num {
+    font-size: 17px;
+}
+body.mini-interface .panel-body {
+    padding: 12px 16px 32px;
+}
+body.mini-interface .tabbar {
+    display: flex;
+    flex: 0 0 54px;
+    height: 54px;
+    width: 100%;
+    background-color: var(--c-bg-soft);
+    border-top: 1px solid var(--c-border-soft);
+    padding-bottom: constant(safe-area-inset-bottom);
+    padding-bottom: env(safe-area-inset-bottom);
+    box-sizing: content-box;
+}
+body.mini-interface .tbi {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    font-size: 10px;
+    color: var(--c-text-secondary);
+    cursor: pointer;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+body.mini-interface .tbi i {
+    font-size: 17px;
+    line-height: 1;
+}
+body.mini-interface .tbi.on {
+    color: var(--c-primary-text);
+    font-weight: 600;
+}
+body.mini-interface .tbi:active {
+    transform: scale(0.94);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rail-item,
   .rail-action,
