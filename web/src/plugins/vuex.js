@@ -60,7 +60,11 @@ export default new Vuex.Store({
     autoPlay: false,
     failureIncludeTimeout: false,
     failureBookSource: [],
-    bookGroupList: [],
+    /* 内置分组（全部/本地/音频/未分组/更新错误）默认就要在。
+       原来这里是空数组，只靠 setBookGroupList 在 /getBookGroups 成功时
+       把它们并进来 —— 接口一失败或超时，书架顶部的分组 tab 整个消失，
+       用户连「全部」都没得选（实测这台机器上就因为接口超时出现过）。 */
+    bookGroupList: builtInBookGroup.map(v => ({ ...v })),
     rssSourceList: [],
     shelfConfig: { ...settings.shelfConfig },
     showImageViewer: false,
