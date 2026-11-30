@@ -1841,14 +1841,15 @@ export default {
       ).catch(() => {});
     },
     toTop(interval) {
-      if (this.$store.state.miniInterface) {
-        this.scrollContent(
-          -(document.documentElement.scrollTop || document.body.scrollTop),
-          interval
-        );
-      } else {
-        jump(this.$refs.top, { duration: interval });
-      }
+      /* 原实现非简洁模式走 jump(this.$refs.top)，而 $refs.top 是旧的
+         `.chapter .top-bar` —— 它已经被新顶栏取代并设为 display:none，
+         jump 到一个不渲染的元素不会滚动，「跳到顶部」直接失效。
+         两种模式都改用 scrollContent 直接滚文档（它就是滚
+         documentElement.scrollTop），不再依赖那个被隐藏的 ref。 */
+      this.scrollContent(
+        -(document.documentElement.scrollTop || document.body.scrollTop),
+        interval
+      );
     },
     toBottom(interval) {
       jump(this.$refs.bottom, { duration: interval });
@@ -3241,7 +3242,19 @@ export default {
       }
     },
     getFirstParagraphPos() {
-      return this.$refs.top.getBoundingClientRect();
+      /* 旧实现在这里取 .top-bar 的位置。但 .top-bar 已经被新顶栏取代并
+         设为 display:none —— 隐藏元素的 getBoundingClientRect 全是 0，
+         mini 模式下书签定位会少掉一个顶栏高度。隐藏时回退到新的 .rbar。 */
+      const el = this.$refs.top;
+      const rect = el ? el.getBoundingClientRect() : null;
+      if (rect && rect.height > 0) {
+        return rect;
+      }
+      const rbar = this.$el ? this.$el.querySelector(".rbar") : null;
+      if (rbar) {
+        return rbar.getBoundingClientRect();
+      }
+      return rect || { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 };
     },
     captureScrollAnchor() {
       if (
