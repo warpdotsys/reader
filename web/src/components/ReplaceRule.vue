@@ -60,7 +60,7 @@
     <div slot="footer" class="dialog-footer">
       <div>
         <el-button
-          type="primary"
+          plain
           size="medium"
           class="float-left"
           @click="deleteReplaceRules"
@@ -68,7 +68,7 @@
           <span v-if="localSelection.length"> ({{ localSelection.length }})</span></el-button
         >
         <el-button
-          type="primary"
+          plain
           size="medium"
           class="float-left"
           @click="uploadFile"

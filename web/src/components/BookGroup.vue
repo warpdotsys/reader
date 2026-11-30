@@ -81,7 +81,7 @@
         >添加分组</el-button
       >
       <el-button
-        type="primary"
+        plain
         size="medium"
         class="float-left"
         @click="saveOrder()"
