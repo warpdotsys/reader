@@ -133,7 +133,7 @@
     <div slot="footer" class="dialog-footer">
       <div>
         <el-button
-          type="primary"
+          plain
           size="medium"
           class="float-left"
           @click="deleteUserList"
@@ -142,14 +142,14 @@
           ></el-button
         >
         <el-button
-          type="primary"
+          plain
           size="medium"
           class="float-left"
           @click="deleteUserBookSource"
           >使用默认书源</el-button
         >
         <el-button
-          type="primary"
+          plain
           size="medium"
           class="float-left"
           @click="clearInactiveUser()"
