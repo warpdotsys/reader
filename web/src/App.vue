@@ -2242,6 +2242,49 @@ body {
   background-color: var(--c-bg);
 }
 
+/* ------------------------------------------------------------------
+   确认框（el-message-box）
+   所有 "确认删除 / 是否保存" 都用它。原来：
+     圆角 4px（对话框是 10px，不一致）
+     标题 18px/400 + #8a8f98（比正文大却更淡）
+     按钮 3px 圆角
+     主按钮是 Element 默认的蓝 #4d9fe0（全站主色是红 #ed4259）
+   ------------------------------------------------------------------ */
+.el-message-box {
+  border-radius: var(--radius-lg);
+  padding: 20px;
+}
+
+.el-message-box__title {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--c-text);
+}
+
+.el-message-box__message {
+  color: var(--c-text-secondary);
+}
+
+.el-message-box__headerbtn:hover .el-message-box__close {
+  color: var(--c-text);
+}
+
+.el-message-box__btns .el-button {
+  border-radius: var(--radius-md);
+}
+
+.el-message-box__btns .el-button--primary {
+  background-color: var(--c-primary);
+  border-color: var(--c-primary);
+  color: #fff;
+}
+
+.el-message-box__btns .el-button--primary:hover {
+  background-color: var(--c-primary-hover);
+  border-color: var(--c-primary-hover);
+}
+
 .night-theme {
   background-color: var(--c-bg-elevated);
 
@@ -2249,7 +2292,7 @@ body {
     background: var(--c-bg-elevated);
     border: 1px solid var(--c-border);
     .el-message-box__title {
-      color: var(--c-text-tertiary);
+      color: var(--c-text);
     }
     .el-message-box__content {
       color: var(--c-text-tertiary);
@@ -2273,13 +2316,16 @@ body {
   .el-button.is-disabled, .el-button.is-disabled:focus, .el-button.is-disabled:hover {
       color: var(--c-text-tertiary);
   }
+  /* 主按钮原来用的是 --c-link（蓝色 #4d9fe0），而全站主色是
+     --c-primary（红 #ed4259）。结果夜间弹出的确认框里「保存」是蓝的，
+     和别处的红按钮对不上。统一回品牌色。 */
   .el-button--primary {
-    background: var(--c-link);
-    border: 1px solid var(--c-link);
+    background: var(--c-primary);
+    border: 1px solid var(--c-primary);
   }
   .el-button--primary:focus, .el-button--primary:hover {
-      background: var(--c-link);
-      border-color: var(--c-link);
+      background: var(--c-primary-hover);
+      border-color: var(--c-primary-hover);
       color: var(--c-text-inverse);
   }
   .el-input-number__increase, .el-input-number__decrease {
