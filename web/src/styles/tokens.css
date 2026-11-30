@@ -131,6 +131,8 @@
   --c-bg: #ffffff;
   --c-bg-soft: #f7f7f7;
   --c-bg-elevated: #ffffff;
+  --c-surface: #f7f8fa;
+  --c-surface-hover: #eef0f4;
   --c-bg-mask: rgba(0, 0, 0, 0.5);
 
   /* 边框 */
@@ -183,6 +185,8 @@
   --c-bg: #08090a;
   --c-bg-soft: #0f1011;
   --c-bg-elevated: #191a1b;
+  --c-surface: rgba(255, 255, 255, 0.028);
+  --c-surface-hover: rgba(255, 255, 255, 0.06);
   --c-bg-mask: rgba(4, 5, 6, 0.78);
 
   /* 描边改成半透明白：结构线存在但不抢眼，是 Linear 的关键手法。
@@ -245,6 +249,8 @@
   --c-bg: #ffffff;
   --c-bg-soft: #f2f2f2;
   --c-bg-elevated: #ffffff;
+  --c-surface: #ffffff;
+  --c-surface-hover: #f2f2f2;
   --c-bg-mask: rgba(0, 0, 0, 0.7);
 
   /* 边框加粗到 2px，否则在灰阶上几乎看不见 */
@@ -304,6 +310,8 @@
   --c-bg: #000000;
   --c-bg-soft: #0d0d0d;
   --c-bg-elevated: #000000;
+  --c-surface: #0a0a0a;
+  --c-surface-hover: #1a1a1a;
 
   --c-border: #ffffff;
   --c-border-strong: #ffffff;

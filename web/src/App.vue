@@ -1148,12 +1148,40 @@ export default {
   outline-offset: 2px;
 }
 .el-dialog .el-dialog__header {
-  padding: 20px 40px 10px 20px;
+  padding: 18px 44px 12px 20px;
+  border-bottom: 1px solid var(--c-border-soft);
 }
 .el-dialog__header .el-dialog__headerbtn {
   margin: 0;
-  font-size: 22px;
+  font-size: 20px;
   line-height: 24px;
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  color: var(--c-text-tertiary);
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+.el-dialog__header .el-dialog__headerbtn:hover {
+  background-color: var(--c-surface-hover);
+  color: var(--c-text);
+}
+
+/* 标题：18px/400 太弱，跟面板的 19px/600 对齐 */
+.el-dialog__header .el-dialog__title {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--c-text);
+}
+
+/* 对话框里的输入框在浅色底上几乎没有边界（实测边框 #dcdfe6 但只有 1px
+   且没有内阴影），给一个可读的表面色 */
+.el-dialog .el-input__inner {
+  background-color: var(--c-surface);
+  border-color: var(--c-border);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1489,7 +1517,11 @@ export default {
 
 /* 模态遮罩：iOS 的标准做法是背景虚化 + 压暗，而不是单纯压暗 */
 .v-modal {
-  background: var(--material-heavy-bg);
+  /* Element 自带的 `.v-modal{background:#000;opacity:.5}` 优先级更高，
+     实测 --material-heavy-bg 在元素上能解析出 rgba(20,22,26,.55)，
+     但 background 的计算值仍是纯黑 rgb(0,0,0) —— 结果对话框一弹出来
+     背后整片实心黑。这里必须 !important 才压得住。 */
+  background: var(--material-heavy-bg) !important;
   backdrop-filter: blur(var(--material-heavy-blur));
   -webkit-backdrop-filter: blur(var(--material-heavy-blur));
   opacity: 1 !important;
@@ -1953,13 +1985,13 @@ body .lang {
   padding: 10px 4px;
   box-sizing: border-box;
   overflow: hidden;
-  /* 克制的暖深色，不再用大块褐色渐变 —— 网格视图里封面有 243px 宽，
-     高饱和的褐色铺满整张会压过其它所有元素。 */
-  background: linear-gradient(158deg, #23201c 0%, #1a1815 100%);
+  /* 默认（白天）：暖纸色卡片，和日间阅读主题的 #eadfca 一系。
+     夜间在下面的 .night-theme 里覆盖成深色。 */
+  background: linear-gradient(158deg, #f5eee3 0%, #e7ddcc 100%);
   /* 左侧一道书脊：暗线 + 极细亮边 */
   box-shadow:
-    inset 3px 0 0 rgba(0, 0, 0, 0.38),
-    inset 4px 0 0 rgba(255, 255, 255, 0.045);
+    inset 3px 0 0 rgba(0, 0, 0, 0.16),
+    inset 4px 0 0 rgba(255, 255, 255, 0.55);
 }
 
 /* 细噪点：布面质感，压到几乎看不见 */
@@ -1983,8 +2015,8 @@ body .lang {
   font-weight: 500;
   line-height: 1.24;
   letter-spacing: 0.1em;
-  color: rgba(226, 214, 192, 0.8);
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+  color: rgba(62, 50, 34, 0.82);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6);
   max-height: 78%;
   overflow: hidden;
   position: relative;
@@ -1994,6 +2026,19 @@ body .lang {
 
 /* 减弱动态的偏好下这一块本来就无动画，无需额外处理；
    但高对比度模式下把烫金换成纯白，保证能读清 */
+/* 夜间：回退封面用深色卡片 + 浅字 */
+.night-theme .cover-fallback {
+  background: linear-gradient(158deg, #23201c 0%, #1a1815 100%);
+  box-shadow:
+    inset 3px 0 0 rgba(0, 0, 0, 0.38),
+    inset 4px 0 0 rgba(255, 255, 255, 0.045);
+}
+
+.night-theme .cover-fallback .cf-title {
+  color: rgba(226, 214, 192, 0.8);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+}
+
 @media (prefers-contrast: more) {
   .cover-fallback {
     background: #1a1512;
@@ -2169,6 +2214,13 @@ body .lang {
     max-height: calc(var(--vh, 1vh) * 100 - 54px - 40px - 66px);
   }
 }
+/* 白天没有等效的 .night-theme 规则，页面背景一直是透明的，
+   全靠浏览器默认白撑着（实测 body 的 backgroundColor 是 rgba(0,0,0,0)）。
+   这里给一个显式的基础底色，夜间再由 .night-theme 覆盖。 */
+body {
+  background-color: var(--c-bg);
+}
+
 .night-theme {
   background-color: var(--c-bg-elevated);
 

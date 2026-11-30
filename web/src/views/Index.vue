@@ -4237,7 +4237,7 @@ export default {
   padding: 14px 5px 10px;
   box-sizing: border-box;
   background-color: var(--c-bg-soft);
-  border-right: 1px solid rgba(255, 255, 255, 0.055);
+  border-right: 1px solid var(--c-border-soft);
   z-index: 20;
 }
 
@@ -4368,7 +4368,7 @@ export default {
   z-index: 5;
   padding: 26px 32px 16px;
   background-color: var(--c-bg);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.055);
+  border-bottom: 1px solid var(--c-border-soft);
 }
 
 /* 内层容器负责居中，底色和分隔线仍然通栏。
@@ -4523,10 +4523,10 @@ export default {
 }
 
 .group-card {
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--c-border-soft);
   border-radius: 14px;
   /* 关键：不是实色面板，是叠在近黑画布上的一层极淡白 */
-  background-color: rgba(255, 255, 255, 0.028);
+  background-color: var(--c-surface);
   overflow: hidden;
 }
 
@@ -4539,7 +4539,7 @@ export default {
   padding: 9px 14px;
   box-sizing: border-box;
   border: 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.055);
+  border-top: 1px solid var(--c-border-soft);
   background: transparent;
   text-align: left;
   font: inherit;
@@ -4556,11 +4556,11 @@ export default {
 }
 
 .row-act:hover {
-  background-color: rgba(255, 255, 255, 0.035);
+  background-color: var(--c-surface-hover);
 }
 
 .row-act:active {
-  background-color: rgba(255, 255, 255, 0.06);
+  background-color: var(--c-surface-hover);
 }
 
 .row-act:focus-visible {
@@ -4576,8 +4576,8 @@ export default {
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  background-color: var(--c-surface);
+  border: 1px solid var(--c-border-soft);
   color: var(--c-text-secondary);
   font-size: 15px;
 }
@@ -5386,8 +5386,8 @@ export default {
   margin: 0 0 0 6px !important;
   box-sizing: border-box;
   border-radius: 999px !important;
-  border: 1px solid rgba(255, 255, 255, 0.07) !important;
-  background-color: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--c-border-soft) !important;
+  background-color: var(--c-surface-hover);
   font-size: 12.5px;
   line-height: 1;
   font-weight: 500;
@@ -5400,8 +5400,8 @@ export default {
 }
 
 .shelf-title .title-btn:hover {
-  background-color: rgba(255, 255, 255, 0.07);
-  border-color: rgba(255, 255, 255, 0.12);
+  background-color: var(--c-surface-hover);
+  border-color: var(--c-border);
   color: var(--c-text);
 }
 
