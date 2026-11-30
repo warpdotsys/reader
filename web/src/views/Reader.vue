@@ -1852,7 +1852,18 @@ export default {
       );
     },
     toBottom(interval) {
-      jump(this.$refs.bottom, { duration: interval });
+      /* 和 toTop 同一个坑：原来 jump(this.$refs.bottom)，而 $refs.bottom
+         指向的元素在当前布局下没有可滚动的几何信息，实测点了完全不动
+         （scrollY 一直是 0，页面 maxY 是 3291）。
+         改成按文档高度算一个位移交给 scrollContent。 */
+      const doc = document.documentElement;
+      const max =
+        Math.max(doc.scrollHeight, document.body.scrollHeight) -
+        window.innerHeight;
+      const current = doc.scrollTop || document.body.scrollTop;
+      const delta = Math.max(0, max - current);
+      if (delta <= 0) return;
+      this.scrollContent(delta, interval);
     },
     toNextChapter(onError) {
       if (
