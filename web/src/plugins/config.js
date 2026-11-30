@@ -37,7 +37,11 @@ const defaultDayConfig = {
   lineHeight: 1.8, // 行高
   paragraphSpace: 0.2, // 段间距
   autoReadingMethod: "像素滚动",
-  autoReadingPixel: 1,
+  /* 像素滚动模式下每 autoReadingLineTime 毫秒滚这么多像素。
+     原来是 1 —— 1000ms 滚 1px，等于 1px/秒，一屏 900px 要滚 15 分钟，
+     对任何新用户这个功能都等于不可用。调到 10（约 90 秒一屏），
+     用户仍可在阅读设置里按 5 为步长继续调。 */
+  autoReadingPixel: 10,
   autoReadingLineTime: 1000,
   pageMode: "自适应",
   selectionAction: "操作弹窗",
@@ -80,7 +84,11 @@ const defaultNightConfig = {
   lineHeight: 1.8, // 行高
   paragraphSpace: 0.2, // 段间距
   autoReadingMethod: "像素滚动",
-  autoReadingPixel: 1,
+  /* 像素滚动模式下每 autoReadingLineTime 毫秒滚这么多像素。
+     原来是 1 —— 1000ms 滚 1px，等于 1px/秒，一屏 900px 要滚 15 分钟，
+     对任何新用户这个功能都等于不可用。调到 10（约 90 秒一屏），
+     用户仍可在阅读设置里按 5 为步长继续调。 */
+  autoReadingPixel: 10,
   autoReadingLineTime: 1000,
   pageMode: "自适应",
   selectionAction: "操作弹窗",
