@@ -4142,6 +4142,34 @@ export default {
       this.showContentMatchParagraph(bookmark.bookText);
     },
     readOriginal() {
+      /* 原来这个方法**只有 PDF 分支**：普通文本章节点「查看原文」
+         直接掉到函数末尾，什么都不发生（也不报错）。
+         非 PDF 时打开源站上的当前这一章 —— 目录项里有 url / baseUrl，
+         拼一下就能得到原始地址。 */
+      if (!(this.isPdf && this.$store.getters.readingBook.originName)) {
+        const book = this.$store.getters.readingBook || {};
+        const catalog = book.catalog || [];
+        const cur = catalog[book.index] || {};
+        let target = "";
+        try {
+          if (cur.url) {
+            target = new URL(
+              cur.url,
+              cur.baseUrl || book.bookUrl || window.location.href
+            ).href;
+          } else {
+            target = book.bookUrl || "";
+          }
+        } catch (error) {
+          target = book.bookUrl || "";
+        }
+        if (target) {
+          window.open(target, "__blank");
+        } else {
+          this.$message.info("这本书没有可打开的原文地址");
+        }
+        return;
+      }
       if (this.isPdf && this.$store.getters.readingBook.originName) {
         if (
           this.$store.getters.readingBook.originName.indexOf("localStore") >= 0 ||
