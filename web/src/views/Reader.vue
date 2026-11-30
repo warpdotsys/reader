@@ -135,7 +135,7 @@
         </div>
       </div>
     </div>
-    <div class="read-bar" :style="rightBarTheme">
+    <div class="read-bar read-bar-main" :style="rightBarTheme">
       <div class="float-btn-zone">
         <div class="float-left-btn-zone">
           <div
@@ -317,7 +317,7 @@
         </div>
       </div>
     </div>
-    <div class="read-bar" :style="readBarTheme">
+    <div class="read-bar read-bar-panel" :style="readBarTheme">
       <div class="reader-bar-inner">
         <div class="operate-bar">
           <div class="close-btn" @click="exitRead">
@@ -5170,36 +5170,41 @@ export default {
 
 /* ==================================================================
    阅读页骨架：按 v3 原型的结构重排
-     · 顶栏：横向，全宽，毛玻璃
-     · 底栏：横向，全宽，图标 + 文字
-     · 两侧竖排浮动条全部取消
+     顶栏（横向通栏）+ 居中正文 + 底栏（横向通栏）
 
-   只改容器的方向和定位，里面的按钮和它们的 @click 一个没动。
+   注意：原样式是嵌套在 .chapter-wrapper 下的，编译出来是
+   `.chapter-wrapper .tool-bar`。这里必须带同样的前缀，否则特异性不够，
+   flex-direction / left / width 全会被旧规则压掉。
    ================================================================== */
 
-/* ---------- 顶栏 ---------- */
-.tool-bar {
-  top: 0;
-  left: 0;
-  right: 0;
+.chapter-wrapper .tool-bar {
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: auto !important;
+  margin: 0 !important;
+  transform: none !important;
   width: 100%;
   padding: 0;
   padding-top: constant(safe-area-inset-top);
   padding-top: env(safe-area-inset-top);
   transform: none;
-  display: flex;
-  justify-content: center;
-  background-color: rgba(8, 9, 10, 0.82);
+  display: block;
+  background-color: rgba(8, 9, 10, 0.84);
   -webkit-backdrop-filter: blur(24px) saturate(180%);
   backdrop-filter: blur(24px) saturate(180%);
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 
-.tool-bar .tools {
+.chapter-wrapper .tool-bar .tools {
   flex-direction: row;
   align-items: center;
+  justify-content: center;
   gap: 2px;
+  width: 100%;
+  height: auto;
   padding: 6px 10px;
+  box-sizing: border-box;
   background: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -5208,7 +5213,7 @@ export default {
   box-shadow: none;
 }
 
-.tool-bar .tools .tool-icon {
+.chapter-wrapper .tool-bar .tools .tool-icon {
   width: auto;
   min-width: 54px;
   height: 40px;
@@ -5217,21 +5222,72 @@ export default {
   gap: 3px;
 }
 
-.tool-bar .tools .tool-icon .icon-text {
+.chapter-wrapper .tool-bar .tools .tool-icon .icon-text {
   font-size: 10.5px;
   letter-spacing: 0.02em;
 }
 
 /* ---------- 底栏 ---------- */
-.read-bar {
-  left: 0;
-  right: 0;
-  bottom: 0;
+/* 底栏整体：图标组 + 进度条 + 提示，横排成一条 */
+.chapter-wrapper .read-bar-main {
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  top: auto !important;
+  margin: 0 !important;
   width: 100%;
-  transform: none;
+  transform: none !important;
+  /* 行内 :style="rightBarTheme" 会写 display:block 和负 margin-right，
+     这里必须 !important 才压得住 */
+  display: flex !important;
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 14px;
+  box-sizing: border-box;
+  padding-bottom: calc(6px + constant(safe-area-inset-bottom));
+  padding-bottom: calc(6px + env(safe-area-inset-bottom));
+  background: rgba(8, 9, 10, 0.84) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 
-.read-bar .float-btn-zone {
+.chapter-wrapper .read-bar-main .float-btn-zone {
+  flex: 0 1 auto !important;
+  width: auto !important;
+  height: auto !important;
+  background: none !important;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0 !important;
+}
+
+/* 进度条：吃掉中间剩余宽度 */
+.chapter-wrapper .read-bar-main .progress {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+}
+
+.chapter-wrapper .read-bar-main .progress-bar {
+  padding: 0 6px;
+}
+
+/* 缓存区原来在底栏下面，改成同一行的次要按钮 */
+.chapter-wrapper .read-bar .cache-content-zone {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.chapter-wrapper .read-bar-main .float-btn-zone {
   position: static;
   left: auto;
   bottom: auto;
@@ -5240,10 +5296,12 @@ export default {
   align-items: center;
   justify-content: center;
   gap: 2px;
+  width: 100%;
   padding: 6px 10px;
+  box-sizing: border-box;
   padding-bottom: calc(6px + constant(safe-area-inset-bottom));
   padding-bottom: calc(6px + env(safe-area-inset-bottom));
-  background-color: rgba(8, 9, 10, 0.82);
+  background-color: rgba(8, 9, 10, 0.84);
   -webkit-backdrop-filter: blur(24px) saturate(180%);
   backdrop-filter: blur(24px) saturate(180%);
   border-top: 1px solid rgba(255, 255, 255, 0.06);
@@ -5251,20 +5309,20 @@ export default {
   box-shadow: none;
 }
 
-.read-bar .float-btn-zone .float-left-btn-zone,
-.read-bar .float-btn-zone .float-right-btn-zone {
+.chapter-wrapper .read-bar-main .float-btn-zone .float-left-btn-zone,
+.chapter-wrapper .read-bar-main .float-btn-zone .float-right-btn-zone {
   position: static;
   left: auto;
   right: auto;
-  bottom: auto;
   top: auto;
+  bottom: auto;
   display: flex;
   flex-direction: row;
   align-items: center;
   gap: 2px;
 }
 
-.read-bar .float-btn-zone .float-btn {
+.chapter-wrapper .read-bar-main .float-btn-zone .float-btn {
   margin: 0;
   width: 38px;
   height: 38px;
@@ -5272,10 +5330,49 @@ export default {
   border-radius: 10px;
 }
 
-/* 正文底部要给底栏留出空间 */
-.chapter .content .content-inner {
-  padding-bottom: 96px;
+/* 底栏里还嵌了一个 .tools（缓存区按钮组），不压会让整条栏高到 200px */
+.chapter-wrapper .read-bar-main > .tools {
+  flex: 0 0 auto;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  height: auto;
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
+
+.chapter-wrapper .read-bar-main > .tools .tool-icon {
+  width: auto;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 11.5px;
+}
+
+.chapter-wrapper .read-bar-main > .tools .tool-icon .icon-text {
+  font-size: 10px;
+}
+
+/* 正文底部给底栏留空间 */
+.chapter .content .content-inner {
+  padding-bottom: 104px;
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .chapter-wrapper .tool-bar,
+  .chapter-wrapper .read-bar-main .float-btn-zone {
+    background-color: var(--c-bg-soft);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
 </style>
 <style lang="stylus">
 body.mobile-scroll-read,
