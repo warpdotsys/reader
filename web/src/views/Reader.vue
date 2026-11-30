@@ -187,6 +187,14 @@
       </div>
     </div>
 
+    <!-- 左右翻页的视觉提示：不接事件，点击仍由 .content 的 eventHandler 按位置处理 -->
+    <div class="hz hz-left" aria-hidden="true" v-if="!isAudio && !isVideo">
+      <i class="el-icon-arrow-left"></i>
+    </div>
+    <div class="hz hz-right" aria-hidden="true" v-if="!isAudio && !isVideo">
+      <i class="el-icon-arrow-right"></i>
+    </div>
+
     <!-- 缓存章节的浮层（原来在浮动区里，保留原样） -->
     <div class="cache-content-zone" v-if="showCacheContentZone">
       <div>缓存章节</div>
@@ -5321,6 +5329,36 @@ export default {
 .chapter .content .content-inner p {
   margin: 0 0 1em;
   line-height: 1.9;
+}
+
+/* ---------------- 左右翻页提示 ---------------- */
+.hz {
+  position: fixed;
+  top: 60px;
+  bottom: 90px;
+  width: 11%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 43;
+  pointer-events: none;
+  user-select: none;
+  font-size: 20px;
+  color: var(--c-text-tertiary);
+  opacity: 0.14;
+  transition: opacity 0.2s var(--ease-soft);
+}
+
+.hz-left {
+  left: 0;
+}
+
+.hz-right {
+  right: 0;
+}
+
+.chapter-wrapper:hover .hz {
+  opacity: 0.34;
 }
 
 /* ---------------- 缓存浮层 ---------------- */
