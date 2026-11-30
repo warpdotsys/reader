@@ -5460,7 +5460,100 @@ export default {
 }
 
 </style>
+
+
 <style lang="stylus">
+/* ------------------------------------------------------------------
+   朗读面板：原来是 500×355 的方块，背景取 popupPure（#121212）、直角，
+   和新的悬浮胶囊完全不搭。改成和胶囊同一套材质的底部浮层。
+   ------------------------------------------------------------------ */
+.read-bar-panel {
+  position: fixed !important;
+  left: 50% !important;
+  right: auto !important;
+  bottom: 84px !important;
+  top: auto !important;
+  transform: translateX(-50%) !important;
+  margin: 0 !important;
+  width: 520px !important;
+  max-width: calc(100% - 24px);
+  height: auto !important;
+  max-height: 62vh;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 8px !important;
+  background: var(--c-bg-elevated) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.07) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08), 0 18px 48px rgba(0, 0, 0, 0.28) !important;
+}
+
+.read-bar-panel .reader-bar-inner {
+  width: 100% !important;
+  height: auto !important;
+  padding: 0 !important;
+  box-sizing: border-box;
+}
+
+.read-bar-panel .operate-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 10px;
+}
+
+.read-bar-panel .ctrl-btn,
+.read-bar-panel .play-pause-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 76px;
+  height: 34px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background-color: rgba(255, 255, 255, 0.04);
+  color: var(--c-text-secondary);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background-color 0.14s var(--ease-soft), color 0.14s var(--ease-soft);
+}
+
+.read-bar-panel .ctrl-btn:hover,
+.read-bar-panel .play-pause-btn:hover {
+  background-color: var(--c-primary-weak);
+  color: var(--c-primary-text);
+}
+
+.read-bar-panel .setting-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  font-size: 12.5px;
+  color: var(--c-text-secondary);
+}
+
+.read-bar-panel .close-btn {
+  margin-left: auto;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: var(--c-text-tertiary);
+  cursor: pointer;
+}
+
+.read-bar-panel .close-btn:hover {
+  background-color: rgba(255, 255, 255, 0.06);
+  color: var(--c-text);
+}
+
 body.mobile-scroll-read,
 html.mobile-scroll-read
   -ms-overflow-style none
