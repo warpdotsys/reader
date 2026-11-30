@@ -148,3 +148,70 @@ textarea {
 .isError {
   color: #ff0000;
 }
+
+/* ------------------------------------------------------------------
+   暗色：跟随应用的主题（见 index.html 顶部那段嗅探脚本）。
+   这个页面原来是纯浅色，夜间从应用点进来会突然一片白。
+   ------------------------------------------------------------------ */
+html.dark {
+  background: #08090a;
+  color-scheme: dark;
+}
+
+html.dark body {
+  background: #08090a;
+  color: #d0d6e0;
+}
+
+html.dark .button rect {
+  stroke: #3a3d42;
+}
+
+html.dark .button text {
+  fill: #d0d6e0;
+}
+
+html.dark .tabtitle > div {
+  color: #8a8f98;
+}
+
+html.dark .tabtitle > .this {
+  color: #f7f8f8;
+  border-bottom-color: #ed4259;
+}
+
+html.dark .tabbody {
+  border-color: #2a2d31;
+}
+
+html.dark .tabbody > * > .inputbox {
+  background: #191a1b;
+  color: #f7f8f8;
+  border-bottom-color: #2a2d31;
+}
+
+html.dark textarea {
+  background: #191a1b;
+  color: #f7f8f8;
+  border: 1px solid #2a2d31;
+  border-radius: 4px;
+}
+
+html.dark .link > * {
+  color: #4d9fe0;
+  border-bottom-color: #2a2d31;
+}
+
+html.dark #RuleList > label > * {
+  background: #191a1b;
+  color: #d0d6e0;
+}
+
+html.dark #RuleList input[type="radio"]:checked + * {
+  background: #1d3a36;
+  color: #85e89d;
+}
+
+html.dark .isError {
+  color: #ff6b6b;
+}

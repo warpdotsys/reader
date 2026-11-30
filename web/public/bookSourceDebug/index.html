@@ -6,6 +6,26 @@
     <title>Reader书源编辑器</title>
     <link rel="icon" href="../favicon.ico">
     <link rel="stylesheet" type="text/css" href="index.css"/>
+  <!-- 这个页面是独立的静态页，不继承应用的主题。
+       读 localStorage 里的 config.bodyColor 按亮度判断日夜，
+       给 <html> 挂 .dark，让 index.css 的暗色生效。 -->
+  <script id="reader-debug-theme">
+  (function () {
+    try {
+      var raw = window.localStorage.getItem("config");
+      if (!raw) return;
+      var c = JSON.parse(raw);
+      var bg = (c && (c.bodyColor || c.contentColor)) || "";
+      var m = /^#?([0-9a-f]{6})$/i.exec(bg);
+      if (!m) return;
+      var v = parseInt(m[1], 16);
+      var r = (v >> 16) & 255, g = (v >> 8) & 255, b = v & 255;
+      var lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+      if (lum < 0.5) document.documentElement.className = "dark";
+    } catch (e) {}
+  })();
+  </script>
+
 </head>
 
 <body>
