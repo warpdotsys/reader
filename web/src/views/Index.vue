@@ -2651,9 +2651,15 @@ export default {
       }
     },
     showExplorePop() {
+      /* Explore 的 <el-popover> 挂在「书源」面板的「探索书源」那一行上，
+         而书架视图下面板根本不渲染（v-if="navSection !== 'shelf'"）。
+         直接置 popExploreVisible = true 什么都不会发生 —— 实测 DOM 里
+         可访问的 .el-popover 数量为 0。
+         所以先切到书源面板，等它渲染完再打开。 */
+      this.navSection = "sources";
       setTimeout(() => {
         this.popExploreVisible = true;
-      }, 100);
+      }, 260);
     },
     showBookInfoDialog(book) {
       eventBus.$emit("showBookInfoDialog", book);
