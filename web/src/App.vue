@@ -1248,10 +1248,48 @@ export default {
   box-sizing: border-box;
 }
 
-#app .el-popover,
-#app .el-dropdown-menu,
-#app .el-select-dropdown {
+/* 下拉/浮层都是 append-to-body（实测 parentTag 是 BODY、inApp 是 false），
+   加 #app 前缀等于没写。去掉前缀，并补齐选项配色 ——
+   原来选项文字还是 Element 默认的蓝 #409eff。 */
+.el-popover,
+.el-dropdown-menu,
+.el-select-dropdown {
   border-radius: var(--radius-lg);
+}
+
+/* 单类选择器和 Element 自带的 .el-select-dropdown__item 是同一特异性，
+   谁靠后谁赢 —— 实测还是 Element 的蓝 #409eff。用 .el-popper 前缀抬一档。 */
+.el-popper.el-select-dropdown {
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--c-border);
+  box-shadow: var(--shadow-lg);
+}
+
+.el-popper.el-select-dropdown .el-select-dropdown__item {
+  color: var(--c-text);
+  font-size: 13px;
+}
+
+.el-popper.el-select-dropdown .el-select-dropdown__item.hover,
+.el-popper.el-select-dropdown .el-select-dropdown__item:hover {
+  background-color: var(--c-surface-hover);
+  color: var(--c-text);
+}
+
+.el-popper.el-select-dropdown .el-select-dropdown__item.selected {
+  color: var(--c-primary);
+  font-weight: 600;
+  background-color: transparent;
+}
+
+.el-dropdown-menu__item {
+  color: var(--c-text);
+  font-size: 13px;
+}
+
+.el-dropdown-menu__item:hover {
+  background-color: var(--c-surface-hover);
+  color: var(--c-text);
 }
 
 #app .el-card {
@@ -1566,9 +1604,9 @@ export default {
 }
 
 /* 下拉浮层也用轻材质 */
-#app .el-select-dropdown,
-#app .el-dropdown-menu,
-#app .el-popover {
+.el-select-dropdown,
+.el-dropdown-menu,
+.el-popover {
   background: var(--material-light-bg);
   backdrop-filter: blur(var(--material-light-blur)) var(--material-saturate);
   -webkit-backdrop-filter: blur(var(--material-light-blur)) var(--material-saturate);
@@ -2395,7 +2433,9 @@ body {
     background-color: var(--c-border);
   }
   .el-select-dropdown {
-    background-color: var(--c-border);
+    /* 原来这里拿 --c-border（夜间是 rgba(255,255,255,.1)）当背景，
+       下拉浮层会透出下面的正文，读不清。浮层要用实色底。 */
+    background-color: var(--c-bg-elevated);
     border: 1px solid var(--c-border) !important;
   }
   .el-select-dropdown__item {
