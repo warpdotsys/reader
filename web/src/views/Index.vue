@@ -356,7 +356,7 @@
       <!-- ---------- 书架视图 ---------- -->
     <div class="shelf-wrapper" v-show="navSection === 'shelf'" :class="isWebApp && !isNight ? 'status-bar-light-bg' : ''" ref="shelfWrapper" @click="hideMenu">
       <div class="shelf-title">
-        <i class="el-icon-menu" v-if="$store.getters.isNormalPage && collapseMenu" role="button" tabindex="0" title="搜索与设置" aria-label="打开搜索与设置面板" @click.stop="toggleMenu" @keydown.enter.prevent="toggleMenu" @keydown.space.prevent="toggleMenu"></i> {{ isSearchResult ? isExploreResult ? "探索" : isShowSearchBookSourceListDesc ? "书源" : "搜索" : "书架" }} ({{ bookList.length }})
+        <i class="el-icon-menu" v-if="$store.getters.isNormalPage && collapseMenu" role="button" tabindex="0" title="搜索与设置" aria-label="打开搜索与设置面板" @click.stop="toggleMenu" @keydown.enter.prevent="toggleMenu" @keydown.space.prevent="toggleMenu"></i><span class="shelf-name">{{ isSearchResult ? isExploreResult ? "探索" : isShowSearchBookSourceListDesc ? "书源" : "搜索" : "书架" }}</span><span class="shelf-count">{{ bookList.length }}</span>
         <div class="title-btn" tabindex="0" role="button" v-if="$store.getters.isNormalPage && isSearchResult" @click="backToShelf"> 书架 </div>
         <div class="title-btn" tabindex="0" role="button" v-if="$store.getters.isNormalPage && isSearchResult && !isShowSearchBookSourceListDesc" @click="loadMore"><i class="el-icon-loading" v-if="loadingMore"></i> {{ loadingMore ? "加载中..." : "加载更多" }} </div>
         <div class="title-btn" tabindex="0" role="button" v-if="$store.getters.isNormalPage && isSearchResult && isShowSearchBookSourceListDesc" @click="displaySearchResult"> {{ "返回搜索" }} </div>
@@ -5345,6 +5345,77 @@ export default {
   .wrapper .book[style*="--book-item-width"]:hover .cover-img {
     transition: none;
     transform: none;
+  }
+}
+
+
+/* ------------------------------------------------------------------
+   书架顶栏：按钮从裸文字改成胶囊，书名与数量分开排版
+   ------------------------------------------------------------------ */
+.shelf-title .shelf-name {
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--c-text);
+}
+
+.shelf-title .shelf-count {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--c-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.shelf-title .title-btn {
+  flex: 0 0 auto;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  height: 30px !important;
+  padding: 0 12px !important;
+  margin: 0 0 0 6px !important;
+  box-sizing: border-box;
+  border-radius: 999px !important;
+  border: 1px solid rgba(255, 255, 255, 0.07) !important;
+  background-color: rgba(255, 255, 255, 0.035);
+  font-size: 12.5px;
+  line-height: 1;
+  font-weight: 500;
+  color: var(--c-text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s var(--ease-soft),
+    color 0.14s var(--ease-soft), border-color 0.14s var(--ease-soft),
+    transform 0.1s var(--ease-soft);
+}
+
+.shelf-title .title-btn:hover {
+  background-color: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: var(--c-text);
+}
+
+.shelf-title .title-btn:active {
+  transform: scale(0.96);
+}
+
+.shelf-title .title-btn:focus-visible {
+  outline: 2px solid var(--c-primary);
+  outline-offset: 2px;
+}
+
+@media (max-width: 750px) {
+  .shelf-title .shelf-name {
+    font-size: 17px;
+  }
+
+  .shelf-title .title-btn {
+    height: 28px;
+    padding: 0 9px;
+    margin-left: 4px;
+    font-size: 12px;
   }
 }
 
