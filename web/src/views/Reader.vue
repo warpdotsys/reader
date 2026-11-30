@@ -5,7 +5,9 @@
     :class="{
       night: isNight,
       day: !isNight,
-      'mini-interface': $store.state.miniInterface
+      'mini-interface': $store.state.miniInterface,
+      'rd-chrome-light': readerChromeLight,
+      'rd-chrome-dark': !readerChromeLight
     }"
     ref="chapterWrapperRef"
   >
@@ -774,9 +776,24 @@ export default {
       return this.$store.getters.isNight;
     },
     bodyTheme() {
+      const t = this.$store.getters.currentThemeConfig || {};
       return {
-        background: this.$store.getters.currentThemeConfig.body
+        background: t.body,
+        /* 把阅读主题的几个颜色暴露给 CSS —— 阅读页的 chrome（胶囊底栏、
+           朗读面板）必须跟随阅读主题，而不是 UI 主题。否则白天用暖纸主题时，
+           深色的胶囊会像两块黑疙瘩贴在纸上。 */
+        /* 注意字段名：currentThemeConfig 给的是 popupPure / popup，
+           没有 popupColor（那是 customConfigList 里的原始字段）。 */
+        "--rd-popup": t.popupPure || "#242424",
+        "--rd-content": (t.content && t.content.backgroundColor) || "#1a1a1a",
+        "--rd-ink": t.fontColor || "#e0e0e0"
       };
+    },
+    /* chrome 用亮底还是暗底。
+       不能用主题取色：白天主题的 popupPure 是一张纹理图（url(...)），
+       取不到颜色。直接跟阅读的日/夜走，行为可预期。 */
+    readerChromeLight() {
+      return !this.isNight;
     },
     isSlideRead() {
       return this.autoReading ||
@@ -5457,6 +5474,123 @@ export default {
     backdrop-filter: none;
     border-color: rgba(255, 255, 255, 0.16);
   }
+}
+
+
+/* ------------------------------------------------------------------
+   阅读页 chrome 跟随「阅读主题」，而不是 UI 主题
+   —— 白天用暖纸主题时，深色胶囊贴在纸上很突兀。
+   取色来自 bodyTheme 注入的 --rd-* 变量，明暗由根元素的
+   .rd-chrome-light / .rd-chrome-dark 决定。
+   ------------------------------------------------------------------ */
+.chapter-wrapper.rd-chrome-dark .rfoot {
+  background: rgba(22, 22, 24, 0.9);
+  border-color: rgba(255, 255, 255, 0.09);
+}
+
+.chapter-wrapper.rd-chrome-light .rfoot {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(0, 0, 0, 0.08);
+}
+
+.chapter-wrapper.rd-chrome-dark .read-bar-panel {
+  background: rgba(22, 22, 24, 0.92) !important;
+  border-color: rgba(255, 255, 255, 0.09) !important;
+}
+
+.chapter-wrapper.rd-chrome-light .read-bar-panel {
+  background: rgba(255, 255, 255, 0.94) !important;
+  border-color: rgba(0, 0, 0, 0.08) !important;
+}
+
+/* 深色阅读主题：白系文字 */
+.chapter-wrapper.rd-chrome-dark .rfoot,
+.chapter-wrapper.rd-chrome-dark .read-bar-panel {
+  color: var(--rd-ink, #e0e0e0);
+}
+
+.chapter-wrapper.rd-chrome-dark .rfoot-btn,
+.chapter-wrapper.rd-chrome-dark .rfoot-progress {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.chapter-wrapper.rd-chrome-dark .rfoot-btn:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.chapter-wrapper.rd-chrome-dark .rfoot-sep {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+.chapter-wrapper.rd-chrome-dark .rfoot-progress {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+/* 浅色阅读主题：深系文字 */
+.chapter-wrapper.rd-chrome-light .rfoot,
+.chapter-wrapper.rd-chrome-light .read-bar-panel {
+  color: rgba(0, 0, 0, 0.78);
+}
+
+.chapter-wrapper.rd-chrome-light .rfoot-btn,
+.chapter-wrapper.rd-chrome-light .rfoot-progress {
+  color: rgba(0, 0, 0, 0.62);
+}
+
+.chapter-wrapper.rd-chrome-light .rfoot-btn:hover {
+  background-color: rgba(0, 0, 0, 0.06);
+  color: rgba(0, 0, 0, 0.86);
+}
+
+.chapter-wrapper.rd-chrome-light .rfoot-sep {
+  background-color: rgba(0, 0, 0, 0.12);
+}
+
+.chapter-wrapper.rd-chrome-light .rfoot-progress {
+  background-color: rgba(0, 0, 0, 0.06);
+}
+
+/* 顶栏在浅色主题下也要能看清 */
+.chapter-wrapper.rd-chrome-light .rbar-btn {
+  color: rgba(0, 0, 0, 0.6);
+}
+
+.chapter-wrapper.rd-chrome-light .rbar-btn:hover {
+  background-color: rgba(0, 0, 0, 0.06);
+  color: rgba(0, 0, 0, 0.86);
+}
+
+.chapter-wrapper.rd-chrome-light .rbar-book {
+  color: rgba(0, 0, 0, 0.86);
+}
+
+.chapter-wrapper.rd-chrome-light .rbar-chap {
+  color: rgba(0, 0, 0, 0.5);
+}
+
+/* 白天：顶栏用白色 scrim 渐隐到透明，别取主题色
+   （主题的 content 在预设模式下拿不到 backgroundColor，会落到深色兜底） */
+.chapter-wrapper.rd-chrome-light .rbar {
+  background: linear-gradient(
+    180deg,
+    rgba(253, 252, 250, 0.96) 0%,
+    rgba(253, 252, 250, 0.86) 55%,
+    rgba(253, 252, 250, 0) 100%
+  );
+}
+
+.chapter-wrapper.rd-chrome-dark .rbar {
+  background: linear-gradient(
+    180deg,
+    rgba(8, 9, 10, 0.92) 0%,
+    rgba(8, 9, 10, 0.8) 55%,
+    rgba(8, 9, 10, 0) 100%
+  );
+}
+
+.chapter-wrapper.rd-chrome-light .hz {
+  color: rgba(0, 0, 0, 0.3);
 }
 
 </style>
