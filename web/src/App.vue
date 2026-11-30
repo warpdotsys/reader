@@ -2304,9 +2304,21 @@ body {
   color: #fff;
 }
 
-.el-message-box__btns .el-button--primary:hover {
+/* 上一轮只改了基色，hover 仍走 Element 默认蓝 #66b1ff。
+   白天弹出的 $prompt 里鼠标一放上去就变蓝，必须一起覆盖。 */
+.el-message-box__btns .el-button--primary:hover,
+.el-message-box__btns .el-button--primary:focus,
+.el-message-box__btns .el-button--primary:active {
   background-color: var(--c-primary-hover);
   border-color: var(--c-primary-hover);
+  color: #fff;
+}
+
+/* $prompt 里的输入框还是 Element 默认的 4px 圆角，和其他输入框的 6px 不一致 */
+.el-message-box .el-input__inner {
+  border-radius: var(--radius-md);
+  background-color: var(--c-surface);
+  border-color: var(--c-border);
 }
 
 .night-theme {
