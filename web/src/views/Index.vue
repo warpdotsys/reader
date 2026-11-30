@@ -41,13 +41,15 @@
       <!-- ---------- 面板视图：搜索 / 书源 / 设置 / 我的 ---------- -->
       <section class="panel" v-if="$store.getters.isNormalPage && navSection !== 'shelf'">
         <header class="panel-head">
-          <div class="panel-heading">
-            <h2>{{ panelTitle }}</h2>
-            <p>{{ panelSubtitle }}</p>
-          </div>
-          <div class="panel-head-actions">
-            <span class="version-text" @click="updateForce">{{$store.state.version}}</span>
-            <button class="panel-back" type="button" @click="setNavSection('shelf')">返回书架</button>
+          <div class="panel-head-inner">
+            <div class="panel-heading">
+              <h2>{{ panelTitle }}</h2>
+              <p>{{ panelSubtitle }}</p>
+            </div>
+            <div class="panel-head-actions">
+              <span class="version-text" @click="updateForce">{{$store.state.version}}</span>
+              <button class="panel-back" type="button" @click="setNavSection('shelf')">返回书架</button>
+            </div>
           </div>
         </header>
 
@@ -4226,7 +4228,7 @@ export default {
   padding: 14px 5px 10px;
   box-sizing: border-box;
   background-color: var(--c-bg-soft);
-  border-right: 1px solid var(--c-border-soft);
+  border-right: 1px solid rgba(255, 255, 255, 0.055);
   z-index: 20;
 }
 
@@ -4355,21 +4357,28 @@ export default {
   position: sticky;
   top: 0;
   z-index: 5;
+  padding: 26px 32px 16px;
+  background-color: var(--c-bg);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.055);
+}
+
+/* 内层容器负责居中，底色和分隔线仍然通栏。
+   不用 padding: max(...) —— stylus 有内置的 max() 数学函数，会冲突。 */
+.panel-head-inner {
+  max-width: 1180px;
+  margin: 0 auto;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
-  padding: 26px 32px 16px;
-  background-color: var(--c-bg);
-  border-bottom: 1px solid var(--c-border-soft);
 }
 
 .panel-heading h2 {
   margin: 0;
-  font-size: 22px;
-  line-height: 1.3;
-  letter-spacing: -0.01em;
-  font-weight: 700;
+  font-size: 26px;
+  line-height: 1.15;
+  letter-spacing: -0.032em;
+  font-weight: 600;
   color: var(--c-text);
 }
 
@@ -4418,8 +4427,10 @@ export default {
   display: flex;
   flex-wrap: wrap;
   gap: 0;
-  padding: 18px 32px 4px;
+  padding: 18px 0 4px;
   max-width: 1180px;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .stat {
@@ -4461,8 +4472,10 @@ export default {
 .panel-body {
   column-width: 520px;
   column-gap: 28px;
-  padding: 20px 32px 56px;
+  padding: 20px 0 56px;
   max-width: 1180px;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .panel-body .group {
@@ -4501,9 +4514,10 @@ export default {
 }
 
 .group-card {
-  border: 1px solid var(--c-border-soft);
+  border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 14px;
-  background-color: var(--c-bg-elevated);
+  /* 关键：不是实色面板，是叠在近黑画布上的一层极淡白 */
+  background-color: rgba(255, 255, 255, 0.028);
   overflow: hidden;
 }
 
@@ -4516,7 +4530,7 @@ export default {
   padding: 9px 14px;
   box-sizing: border-box;
   border: 0;
-  border-top: 1px solid var(--c-border-soft);
+  border-top: 1px solid rgba(255, 255, 255, 0.055);
   background: transparent;
   text-align: left;
   font: inherit;
@@ -4533,11 +4547,11 @@ export default {
 }
 
 .row-act:hover {
-  background-color: var(--c-bg-soft);
+  background-color: rgba(255, 255, 255, 0.035);
 }
 
 .row-act:active {
-  background-color: var(--c-bg);
+  background-color: rgba(255, 255, 255, 0.06);
 }
 
 .row-act:focus-visible {
@@ -4553,7 +4567,8 @@ export default {
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: var(--c-bg-soft);
+  background-color: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.05);
   color: var(--c-text-secondary);
   font-size: 15px;
 }
@@ -4561,6 +4576,7 @@ export default {
 .row-act:hover .row-ic {
   color: var(--c-primary-text);
   background-color: var(--c-primary-weak);
+  border-color: rgba(237, 66, 89, 0.25);
 }
 
 .row-main {
@@ -4573,7 +4589,7 @@ export default {
 
 .row-title {
   font-size: 13.5px;
-  font-weight: 500;
+  font-weight: 510;
   line-height: 1.35;
   letter-spacing: -0.005em;
   overflow: hidden;
@@ -4711,6 +4727,12 @@ export default {
 
   .panel-head {
     padding: 18px 16px 12px;
+  }
+
+  .panel-stats,
+  .panel-body {
+    padding-left: 16px;
+    padding-right: 16px;
   }
 
   .panel-heading h2 {

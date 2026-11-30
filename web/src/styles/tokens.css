@@ -160,13 +160,15 @@
   --c-link: #4d9fe0;
   --c-link-hover: #6fb3e8;
 
-  --c-text: #e0e0e0;
-  --c-text-secondary: #a8a8a8;
+  /* 参照 Linear 的深色体系：近黑画布 + 偏冷的银灰文字，
+     比原来的中性灰 #e0e0e0 更有质感，也不刺眼。 */
+  --c-text: #f7f8f8;
+  --c-text-secondary: #d0d6e0;
   /* 原来是 #7a7a7a，在 #121212 上对比度 4.36:1，差一点过不了 AA（要 4.5）。
      提到 #858585 后是 4.88:1。这一档用在「已读进度」「说明文字」这类
      仍需要看清的地方，不该为了层次感牺牲可读性。 */
-  --c-text-tertiary: #858585;
-  --c-text-disabled: #555555;
+  --c-text-tertiary: #8a8f98;
+  --c-text-disabled: #62666d;
   /* 夜间对应的亮色版本 */
   --c-warning-text: #e8b45c;
   --c-success-text: #8fd162;
@@ -176,22 +178,27 @@
   --c-link-strong: #6fb3e8;
   --c-badge-bg: #d9363e;
 
-  --c-bg: #121212;
-  --c-bg-soft: #1c1c1c;
-  --c-bg-elevated: #242424;
-  --c-bg-mask: rgba(0, 0, 0, 0.72);
+  /* 近黑而不是深灰：Linear 的画布是 #08090a，带一点冷调。
+     面板一层 #0f1011，再往上 #191a1b，层次靠亮度差拉开而不是靠描边。 */
+  --c-bg: #08090a;
+  --c-bg-soft: #0f1011;
+  --c-bg-elevated: #191a1b;
+  --c-bg-mask: rgba(4, 5, 6, 0.78);
 
-  --c-border: #333333;
-  --c-border-strong: #555555;
-  --c-border-soft: #2a2a2a;
-  --c-divider: #2a2a2a;
+  /* 描边改成半透明白：结构线存在但不抢眼，是 Linear 的关键手法。
+     实色 #333 在近黑上会显得脏。 */
+  --c-border: rgba(255, 255, 255, 0.1);
+  --c-border-strong: rgba(255, 255, 255, 0.16);
+  --c-border-soft: rgba(255, 255, 255, 0.06);
+  --c-divider: rgba(255, 255, 255, 0.06);
 
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
-  --shadow-md: 0 2px 12px rgba(0, 0, 0, 0.5);
-  --shadow-lg: 0 4px 24px rgba(0, 0, 0, 0.6);
+  /* 近黑背景上，阴影几乎看不见，真正起作用的是「一圈 1px 的暗边」 */
+  --shadow-sm: 0 0 0 1px rgba(0, 0, 0, 0.24), 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 0 0 1px rgba(0, 0, 0, 0.28), 0 4px 16px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 0 0 1px rgba(0, 0, 0, 0.3), 0 12px 40px rgba(0, 0, 0, 0.6);
 
-  --reader-bg: #121212;
-  --reader-text: #c8c8c8;
+  --reader-bg: #08090a;
+  --reader-text: #d0d6e0;
 }
 
 /* ------------------------------------------------------------------ */
