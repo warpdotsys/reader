@@ -4812,8 +4812,11 @@ export default {
     transition: none;
   }
 }
-
-
+</style>
+<style>
+.navigation-hidden {
+  margin-left: -260px;
+}
 .navigation-in {
   margin-left: 0px;
   transition: margin-left 0.3s;
@@ -5242,12 +5245,14 @@ export default {
   border-bottom: 1px dashed var(--c-border-soft);
 }
 
-</style><style>
 
 /* ==================================================================
    书架网格：书封按 v3 的做法重做
      3:4 比例、左侧薄右侧厚的书脊圆角、四层阴影、
      书脊暗边 + 斜向受光 + 上下渐暗 + 噪点、hover 抬起并轻微旋转
+
+   注意：这段必须在「非 scoped」块里。网格书封是 VirtList 的插槽内容，
+   元素上只有 class 没有 data-v-xxx，scoped 规则永远匹配不上。
    ================================================================== */
 
 .wrapper .book[style*="--book-item-width"] .cover-img {
@@ -5273,7 +5278,6 @@ export default {
   display: block;
 }
 
-/* 书脊暗边 + 斜向受光 + 上下渐暗 */
 .wrapper .book[style*="--book-item-width"] .cover-img::before {
   content: "";
   position: absolute;
@@ -5281,24 +5285,11 @@ export default {
   z-index: 2;
   pointer-events: none;
   background:
-    linear-gradient(
-      90deg,
-      rgba(0, 0, 0, 0.42) 0%,
-      rgba(0, 0, 0, 0.16) 3.5%,
-      rgba(255, 255, 255, 0.05) 6%,
-      transparent 9%
-    ),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.16) 3.5%, rgba(255, 255, 255, 0.05) 6%, transparent 9%),
     linear-gradient(100deg, rgba(255, 255, 255, 0.1) 0%, transparent 24%),
-    linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.07) 0%,
-      transparent 12%,
-      transparent 84%,
-      rgba(0, 0, 0, 0.22) 100%
-    );
+    linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, transparent 12%, transparent 84%, rgba(0, 0, 0, 0.22) 100%);
 }
 
-/* 纸张噪点 */
 .wrapper .book[style*="--book-item-width"] .cover-img::after {
   content: "";
   position: absolute;
@@ -5326,7 +5317,6 @@ export default {
   transition-duration: 60ms;
 }
 
-/* 书名：左对齐，跟 v3 一致（原来是居中 14px 粗体） */
 .wrapper .book[style*="--book-item-width"] .name {
   text-align: left;
   font-size: 12.5px;
@@ -5339,7 +5329,6 @@ export default {
   -webkit-line-clamp: 2;
 }
 
-/* 作者行 */
 .wrapper .book[style*="--book-item-width"] .author {
   margin-top: 3px;
   padding: 0 1px;
@@ -5352,15 +5341,11 @@ export default {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .wrapper .book[style*="--book-item-width"] .cover-img {
-    transition: none;
-  }
+  .wrapper .book[style*="--book-item-width"] .cover-img,
   .wrapper .book[style*="--book-item-width"]:hover .cover-img {
+    transition: none;
     transform: none;
   }
 }
 
-.navigation-hidden {
-  margin-left: -260px;
-}
 </style>
