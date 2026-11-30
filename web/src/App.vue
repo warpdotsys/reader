@@ -2295,7 +2295,11 @@ body .lang {
   overflow-y: auto;
 }
 .mini-interface {
-  .popper-component {
+  /* 移动端把浮窗面板铺满全屏是对的（目录、设置这些本来就是整块面板）。
+     但「更多」只是个九项小菜单，被撑成 351 宽、钉在屏幕左上角，
+     还会盖住顶栏。给它加了 rmenu-popover 类，这里排除掉，
+     让它按 Element 的 placement 正常挂在下拉按钮下面。 */
+  .popper-component:not(.rmenu-popover) {
     top: 0 !important;
     left: 0 !important;
     width: 100vw !important;

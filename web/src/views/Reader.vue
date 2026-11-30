@@ -81,7 +81,7 @@
         :width="200"
         trigger="click"
         :visible-arrow="false"
-        popper-class="popper-component"
+        popper-class="popper-component rmenu-popover"
       >
         <div class="rmenu">
           <button class="rmenu-item" type="button" @click="showReadingBookInfo">书籍信息</button>
