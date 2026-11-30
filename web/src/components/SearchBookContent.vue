@@ -13,6 +13,8 @@
   >
     <div class="custom-dialog-title" slot="title">
       <span class="el-dialog__title">
+        <!-- 标题槽里原来只有一个输入框，没有任何文字，打开不知道这是什么功能 -->
+        <span class="title-label">搜索正文</span>
         <span class="title-input">
           <el-input
             size="mini"
@@ -187,4 +189,19 @@ export default {
   margin: 0 auto;
   transform: translateX(20%);
 }
+
+/* 标题槽里加的那个标签：和输入框排一行，输入框占剩余宽度 */
+.custom-dialog-title .title-label {
+  display: inline-block;
+  margin-right: 12px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.custom-dialog-title .title-input {
+  display: inline-block;
+  width: calc(100% - 90px);
+  vertical-align: middle;
+}
+
 </style>
