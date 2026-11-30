@@ -5101,6 +5101,28 @@ export default {
 }
 .wrapper .book .info .book-operation i {
   margin-left: 10px;
+  cursor: pointer;
+  transition: color 0.14s ease, transform 0.1s ease;
+}
+
+/* 编辑模式下「移出书架」和「编辑」两个图标原来一模一样（同色同尺寸），
+   删除是不可逆操作，必须能一眼区分。 */
+.wrapper .book .info .book-operation i.el-icon-close {
+  color: var(--c-danger);
+}
+
+.wrapper .book .info .book-operation i.el-icon-edit {
+  color: var(--c-text-secondary);
+}
+
+.wrapper .book .info .book-operation i.el-icon-close:hover {
+  color: var(--c-danger) !important;
+  transform: scale(1.12);
+}
+
+.wrapper .book .info .book-operation i.el-icon-edit:hover {
+  color: var(--c-text) !important;
+  transform: scale(1.12);
 }
 .wrapper .book .info .name {
   width: fit-content;
