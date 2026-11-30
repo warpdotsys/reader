@@ -457,7 +457,7 @@
           <el-input-number v-model="checkBookSourceConfig.concurrent" :min="3" :max="15" :step="1" size="small"></el-input-number>
         </div>
         <div class="source-group-wrapper">
-          <el-tabs class="booksource-group-tabs" v-model="showSourceGroup" stretch><el-tab-pane v-for="name in bookSourceShowGroup" :key="'sourceGroupTab-' + name" :label="name" :name="name"></el-tab-pane></el-tabs>
+          <el-tabs class="booksource-group-tabs" v-model="showSourceGroup" stretch><el-tab-pane v-for="name in bookSourceShowGroup" :key="'sourceGroupTab-' + name" :name="name"><span slot="label" :title="name">{{ shortSourceGroupLabel(name) }}</span></el-tab-pane></el-tabs>
         </div>
         <el-table :data="bookSourceShowResultPageList" :height="dialogContentHeight - 42 - 42 - (isShowFailureBookSource ? 32 : 0)" @selection-change="manageSourceSelection = $event" :key="isShowFailureBookSource">
           <el-table-column type="selection" width="25" :fixed="$store.state.miniInterface" :selectable="isBookSourceSelectable"></el-table-column>
@@ -1730,6 +1730,21 @@ export default {
     }
   },
   methods: {
+    /* 失效书源的分类 tab 直接用后端的错误串当标签，例如
+       「ConnectException: Failed to connect」，15 个 tab 总宽 2320
+       塞进 695 的条里，只能靠箭头一直滚。
+       这里只把「类名」显示出来，完整串放进 title。
+       name 仍然用完整串，因为它同时是筛选值。 */
+    shortSourceGroupLabel(name) {
+      if (!name) return "";
+      const idx = name.indexOf(":");
+      if (idx <= 0) return name;
+      const tail = name.slice(idx + 1).trim();
+      /* 冒号后面很短的时候要留着 —— 否则 responseCode: 307 / 404 / 500
+         会变成三个一模一样的「responseCode」，反而没法区分。 */
+      if (tail && tail.length <= 8) return name;
+      return name.slice(0, idx);
+    },
     /* 面板上的「直通登录」是一个独立入口，手上没有具体书源。
        原制品这里写的是 openWebviewLoginFor()，而方法叫 openWebviewLogin(source)
        —— 名字对不上，按钮从上线起就一直是死的（控制台 Vue warn 可以印证）。
