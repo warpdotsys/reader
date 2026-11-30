@@ -118,7 +118,11 @@ export default {
     },
     popupTheme() {
       return {
-        background: this.$store.getters.currentThemeConfig.popup
+        background: this.$store.getters.currentThemeConfig.popup,
+        /* Element 的 .el-popover 自带 color: #606266（浅色主题的次要文字色），
+           而这层挂在 body 上、全局 scoped 规则都够不到它。
+           scoped 里写 color 又会被 stylus 丢掉，所以走内联样式。 */
+        color: "var(--c-text)"
       };
     },
     bookSourceMap() {
