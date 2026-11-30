@@ -40,7 +40,6 @@
             <el-switch
               v-model="scope.row.isEnabled"
               active-color="#13ce66"
-              inactive-color="#ff4949"
               :active-value="true"
               :inactive-value="false"
               @change="toggleRuleEnabled(scope.row, $event)"

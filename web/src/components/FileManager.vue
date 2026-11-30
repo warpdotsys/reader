@@ -120,7 +120,7 @@
             <el-button
               v-if="!scope.row.toParent"
               type="text"
-              style="color:#f56c6c"
+              style="color: var(--c-danger)"
               @click="deleteFile(scope.row)"
               >删除</el-button
             >

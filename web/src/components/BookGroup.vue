@@ -44,7 +44,6 @@
             <el-switch
               v-model="scope.row.show"
               active-color="#13ce66"
-              inactive-color="#ff4949"
               :active-value="true"
               :inactive-value="false"
               @change="toggleBookGroupShow(scope.row, $event)"
@@ -65,7 +64,7 @@
                   !getShowShelfBooks(scope.row.groupId).length
               "
               @click="deleteBookGroup(scope.row)"
-              style="color: #f56c6c"
+              style="color: var(--c-danger)"
               >删除</el-button
             >
           </template>

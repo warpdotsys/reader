@@ -75,7 +75,6 @@
             <el-switch
               v-model="showBookInfo.canUpdate"
               active-color="#13ce66"
-              inactive-color="#ff4949"
               :active-value="true"
               :inactive-value="false"
               @change="toggleBookCanUpdate(showBookInfo)"

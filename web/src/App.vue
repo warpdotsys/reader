@@ -2366,6 +2366,14 @@ body {
   -webkit-overflow-scrolling: touch;
 }
 
+/* 开关（el-switch）：关闭态原来是 inactive-color="#ff4949"，
+   亮红色 —— 读起来像「出错了」，而不是「关着」。
+   那几个 prop 已从组件里移除，这里给关闭态一个中性色。 */
+.el-switch:not(.is-checked) .el-switch__core {
+  background-color: var(--c-border);
+  border-color: var(--c-border);
+}
+
 .el-message-box {
   border-radius: var(--radius-lg);
   padding: 20px;
