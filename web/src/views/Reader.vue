@@ -5014,6 +5014,82 @@ export default {
 .chapter-wrapper.mini-interface::-webkit-scrollbar {
   width: 0 !important;
 }
+
+/* ==================================================================
+   阅读页 chrome 刷新
+     · 正文限制阅读宽度并居中（原来铺满整屏，一行近千像素）
+     · 段落节奏
+     · 工具条改成毛玻璃胶囊（原来是顶部竖排、没有底色）
+   ================================================================== */
+
+.chapter .content .content-inner {
+  max-width: 40em;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 28px;
+  padding-right: 28px;
+}
+
+.chapter .content .content-inner p {
+  margin: 0 0 0.85em;
+}
+
+.chapter .content .content-inner p:last-child {
+  margin-bottom: 0;
+}
+
+/* 工具条：竖排图标外面套一个毛玻璃胶囊 */
+.tool-bar .tools {
+  background-color: var(--c-bg-mask);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid var(--c-border-soft);
+  border-radius: 999px;
+  padding: 6px;
+  gap: 2px;
+  box-shadow: var(--shadow-lg);
+}
+
+.tool-bar .tools .tool-icon {
+  width: 46px;
+  height: 44px;
+  padding-top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-radius: 999px;
+}
+
+.tool-bar .tools .tool-icon .icon-text {
+  font-size: 10px;
+  line-height: 1.1;
+}
+
+@media (max-width: 750px) {
+  .chapter .content .content-inner {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+
+  .tool-bar .tools {
+    padding: 4px;
+  }
+
+  .tool-bar .tools .tool-icon {
+    width: 42px;
+    height: 40px;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .tool-bar .tools {
+    background-color: var(--c-bg-elevated);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
 </style>
 <style lang="stylus">
 body.mobile-scroll-read,

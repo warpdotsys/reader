@@ -52,78 +52,115 @@
         </header>
 
         <div class="panel-stats">
-          <div class="stat">
-            <span class="stat-num">{{ shelfBooks.length }}</span>
-            <span class="stat-lbl">书架书籍</span>
-          </div>
-          <div class="stat">
-            <span class="stat-num">{{ bookSourceList.length }}</span>
-            <span class="stat-lbl">书源</span>
-          </div>
-          <div class="stat">
-            <span class="stat-num">{{ bookGroupDisplayList.length }}</span>
-            <span class="stat-lbl">分组</span>
-          </div>
-          <div class="stat">
-            <span class="stat-num">{{ localCacheStats.total }}</span>
-            <span class="stat-lbl">本地缓存</span>
-          </div>
+          <div class="stat"><span class="stat-num">{{ shelfBooks.length }}</span><span class="stat-lbl">书架书籍</span></div>
+          <div class="stat"><span class="stat-num">{{ bookSourceList.length }}</span><span class="stat-lbl">书源</span></div>
+          <div class="stat"><span class="stat-num">{{ bookGroupDisplayList.length }}</span><span class="stat-lbl">分组</span></div>
+          <div class="stat"><span class="stat-num">{{ localCacheStats.total }}</span><span class="stat-lbl">本地缓存</span></div>
         </div>
 
         <div class="panel-body">
           <!-- ===== 搜索 ===== -->
           <template v-if="navSection === 'search'">
-            <div class="card card-span" v-if="$store.getters.hasLogin">
-              <div class="card-title">搜索书籍</div>
-              <div class="card-body">
-                <el-input placeholder="输入书名或作者，回车开始搜索" v-model="search" class="search-input" @keyup.enter.native="searchBook(1)"><i slot="prefix" class="el-input__icon el-icon-search"></i></el-input>
-              </div>
-            </div>
-
-            <div class="card" v-if="$store.getters.hasLogin">
-              <div class="card-title">搜索方式</div>
-              <div class="card-body card-stack">
-                <el-select size="small" v-model="searchConfig.searchType" class="setting-select" filterable placeholder="请选择搜索方式"><el-option v-for="(item, index) in searchTypeList" :key="'search-type-' + index" :label="item.name" :value="item.value"></el-option></el-select>
-                <el-select size="small" v-model="searchConfig.concurrentCount" class="setting-select" filterable placeholder="请选择并发线程" v-show="searchConfig.searchType !== 'single'"><el-option v-for="(item, index) in concurrentList" :key="'source-' + index" :label="item + '并发线程'" :value="item"></el-option></el-select>
-                <el-select size="small" v-model="searchConfig.bookSourceGroup" class="setting-select" filterable placeholder="请选择搜索书源分组" v-show="searchConfig.searchType !== 'single'"><el-option v-for="(item, index) in bookSourceGroupList" :key="'source-group-' + index" :label="item.name + ' (' + item.count + ')'" :value="item.value"></el-option></el-select>
-              </div>
-            </div>
-
-            <div class="card" v-if="$store.getters.hasLogin" v-show="searchConfig.searchType === 'single'">
-              <div class="card-title">指定书源</div>
-              <div class="card-body card-stack">
-                <VirtualSelect v-if="shelfConfig.virtualOptimize === 'yes'" :data-list="bookSourceList" v-model="searchConfig.bookSourceUrl" />
-                <el-select v-else size="small" v-model="searchConfig.bookSourceUrl" class="setting-select" filterable placeholder="请选择搜索书源"><el-option v-for="(item, index) in bookSourceList"  :key="'source-' + index" :label="item.bookSourceName" :value="item.bookSourceUrl"></el-option></el-select>
-                <div class="card-actions">
-                  <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="searchBookManual"> 精确搜书 </el-tag>
-                  <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="saveBookManual"> 手动加书 </el-tag>
+            <div class="group" v-if="$store.getters.hasLogin">
+              <div class="group-lbl">搜索</div>
+              <div class="group-card">
+                <div class="row row-input">
+                  <span class="row-ic"><i class="el-icon-search"></i></span>
+                  <input class="row-field" v-model="search" placeholder="输入书名或作者，回车搜索" @keyup.enter="searchBook(1)" />
+                  <button class="row-btn" type="button" @click="searchBook(1)">搜索</button>
                 </div>
+                <div class="row">
+                  <span class="row-ic"><i class="el-icon-set-up"></i></span>
+                  <span class="row-main"><span class="row-title">搜索方式</span></span>
+                  <el-select size="small" v-model="searchConfig.searchType" class="row-select" filterable placeholder="请选择"><el-option v-for="(item, index) in searchTypeList" :key="'st-' + index" :label="item.name" :value="item.value"></el-option></el-select>
+                </div>
+                <div class="row" v-show="searchConfig.searchType !== 'single'">
+                  <span class="row-ic"><i class="el-icon-s-operation"></i></span>
+                  <span class="row-main"><span class="row-title">并发线程</span></span>
+                  <el-select size="small" v-model="searchConfig.concurrentCount" class="row-select" filterable placeholder="请选择"><el-option v-for="(item, index) in concurrentList" :key="'cc-' + index" :label="item + ' 线程'" :value="item"></el-option></el-select>
+                </div>
+                <div class="row" v-show="searchConfig.searchType !== 'single'">
+                  <span class="row-ic"><i class="el-icon-folder-opened"></i></span>
+                  <span class="row-main"><span class="row-title">书源分组</span></span>
+                  <el-select size="small" v-model="searchConfig.bookSourceGroup" class="row-select" filterable placeholder="全部分组"><el-option v-for="(item, index) in bookSourceGroupList" :key="'sg-' + index" :label="item.name + ' (' + item.count + ')'" :value="item.value"></el-option></el-select>
+                </div>
+                <div class="row" v-show="searchConfig.searchType === 'single'">
+                  <span class="row-ic"><i class="el-icon-collection"></i></span>
+                  <span class="row-main"><span class="row-title">指定书源</span></span>
+                  <VirtualSelect v-if="shelfConfig.virtualOptimize === 'yes'" :data-list="bookSourceList" v-model="searchConfig.bookSourceUrl" />
+                  <el-select v-else size="small" v-model="searchConfig.bookSourceUrl" class="row-select" filterable placeholder="请选择"><el-option v-for="(item, index) in bookSourceList" :key="'sc-' + index" :label="item.bookSourceName" :value="item.bookSourceUrl"></el-option></el-select>
+                </div>
+                <button class="row row-act" type="button" v-show="searchConfig.searchType === 'single'" @click="searchBookManual">
+                  <span class="row-ic"><i class="el-icon-aim"></i></span>
+                  <span class="row-main"><span class="row-title">精确搜书</span><span class="row-desc">只在这个书源里按书名精确匹配</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
+                <button class="row row-act" type="button" v-show="searchConfig.searchType === 'single'" @click="saveBookManual">
+                  <span class="row-ic"><i class="el-icon-plus"></i></span>
+                  <span class="row-main"><span class="row-title">手动加书</span><span class="row-desc">自己填书名和目录地址</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
               </div>
             </div>
 
-            <div class="card" v-if="$store.getters.hasLogin">
-              <div class="card-title">最近阅读 <span class="right-text" @click="$store.commit('clearReadingBook')">清除</span></div>
-              <div class="card-body">
-                <el-tag type="warning" :effect="isNight ? 'dark' : 'light'" class="recent-book" @click="toDetail(readingRecent)" :class="{ 'no-point': readingRecent.bookUrl == '' }"> {{ readingRecent.name }} </el-tag>
+            <div class="group" v-if="$store.getters.hasLogin">
+              <div class="group-lbl">最近阅读</div>
+              <div class="group-card">
+                <div class="row">
+                  <span class="row-ic"><i class="el-icon-time"></i></span>
+                  <span class="row-main">
+                    <span class="row-title">{{ readingRecent.name || "还没有阅读记录" }}</span>
+                  </span>
+                  <button class="row-btn" type="button" v-if="readingRecent.bookUrl" @click="toDetail(readingRecent)">继续</button>
+                  <button class="row-btn row-btn-quiet" type="button" v-if="readingRecent.bookUrl" @click="$store.commit('clearReadingBook')">清除</button>
+                </div>
               </div>
             </div>
           </template>
 
           <!-- ===== 书源 ===== -->
           <template v-else-if="navSection === 'sources'">
-            <div class="card card-span" v-if="$store.getters.hasLogin">
-              <div class="card-title">书源</div>
-              <div class="card-body card-actions">
-                <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="showBookSourceManageDialog = true"> 书源管理 </el-tag>
-                <el-popover placement="bottom" :width="popupWidth" trigger="click" :visible-arrow="false" v-model="popExploreVisible" popper-class="popper-component explore-popover">
+            <div class="group" v-if="$store.getters.hasLogin">
+              <div class="group-lbl">书源</div>
+              <div class="group-card">
+                <button class="row row-act" type="button" @click="showBookSourceManageDialog = true">
+                  <span class="row-ic"><i class="el-icon-notebook-2"></i></span>
+                  <span class="row-main"><span class="row-title">书源管理</span><span class="row-desc">查看、编辑、启用停用、分组</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
+                <el-popover placement="bottom-end" :width="popupWidth" trigger="click" :visible-arrow="false" v-model="popExploreVisible" popper-class="popper-component explore-popover">
                   <Explore ref="popExplore" class="popup" :visible="popExploreVisible" :bookSourceList="bookSourceList" @showSearchList="showSearchList" @close="popExploreVisible = false" />
-                  <el-tag type="info" :effect="isNight ? 'dark' : 'light'" slot="reference" ref="exploreBtn" class="setting-btn" tabindex="0" role="button"> 探索书源 </el-tag>
+                  <button class="row row-act" type="button" slot="reference">
+                    <span class="row-ic"><i class="el-icon-discover"></i></span>
+                    <span class="row-main"><span class="row-title">探索书源</span><span class="row-desc">按分类榜单翻书，不用先搜索</span></span>
+                    <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                  </button>
                 </el-popover>
-                <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="uploadBookSource"> 导入书源 </el-tag>
-                <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="showRemoteBookSourceSubDialog"> 书源订阅 </el-tag>
-                <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="showFailureBookSource()"> 失效书源 </el-tag>
-                <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="debugBookSource()"> 调试书源 </el-tag>
-                <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="openWebviewLoginFor()"> 直通登录 </el-tag>
+                <button class="row row-act" type="button" @click="uploadBookSource">
+                  <span class="row-ic"><i class="el-icon-upload2"></i></span>
+                  <span class="row-main"><span class="row-title">导入书源</span><span class="row-desc">从文件或剪贴板导入 JSON</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
+                <button class="row row-act" type="button" @click="showRemoteBookSourceSubDialog">
+                  <span class="row-ic"><i class="el-icon-link"></i></span>
+                  <span class="row-main"><span class="row-title">书源订阅</span><span class="row-desc">订阅远程书源列表，自动更新</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
+                <button class="row row-act" type="button" @click="showFailureBookSource()">
+                  <span class="row-ic"><i class="el-icon-warning-outline"></i></span>
+                  <span class="row-main"><span class="row-title">失效书源</span><span class="row-desc">批量检测哪些书源已经不能用了</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
+                <button class="row row-act" type="button" @click="debugBookSource()">
+                  <span class="row-ic"><i class="el-icon-cpu"></i></span>
+                  <span class="row-main"><span class="row-title">调试书源</span><span class="row-desc">逐步看规则每一步取到什么</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
+                <button class="row row-act" type="button" @click="openWebviewLoginFor()">
+                  <span class="row-ic"><i class="el-icon-key"></i></span>
+                  <span class="row-main"><span class="row-title">直通登录</span><span class="row-desc">在真实浏览器里登录需要账号的站点</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
                 <input ref="fileRef" type="file" @change="onSourceFileChange" style="display:none" />
               </div>
             </div>
@@ -131,66 +168,183 @@
 
           <!-- ===== 设置 ===== -->
           <template v-else-if="navSection === 'settings'">
-            <div class="card" v-if="$store.getters.hasLogin">
-              <div class="card-title">书架</div>
-              <div class="card-body card-actions">
-                <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="showShelfSettingsDialog = !showShelfSettingsDialog"> 书架设置 </el-tag>
-                <el-tag type="info" :effect="$store.getters.isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="showBookManage"> 书籍管理 </el-tag>
-                <el-tag type="info" :effect="$store.getters.isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="showManageBookGroup"> 分组管理 </el-tag>
-                <el-tag type="info" :effect="$store.getters.isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="importLocalBook"> 导入书籍 </el-tag>
+            <div class="group" v-if="$store.getters.hasLogin">
+              <div class="group-lbl">书架</div>
+              <div class="group-card">
+                <button class="row row-act" type="button" @click="showShelfSettingsDialog = !showShelfSettingsDialog">
+                  <span class="row-ic"><i class="el-icon-setting"></i></span>
+                  <span class="row-main"><span class="row-title">书架设置</span><span class="row-desc">视图、排序、封面、翻页方式</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
+                <button class="row row-act" type="button" @click="showBookManage">
+                  <span class="row-ic"><i class="el-icon-document"></i></span>
+                  <span class="row-main"><span class="row-title">书籍管理</span><span class="row-desc">批量移动、删除、改分组</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
+                <button class="row row-act" type="button" @click="showManageBookGroup">
+                  <span class="row-ic"><i class="el-icon-folder-opened"></i></span>
+                  <span class="row-main"><span class="row-title">分组管理</span><span class="row-desc">新建、重命名、调整分组顺序</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
+                <button class="row row-act" type="button" @click="importLocalBook">
+                  <span class="row-ic"><i class="el-icon-folder-add"></i></span>
+                  <span class="row-main"><span class="row-title">导入书籍</span><span class="row-desc">从本地文件添加 TXT / EPUB</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
                 <input ref="bookRef" type="file" multiple="multiple" @change="onBookFileChange" style="display:none" />
-                <el-tag type="info" :effect="$store.getters.isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="showFileManagerDialog('__LOCAL_STORE__', '书仓文件管理')" v-if="!$store.state.isSecureMode || $store.state.userInfo.enableLocalStore"> 浏览书仓 </el-tag>
-                <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="showBookmarkDialog"> 书签管理 </el-tag>
-                <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="showReplaceRuleDialog"> 替换规则 </el-tag>
-                <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="init(true)"> 刷新缓存 </el-tag>
+                <button class="row row-act" type="button" @click="showFileManagerDialog('__LOCAL_STORE__', '书仓文件管理')" v-if="!$store.state.isSecureMode || $store.state.userInfo.enableLocalStore">
+                  <span class="row-ic"><i class="el-icon-files"></i></span>
+                  <span class="row-main"><span class="row-title">浏览书仓</span><span class="row-desc">服务端保存的书籍文件</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
+                <button class="row row-act" type="button" @click="showBookmarkDialog">
+                  <span class="row-ic"><i class="el-icon-collection-tag"></i></span>
+                  <span class="row-main"><span class="row-title">书签管理</span><span class="row-desc">查看和清理所有书签</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
+                <button class="row row-act" type="button" @click="showReplaceRuleDialog">
+                  <span class="row-ic"><i class="el-icon-sort"></i></span>
+                  <span class="row-main"><span class="row-title">替换规则</span><span class="row-desc">正文里的错字、广告批量替换</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
+                <button class="row row-act" type="button" @click="init(true)">
+                  <span class="row-ic"><i class="el-icon-refresh"></i></span>
+                  <span class="row-main"><span class="row-title">刷新缓存</span><span class="row-desc">重新拉取书架、书源、分组</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
               </div>
             </div>
 
-            <div class="card">
-              <div class="card-title">本地缓存 <span class="right-text">{{localCacheStats.total}}</span></div>
-              <div class="card-body card-actions">
-                <el-tag type="info" :effect="$store.getters.isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="clearCache('bookSourceList')"> 清空书源缓存 <span>{{localCacheStats.bookSourceList}}</span></el-tag>
-                <el-tag type="info" :effect="$store.getters.isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="clearCache('rssSources')"> 清空RSS源缓存 <span>{{localCacheStats.rssSources}}</span></el-tag>
-                <el-tag type="info" :effect="$store.getters.isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="clearCache('chapterList')"> 清空章节列表缓存 <span>{{localCacheStats.chapterList}}</span></el-tag>
-                <el-tag type="info" :effect="$store.getters.isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="clearCache('chapterContent')"> 清空章节内容缓存 <span>{{localCacheStats.chapterContent}}</span></el-tag>
-                <el-tag type="info" :effect="$store.getters.isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="clearCache('ttsData')"> 清空TTS缓存 <span>{{localCacheStats.ttsData}}</span></el-tag>
+            <div class="group">
+              <div class="group-lbl">本地缓存 <span class="group-lbl-val">{{ localCacheStats.total }}</span></div>
+              <div class="group-card">
+                <button class="row row-act" type="button" @click="clearCache('bookSourceList')">
+                  <span class="row-ic"><i class="el-icon-collection"></i></span>
+                  <span class="row-main"><span class="row-title">书源缓存</span></span>
+                  <span class="row-val">{{ localCacheStats.bookSourceList }}</span>
+                </button>
+                <button class="row row-act" type="button" @click="clearCache('rssSources')">
+                  <span class="row-ic"><i class="el-icon-message"></i></span>
+                  <span class="row-main"><span class="row-title">RSS 源缓存</span></span>
+                  <span class="row-val">{{ localCacheStats.rssSources }}</span>
+                </button>
+                <button class="row row-act" type="button" @click="clearCache('chapterList')">
+                  <span class="row-ic"><i class="el-icon-tickets"></i></span>
+                  <span class="row-main"><span class="row-title">章节列表缓存</span></span>
+                  <span class="row-val">{{ localCacheStats.chapterList }}</span>
+                </button>
+                <button class="row row-act" type="button" @click="clearCache('chapterContent')">
+                  <span class="row-ic"><i class="el-icon-document"></i></span>
+                  <span class="row-main"><span class="row-title">章节内容缓存</span></span>
+                  <span class="row-val">{{ localCacheStats.chapterContent }}</span>
+                </button>
+                <button class="row row-act" type="button" @click="clearCache('ttsData')">
+                  <span class="row-ic"><i class="el-icon-microphone"></i></span>
+                  <span class="row-main"><span class="row-title">TTS 缓存</span></span>
+                  <span class="row-val">{{ localCacheStats.ttsData }}</span>
+                </button>
               </div>
             </div>
           </template>
 
           <!-- ===== 我的 ===== -->
           <template v-else-if="navSection === 'me'">
-            <div class="card" v-if="$store.getters.hasLogin">
-              <div class="card-title">后端设定 <span class="right-text" v-if="isTauri" @click="$router.push({ path: '/setting' })">设置</span></div>
-              <div class="card-body card-actions">
-                <el-tag :type="connectType" :effect="isNight ? 'dark' : 'light'" class="setting-connect" :class="{ 'no-point': connecting }" @click="setIP" tabindex="0" role="button"> {{ connectStatus }} </el-tag>
+            <div class="group" v-if="$store.getters.hasLogin">
+              <div class="group-lbl">后端</div>
+              <div class="group-card">
+                <button class="row row-act" type="button" @click="setIP" :class="{ 'no-point': connecting }">
+                  <span class="row-ic"><i class="el-icon-connection"></i></span>
+                  <span class="row-main"><span class="row-title">后端连接</span><span class="row-desc">接口地址与登录状态</span></span>
+                  <span class="row-val" :class="'row-val-' + connectType">{{ connectStatus }}</span>
+                  <span class="row-go" v-if="isTauri" @click.stop="$router.push({ path: '/setting' })"><i class="el-icon-arrow-right"></i></span>
+                </button>
               </div>
             </div>
 
-            <div class="card">
-              <div class="card-title">用户空间 <span class="right-text" v-if="$store.getters.hasLogin" @click="logout()">注销</span><span class="right-text" v-else-if="$store.state.isSecureMode" @click="$store.commit('setShowLogin', true)">登录</span></div>
-              <div class="card-body card-stack">
-                <el-select size="small" v-model="userNS" class="setting-select" filterable placeholder="请选择用户空间" v-if="$store.state.isManagerMode"><el-option v-for="(item, index) in userList" :key="'source-' + index" :label="item.username" :value="item.userNS"></el-option></el-select>
-                <div class="card-actions" v-show="$store.getters.hasLogin">
-                  <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="saveUserConfig" v-if="localStorageAvaliable"> 备份我的配置 </el-tag>
-                  <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="restoreUserConfig" v-if="localStorageAvaliable"> 同步我的配置 </el-tag>
-                  <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="showFileManagerDialog('__HOME__', '用户数据管理')"> 我的数据管理 </el-tag>
-                  <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="downloadBackupFile"> 下载数据备份 </el-tag>
-                  <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" v-if="isShowActiveLicenseBtn" @click="showActiveLicenseDialog"> 授权管理 </el-tag>
-                  <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="showLicense"> 查看授权信息 </el-tag>
-                  <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" v-if="$store.state.showManagerMode && !$store.state.isManagerMode" @click="loadUserList"> 进入管理模式 </el-tag>
-                  <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" v-if="$store.state.isManagerMode" @click="showUserManageDialog()"> 用户权限管理 </el-tag>
-                  <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" v-if="$store.state.isManagerMode" @click="showFileManagerDialog('__STORAGE__', '数据目录管理')"> 数据目录管理 </el-tag>
-                  <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" v-if="$store.state.isManagerMode" @click="exitSecureMode"> 退出管理模式 </el-tag>
+            <div class="group">
+              <div class="group-lbl">用户空间</div>
+              <div class="group-card">
+                <div class="row" v-if="$store.state.isManagerMode">
+                  <span class="row-ic"><i class="el-icon-user"></i></span>
+                  <span class="row-main"><span class="row-title">当前用户</span></span>
+                  <el-select size="small" v-model="userNS" class="row-select" filterable placeholder="请选择"><el-option v-for="(item, index) in userList" :key="'u-' + index" :label="item.username" :value="item.userNS"></el-option></el-select>
                 </div>
+                <button class="row row-act" type="button" v-if="localStorageAvaliable && $store.getters.hasLogin" @click="saveUserConfig">
+                  <span class="row-ic"><i class="el-icon-upload"></i></span>
+                  <span class="row-main"><span class="row-title">备份我的配置</span><span class="row-desc">把当前设置存到服务端</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
+                <button class="row row-act" type="button" v-if="localStorageAvaliable && $store.getters.hasLogin" @click="restoreUserConfig">
+                  <span class="row-ic"><i class="el-icon-download"></i></span>
+                  <span class="row-main"><span class="row-title">同步我的配置</span><span class="row-desc">用服务端的配置覆盖本地</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
+                <button class="row row-act" type="button" v-if="$store.getters.hasLogin" @click="showFileManagerDialog('__HOME__', '用户数据管理')">
+                  <span class="row-ic"><i class="el-icon-folder"></i></span>
+                  <span class="row-main"><span class="row-title">我的数据管理</span><span class="row-desc">浏览用户目录下的文件</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
+                <button class="row row-act" type="button" v-if="$store.getters.hasLogin" @click="downloadBackupFile">
+                  <span class="row-ic"><i class="el-icon-download"></i></span>
+                  <span class="row-main"><span class="row-title">下载数据备份</span><span class="row-desc">导出完整备份到本地</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
+                <button class="row row-act" type="button" v-if="isShowActiveLicenseBtn" @click="showActiveLicenseDialog">
+                  <span class="row-ic"><i class="el-icon-medal"></i></span>
+                  <span class="row-main"><span class="row-title">授权管理</span><span class="row-desc">激活或更换授权码</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
+                <button class="row row-act" type="button" @click="showLicense">
+                  <span class="row-ic"><i class="el-icon-info"></i></span>
+                  <span class="row-main"><span class="row-title">查看授权信息</span><span class="row-desc">当前授权状态与有效期</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
+                <button class="row row-act" type="button" v-if="$store.state.showManagerMode && !$store.state.isManagerMode" @click="loadUserList">
+                  <span class="row-ic"><i class="el-icon-s-custom"></i></span>
+                  <span class="row-main"><span class="row-title">进入管理模式</span><span class="row-desc">管理多用户与权限</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
+                <button class="row row-act" type="button" v-if="$store.state.isManagerMode" @click="showUserManageDialog()">
+                  <span class="row-ic"><i class="el-icon-s-custom"></i></span>
+                  <span class="row-main"><span class="row-title">用户权限管理</span><span class="row-desc">增删用户、分配额度</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
+                <button class="row row-act" type="button" v-if="$store.state.isManagerMode" @click="showFileManagerDialog('__STORAGE__', '数据目录管理')">
+                  <span class="row-ic"><i class="el-icon-folder-opened"></i></span>
+                  <span class="row-main"><span class="row-title">数据目录管理</span><span class="row-desc">服务端存储目录</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
+                <button class="row row-act row-act-danger" type="button" v-if="$store.state.isManagerMode" @click="exitSecureMode">
+                  <span class="row-ic"><i class="el-icon-switch-button"></i></span>
+                  <span class="row-main"><span class="row-title">退出管理模式</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
+                <button class="row row-act" type="button" v-if="$store.getters.hasLogin" @click="logout()">
+                  <span class="row-ic"><i class="el-icon-switch-button"></i></span>
+                  <span class="row-main"><span class="row-title">注销</span><span class="row-desc">退出当前账号</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
+                <button class="row row-act" type="button" v-else-if="$store.state.isSecureMode" @click="$store.commit('setShowLogin', true)">
+                  <span class="row-ic"><i class="el-icon-user"></i></span>
+                  <span class="row-main"><span class="row-title">登录</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
               </div>
             </div>
 
-            <div class="card" v-if="!$store.state.isSecureMode || $store.state.userInfo.enableWebdav">
-              <div class="card-title" v-show="$store.getters.hasLogin">WebDAV</div>
-              <div class="card-body card-actions">
-                <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="showFileManagerDialog('__WEBDAV__', 'WebDAV文件管理')"> 文件管理 </el-tag>
-                <el-tag type="info" :effect="isNight ? 'dark' : 'light'" class="setting-btn" tabindex="0" role="button" @click="backupToWebdav"> 保存备份 </el-tag>
+            <div class="group" v-if="!$store.state.isSecureMode || $store.state.userInfo.enableWebdav">
+              <div class="group-lbl">WebDAV</div>
+              <div class="group-card">
+                <button class="row row-act" type="button" v-if="$store.getters.hasLogin" @click="showFileManagerDialog('__WEBDAV__', 'WebDAV文件管理')">
+                  <span class="row-ic"><i class="el-icon-folder-opened"></i></span>
+                  <span class="row-main"><span class="row-title">文件管理</span><span class="row-desc">浏览 WebDAV 上的备份</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
+                <button class="row row-act" type="button" @click="backupToWebdav">
+                  <span class="row-ic"><i class="el-icon-upload"></i></span>
+                  <span class="row-main"><span class="row-title">保存备份</span><span class="row-desc">把当前数据推到 WebDAV</span></span>
+                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                </button>
               </div>
             </div>
           </template>
@@ -4259,30 +4413,35 @@ export default {
   transform: scale(0.97);
 }
 
+/* ---- 面板：分组列表（现代设置页的形态，取代一排小药丸） ---- */
 .panel-stats {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  padding: 16px 32px 0;
+  gap: 0;
+  padding: 18px 32px 4px;
+  max-width: 1180px;
 }
 
 .stat {
-  flex: 1 1 140px;
+  flex: 1 1 0;
   min-width: 0;
-  padding: 12px 16px;
-  border: 1px solid var(--c-border-soft);
-  border-radius: var(--radius-lg);
-  background-color: var(--c-bg-elevated);
+  padding: 0 20px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
+  border-left: 1px solid var(--c-border-soft);
+}
+
+.stat:first-child {
+  padding-left: 0;
+  border-left: 0;
 }
 
 .stat-num {
-  font-size: 20px;
+  font-size: 24px;
   font-weight: 700;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
   color: var(--c-text);
   font-variant-numeric: tabular-nums;
   overflow: hidden;
@@ -4291,124 +4450,238 @@ export default {
 }
 
 .stat-lbl {
-  font-size: 11.5px;
+  font-size: 11px;
   line-height: 1.3;
-  color: var(--c-text-secondary);
+  letter-spacing: 0.04em;
+  color: var(--c-text-tertiary);
 }
 
+/* 多栏瀑布：用 CSS 多列而不是 grid —— 各分组高度不等，
+   grid 会留下大片空格（左列一行、右列六行时）。 */
 .panel-body {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 14px;
-  padding: 14px 32px 48px;
+  column-width: 520px;
+  column-gap: 28px;
+  padding: 20px 32px 56px;
+  max-width: 1180px;
 }
 
-@media screen and (min-width: 900px) {
-  .panel-body {
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  }
-  .card-span {
-    grid-column: 1 / -1;
-  }
+.panel-body .group {
+  break-inside: avoid;
+  -webkit-column-break-inside: avoid;
+  margin-bottom: 24px;
 }
 
-/* ---------------- 卡片 ---------------- */
-.card {
-  border: 1px solid var(--c-border-soft);
-  border-radius: var(--radius-lg);
-  background-color: var(--c-bg-elevated);
-  overflow: hidden;
-  transition: box-shadow 0.16s var(--ease-soft), border-color 0.16s var(--ease-soft);
+.panel-body .group:last-child {
+  margin-bottom: 0;
 }
 
-@media (hover: hover) {
-  .card:hover {
-    box-shadow: var(--shadow-sm);
-    border-color: var(--c-border);
-  }
-}
-
-.card-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 13px 16px 11px;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  color: var(--c-text);
-  border-bottom: 1px solid var(--c-border-soft);
-}
-
-.card-body {
-  padding: 14px 16px 16px;
-}
-
-.card-body.card-stack {
+.group {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  min-width: 0;
 }
 
-.card-actions {
+.group-lbl {
   display: flex;
-  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
   gap: 8px;
+  padding: 0 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--c-text-tertiary);
 }
 
-/* ---------------- 面板里的控件（原来全挂在 .navigation-wrapper 下） ---------------- */
-.panel .setting-btn {
-  margin: 0;
-  height: 30px;
-  line-height: 28px;
-  padding: 0 12px;
-  font-size: 12.5px;
-  border-radius: 8px;
+.group-lbl-val {
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.group-card {
+  border: 1px solid var(--c-border-soft);
+  border-radius: 14px;
+  background-color: var(--c-bg-elevated);
+  overflow: hidden;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 50px;
+  padding: 9px 14px;
+  box-sizing: border-box;
+  border: 0;
+  border-top: 1px solid var(--c-border-soft);
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  color: var(--c-text);
+}
+
+.row:first-child {
+  border-top: 0;
+}
+
+.row-act {
   cursor: pointer;
-  user-select: none;
-  transition: transform 0.1s var(--ease-soft), background-color 0.14s var(--ease-soft);
+  transition: background-color 0.12s var(--ease-soft);
 }
 
-.panel .setting-btn:active {
+.row-act:hover {
+  background-color: var(--c-bg-soft);
+}
+
+.row-act:active {
+  background-color: var(--c-bg);
+}
+
+.row-act:focus-visible {
+  outline: 2px solid var(--c-primary);
+  outline-offset: -2px;
+}
+
+.row-ic {
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--c-bg-soft);
+  color: var(--c-text-secondary);
+  font-size: 15px;
+}
+
+.row-act:hover .row-ic {
+  color: var(--c-primary-text);
+  background-color: var(--c-primary-weak);
+}
+
+.row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.row-title {
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: -0.005em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-desc {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--c-text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-go {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  color: var(--c-text-tertiary);
+  font-size: 13px;
+  opacity: 0.75;
+  transition: transform 0.14s var(--ease-soft), opacity 0.14s var(--ease-soft);
+}
+
+.row-act:hover .row-go {
+  opacity: 1;
+  transform: translateX(2px);
+}
+
+.row-val {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--c-text-tertiary);
+  font-variant-numeric: tabular-nums;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-val-success {
+  color: var(--c-success-text);
+}
+
+.row-val-danger {
+  color: var(--c-danger-text);
+}
+
+.row-act-danger .row-title {
+  color: var(--c-danger-text);
+}
+
+.row-btn {
+  flex: 0 0 auto;
+  appearance: none;
+  border: 1px solid var(--c-border);
+  background-color: var(--c-bg);
+  color: var(--c-text);
+  font-size: 12px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition: background-color 0.12s var(--ease-soft), transform 0.1s var(--ease-soft);
+}
+
+.row-btn:hover {
+  background-color: var(--c-bg-soft);
+}
+
+.row-btn:active {
   transform: scale(0.96);
 }
 
-.panel .setting-btn:focus-visible {
-  outline: 2px solid var(--c-primary);
-  outline-offset: 2px;
+.row-btn-quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--c-text-secondary);
 }
 
-.panel .setting-connect {
+.row-field {
+  flex: 1;
+  min-width: 0;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--c-text);
+  font-size: 14px;
+  line-height: 1.4;
+  padding: 6px 0;
+  outline: none;
+}
+
+.row-field::placeholder {
+  color: var(--c-text-tertiary);
+}
+
+.row-select {
+  flex: 0 0 auto;
+  width: 200px;
+}
+
+.row-select >>> .el-input__inner {
   height: 30px;
-  line-height: 28px;
-  padding: 0 12px;
+  line-height: 30px;
   font-size: 12.5px;
   border-radius: 8px;
-  cursor: pointer;
-}
-
-.panel .setting-select {
-  width: 100%;
-}
-
-.panel .search-input {
-  width: 100%;
-}
-
-.panel .search-input >>> .el-input__inner {
-  height: 40px;
-  line-height: 40px;
-  font-size: 14px;
-  border-radius: var(--radius-md);
-  border-color: var(--c-border);
-}
-
-.panel .recent-book {
-  cursor: pointer;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .panel .right-text {
