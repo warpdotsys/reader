@@ -2222,6 +2222,16 @@ body .lang {
 /* 所以用 animation-delay 延后 0.35s 再出现 —— 如果列表在这期间渲染出来， */
 /* :empty 就不再匹配，伪元素自然消失，不会闪。                         */
 /* ------------------------------------------------------------------ */
+/* 加载中不要同时显示「没有符合条件的书籍」——
+   后端慢或挂掉时，页面上会同时出现「正在获取书籍信息」和
+   「没有符合条件的书籍」，两句互相矛盾。Element 在加载时给容器加
+   .el-loading-parent--relative，用它把空态提示压掉。 */
+.shelf-wrapper .el-loading-parent--relative .virt-list__inner:empty::after,
+.shelf-wrapper .el-loading-parent--relative .virt-list__inner:empty::before {
+  content: none !important;
+  animation: none !important;
+}
+
 #app .shelf-wrapper .virt-list__inner:empty::after {
   content: '没有符合条件的书籍\A换个关键词，或点「书海」导入';
   display: block;
