@@ -15,9 +15,16 @@ const builtInBookGroup = [
 Vue.use(Vuex);
 
 const getCurrentUserName = state => {
-  return state.isManagerMode
-    ? state.userNS
-    : (state.userInfo || {}).username || "default";
+  if (state.isManagerMode) return state.userNS;
+  const fromInfo = (state.userInfo || {}).username;
+  if (fromInfo) return fromInfo;
+  /* userInfo 为空时（比如 /getUserInfo 失败或超时），原来直接回落到
+     "default" —— 那是内置管理员的命名空间。于是缓存键变成
+     `...@default`，去读**别的用户**的缓存数据，可能显示出不属于当前
+     账号的书架/书源。
+     token 的格式是 `用户名:哈希`，从它取用户名比用 "default" 可靠得多。 */
+  const fromToken = (state.token || "").split(":")[0];
+  return fromToken || "default";
 };
 
 export default new Vuex.Store({
