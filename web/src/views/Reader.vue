@@ -7,7 +7,8 @@
       day: !isNight,
       'mini-interface': $store.state.miniInterface,
       'rd-chrome-light': readerChromeLight,
-      'rd-chrome-dark': !readerChromeLight
+      'rd-chrome-dark': !readerChromeLight,
+      'chrome-hidden': !showToolBar
     }"
     ref="chapterWrapperRef"
   >
@@ -91,7 +92,7 @@
           <button class="rmenu-item" type="button" @click="showCacheContent">缓存章节</button>
           <button class="rmenu-item" type="button" @click="toTop(0)">跳到顶部</button>
           <button class="rmenu-item" type="button" @click="toBottom(0)">跳到底部</button>
-          <button class="rmenu-item" type="button" @click="showReadBar = !showReadBar">隐藏工具栏</button>
+          <button class="rmenu-item" type="button" @click="showToolBar = !showToolBar">隐藏工具栏</button>
         </div>
         <button class="rbar-btn" type="button" slot="reference"
           title="更多" aria-label="更多">
@@ -5687,6 +5688,17 @@ export default {
 
 .chapter-wrapper.rd-chrome-light .rbar-time {
   color: rgba(0, 0, 0, 0.42);
+}
+
+
+/* 隐藏工具栏：只淡出 + 屏蔽点击，不动 transform
+   （.rfoot 用 transform 做水平居中，覆盖它会跑位） */
+.chapter-wrapper.chrome-hidden .rbar,
+.chapter-wrapper.chrome-hidden .rfoot,
+.chapter-wrapper.chrome-hidden .rmenu {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s var(--ease-out-soft, ease);
 }
 
 </style>
