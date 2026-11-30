@@ -2346,6 +2346,22 @@ body {
   border-color: var(--c-border-soft);
 }
 
+/* 书籍信息用的是自定义标题槽（.book-info-title），吃不到
+   `.el-dialog__title` 那条 16px/600，实测是 16px/400。 */
+.book-info-title {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--c-text);
+}
+
+/* 全屏对话框（手机）的 body 是 overflow: visible —— 内容比屏幕高时
+   会被直接裁掉，且没有任何滚动条，下面的内容够不到。 */
+.el-dialog.is-fullscreen .el-dialog__body {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 .el-message-box {
   border-radius: var(--radius-lg);
   padding: 20px;
