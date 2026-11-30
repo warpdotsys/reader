@@ -5167,6 +5167,115 @@ export default {
     backdrop-filter: none;
   }
 }
+
+/* ==================================================================
+   阅读页骨架：按 v3 原型的结构重排
+     · 顶栏：横向，全宽，毛玻璃
+     · 底栏：横向，全宽，图标 + 文字
+     · 两侧竖排浮动条全部取消
+
+   只改容器的方向和定位，里面的按钮和它们的 @click 一个没动。
+   ================================================================== */
+
+/* ---------- 顶栏 ---------- */
+.tool-bar {
+  top: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  padding: 0;
+  padding-top: constant(safe-area-inset-top);
+  padding-top: env(safe-area-inset-top);
+  transform: none;
+  display: flex;
+  justify-content: center;
+  background-color: rgba(8, 9, 10, 0.82);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.tool-bar .tools {
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 10px;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.tool-bar .tools .tool-icon {
+  width: auto;
+  min-width: 54px;
+  height: 40px;
+  padding: 0 10px;
+  border-radius: 10px;
+  gap: 3px;
+}
+
+.tool-bar .tools .tool-icon .icon-text {
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+}
+
+/* ---------- 底栏 ---------- */
+.read-bar {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  transform: none;
+}
+
+.read-bar .float-btn-zone {
+  position: static;
+  left: auto;
+  bottom: auto;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 10px;
+  padding-bottom: calc(6px + constant(safe-area-inset-bottom));
+  padding-bottom: calc(6px + env(safe-area-inset-bottom));
+  background-color: rgba(8, 9, 10, 0.82);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.read-bar .float-btn-zone .float-left-btn-zone,
+.read-bar .float-btn-zone .float-right-btn-zone {
+  position: static;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  top: auto;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+}
+
+.read-bar .float-btn-zone .float-btn {
+  margin: 0;
+  width: 38px;
+  height: 38px;
+  line-height: 38px;
+  border-radius: 10px;
+}
+
+/* 正文底部要给底栏留出空间 */
+.chapter .content .content-inner {
+  padding-bottom: 96px;
+}
 </style>
 <style lang="stylus">
 body.mobile-scroll-read,
