@@ -121,7 +121,13 @@ export default {
     },
     popupTheme() {
       return {
-        background: this.$store.getters.currentThemeConfig.popup
+        background: this.$store.getters.currentThemeConfig.popup,
+        /* Element 的 .el-popover 自带 color: #606266（浅色主题的次要文字色），
+           而这层挂在 body 上、全局规则改不动它 —— 夜间目录里 2733 个章节项
+           都是 #606266 on #121212 = 3.1:1，读起来很吃力。
+           scoped 样式里写 color 会被 stylus 丢掉（实测编译后 color 为空，
+           加 !important 也一样），所以直接走内联样式，最稳。 */
+        color: "var(--c-text)"
       };
     },
     tocRuleList() {
@@ -330,6 +336,10 @@ export default {
 
 <style lang="stylus" scoped>
 .popup-wrapper {
+  /* Element 的 .el-popover 自带 color: #606266（浅色主题的次要文字色），
+     而这些面板挂在 body 上、我们的全局规则改不动它 —— 夜间目录里
+     2733 个章节项都是 #606266 on #121212 = 3.1:1，读起来很吃力。
+     放在组件自己的 scoped 块里（.popup-wrapper 带 data-v）才稳定生效。 */
   margin: -16px;
   margin-bottom: -13px;
   padding: 24px;
