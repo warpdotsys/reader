@@ -2763,6 +2763,12 @@ export default {
         }
         return a.lang > b.lang ? 1 : a.lang < b.lang ? -1 : 0;
       });
+      /* 首次使用（从没存过语音）时 voiceName 是空串，而 startSpeech()
+         在 !voiceName 时会直接 return —— 点播放毫无反应，也不给任何提示。
+         排序已经把中文排在最前，这里默认选第一个。 */
+      if (!this.voiceName && this.localVoiceList.length) {
+        this.voiceName = this.localVoiceList[0].name;
+      }
     },
     changeSpeechRate(rate) {
       this.speechRate = rate;
@@ -2782,7 +2788,17 @@ export default {
       eventBus.$emit("showHttpTTSDialog");
     },
     startSpeech() {
-      if (this.error || !this.voiceName) {
+      if (this.error) {
+        return;
+      }
+      if (!this.voiceName) {
+        /* 原来这里直接 return，用户点播放毫无反应也不知道为什么。
+           区分「没有可用语音」和「没选语音」两种情况给提示。 */
+        if (this.ttsType === "local" && !this.localVoiceList.length) {
+          this.$message.error("当前浏览器没有可用的朗读语音");
+        } else {
+          this.$message.info("请先选择朗读语音");
+        }
         return;
       }
       if (window.speechSynthesis && window.speechSynthesis.speaking) {
