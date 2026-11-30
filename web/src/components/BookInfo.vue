@@ -83,7 +83,11 @@
             </el-switch>
           </span>
         </div>
-        <div class="book-prop last-check-error" v-if="showBookInfo.lastCheckError">
+        <div
+          class="book-prop last-check-error"
+          :title="showBookInfo.lastCheckError"
+          v-if="showBookInfo.lastCheckError"
+        >
           错误：{{ showBookInfo.lastCheckError }}
         </div>
         <div class="book-prop book-group" v-if="isInShelf">
@@ -318,15 +322,48 @@ export default {
 .book-info-title-btns {
   float: right;
   margin-top: -3px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 
+  /* 原来是五个 13px 的纯文字按钮，没有底色和圆角，挤在标题右边
+     像一句注释。改成和全站一致的胶囊。 */
   .el-button {
-    margin-left: 8px;
-    font-size: 13px;
+    margin: 0;
+    height: 26px;
+    padding: 0 10px;
+    box-sizing: border-box;
+    /* App.vue 里 `#app .el-button { border-radius: var(--radius-md) }` 是 ID
+       特异性，会压过这里的 scoped 规则（实测圆角停在 6px），必须 !important */
+    border-radius: var(--radius-pill) !important;
+    border: 1px solid var(--c-border-soft);
+    background-color: var(--c-surface);
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1;
+    color: var(--c-text-secondary);
+    transition: background-color 0.14s ease, color 0.14s ease,
+      border-color 0.14s ease;
+  }
+
+  .el-button:hover {
+    background-color: var(--c-surface-hover);
+    border-color: var(--c-border);
+    color: var(--c-text);
   }
 }
+
+/* 更新失败时后端会把原始异常抛上来（例如
+   javax.net.ssl.SSLHandshakeException: Remote host terminated the handshake），
+   整行铺开很占地方也吓人。收成单行省略，完整内容走 title 提示。 */
 .last-check-error {
   color: var(--c-danger);
   font-size: 12px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.9;
 }
 .book-info-container {
   .book-cover {
