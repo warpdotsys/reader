@@ -5090,6 +5090,83 @@ export default {
     backdrop-filter: none;
   }
 }
+
+/* ==================================================================
+   阅读页：右侧浮动按钮组加容器、进度改胶囊、正文排版收紧
+
+   原来右侧 12 个 36px 圆形按钮以 margin-top:20px 裸排成一列，
+   直接浮在正文右侧，没有任何底 —— 而左侧那组是有胶囊底的，
+   两边风格不统一，右边看起来就像一排没人管的图标。
+   ================================================================== */
+
+.read-bar .float-btn-zone {
+  background-color: var(--c-bg-mask);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 999px;
+  padding: 7px 5px;
+  box-shadow: var(--shadow-lg);
+}
+
+.read-bar .float-btn-zone .float-btn {
+  margin-top: 2px;
+  margin-bottom: 2px;
+  width: 34px;
+  height: 34px;
+  line-height: 34px;
+  border-radius: 999px;
+  transition: background-color 0.14s var(--ease-soft),
+    color 0.14s var(--ease-soft), transform 0.1s var(--ease-soft);
+}
+
+.read-bar .float-btn-zone .float-btn:hover {
+  background-color: var(--c-primary-weak);
+  color: var(--c-primary-text);
+}
+
+.read-bar .float-btn-zone .float-btn:active {
+  transform: scale(0.94);
+}
+
+/* 进度百分比：从裸文字改成小胶囊 */
+.read-bar .progress-tip {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--c-text-secondary);
+}
+
+/* 章节标题：原来和正文一样重，没有层级 */
+.chapter .content .content-inner h1,
+.chapter .content .content-inner h2,
+.chapter .content .content-inner h3 {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+  margin: 0 0 1.4em;
+  text-align: center;
+  color: var(--c-text);
+}
+
+/* 正文：行高和段距都略放开，长段落更好读 */
+.chapter .content .content-inner p {
+  margin: 0 0 1em;
+  line-height: 1.85;
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .read-bar .float-btn-zone {
+    background-color: var(--c-bg-elevated);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
 </style>
 <style lang="stylus">
 body.mobile-scroll-read,
