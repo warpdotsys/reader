@@ -2363,6 +2363,46 @@ body {
       /* This background color was intended by the author of this theme. */
       background: inherit;
     }
+
+    /* Prism 只引入了浅色主题（prism.css），token 全是深色值。
+       夜间对话框背景是 #191a1b，实测 property #990055 的对比度只有 1.5:1，
+       string #669900 约 3.4:1 —— JSON 基本看不清。这里补一套夜间配色。 */
+    .token.property,
+    .token.tag,
+    .token.boolean,
+    .token.number,
+    .token.constant,
+    .token.symbol,
+    .token.deleted {
+      color: #79b8ff;
+    }
+
+    .token.string,
+    .token.attr-value,
+    .token.inserted {
+      color: #85e89d;
+    }
+
+    .token.operator,
+    .token.entity,
+    .token.url {
+      color: #ffab70;
+      background: inherit;
+    }
+
+    .token.punctuation {
+      color: #8b949e;
+    }
+
+    .token.keyword,
+    .token.atrule {
+      color: #f97583;
+    }
+
+    .token.function,
+    .token.class-name {
+      color: #b392f0;
+    }
   }
 
   .el-table {
