@@ -26,6 +26,8 @@
         <span class="rbar-chap" v-if="title">{{ title }}</span>
       </div>
 
+      <span class="rbar-time" v-if="$store.state.miniInterface && !isSlideRead">{{ timeStr }}</span>
+
       <el-popover
         placement="bottom-start"
         :width="popperWidth"
@@ -4989,13 +4991,8 @@ export default {
   }
 }
 
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .tool-bar .tools {
-    background-color: var(--c-bg-elevated);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-}
+
+
 
 /* ==================================================================
    阅读页：右侧浮动按钮组加容器、进度改胶囊、正文排版收紧
@@ -5475,6 +5472,46 @@ export default {
     border-color: rgba(255, 255, 255, 0.16);
   }
 }
+/* 手机宽度下胶囊会横向溢出（实测 375px 时内容 450px 挤进 359px），
+   上一章/下一章被挤到屏幕外，得横滑才能点到。
+   420px 以下去掉文字标签，只留图标。 */
+@media (max-width: 420px) {
+  .rfoot-btn {
+    min-width: 34px;
+    height: 38px;
+    padding: 4px 5px;
+  }
+
+  .rfoot-btn span {
+    display: none;
+  }
+
+  .rfoot-chap {
+    min-width: 28px;
+    padding: 4px 4px;
+  }
+
+  .rfoot-sep {
+    margin: 0 2px;
+  }
+
+  .rfoot-progress {
+    padding: 3px 6px;
+    font-size: 10px;
+  }
+
+  /* 进度滑块在窄屏会把胶囊再撑宽 102px，百分比已经能看进度 */
+  .rfoot .progress {
+    display: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .tool-bar .tools {
+    background-color: var(--c-bg-elevated);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
 
 
 /* ------------------------------------------------------------------
@@ -5591,6 +5628,25 @@ export default {
 
 .chapter-wrapper.rd-chrome-light .hz {
   color: rgba(0, 0, 0, 0.3);
+}
+
+
+/* 旧的 .top-bar 在 miniInterface 下会再显示一遍章节名和时间，
+   和新顶栏重复。时间已经挪进 .rbar，这条整体隐藏。 */
+.chapter .top-bar {
+  display: none;
+}
+
+.rbar-time {
+  flex: 0 0 auto;
+  margin-right: 4px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--c-text-tertiary);
+}
+
+.chapter-wrapper.rd-chrome-light .rbar-time {
+  color: rgba(0, 0, 0, 0.42);
 }
 
 </style>
