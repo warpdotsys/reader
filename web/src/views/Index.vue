@@ -369,6 +369,28 @@
       <div class="book-group-wrapper" v-if="!isSearchResult">
         <el-tabs class="book-group-tabs" v-model="showBookGroupString" stretch><el-tab-pane v-for="group in bookGroupDisplayList" :label="group.groupName" :name="'' + group.groupId" :key="'bookGroup-' + group.groupId"></el-tab-pane></el-tabs>
       </div>
+      <!-- 搜索状态：搜索中/无结果。原来这两种情况页面是全空的，
+           用户不知道是在搜、搜完了没结果、还是卡住了。 -->
+      <div class="search-state" v-if="isSearchResult && !isExploreResult && bookList.length === 0">
+        <template v-if="loadingMore">
+          <i class="el-icon-loading search-state-ic"></i>
+          <div class="search-state-main">
+            <div class="search-state-title">正在搜索「{{ search }}」…</div>
+            <div class="search-state-desc">
+              已扫 {{ Object.keys(searchBookSourceListMap || {}).length }} 个书源
+            </div>
+          </div>
+          <button class="search-state-btn" type="button" @click="stopSearch">停止</button>
+        </template>
+        <template v-else>
+          <i class="el-icon-search search-state-ic"></i>
+          <div class="search-state-main">
+            <div class="search-state-title">没有找到与「{{ search }}」相关的书</div>
+            <div class="search-state-desc">换个关键词，或在搜索方式里放宽范围</div>
+          </div>
+        </template>
+      </div>
+
       <div
         class="books-wrapper"
         :class="{ 'view-list': shelfConfig.viewCate === 'list', 'view-grid': shelfConfig.viewCate !== 'list' }"
@@ -1833,6 +1855,11 @@ export default {
         this.searchLastIndex = -1;
         this.searchBookSourceListMap = {};
       }
+      /* 搜索结果渲染在 .shelf-wrapper 里，而它只在 navSection === 'shelf'
+         时可见。从「搜索」面板发起搜索时 navSection 还是 'search'，
+         结果会全部落进 display:none 的容器——页面一片空白，看起来像没搜。
+         这里统一切回书架视图，不管从哪个入口发起。 */
+      this.navSection = 'shelf';
       if (this.searchConfig.searchType === "multi" && window.EventSource) {
         this.searchBookByEventStream(page);
         return;
@@ -1908,6 +1935,22 @@ export default {
           this.$message.error("搜索书籍失败 " + (error && error.toString()));
         }
       );
+    },
+    /* 搜索没有停止入口：原来只能再点一次搜索（会重开一个新的）。
+       这里显式关掉 EventSource 并复位 loading 状态。 */
+    stopSearch() {
+      try {
+        if (
+          this.searchEventSource &&
+          this.searchEventSource.readyState !== this.searchEventSource.CLOSED
+        ) {
+          this.searchEventSource.close();
+        }
+      } catch (error) {
+        //
+      }
+      this.searchEventSource = null;
+      this.loadingMore = false;
     },
     searchBookByEventStream(page) {
       const tryClose = () => {
@@ -5447,6 +5490,73 @@ export default {
   .books-wrapper.view-list {
     max-width: 100%;
   }
+}
+
+
+/* 搜索状态块 */
+.search-state {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  /* 只写 max-width 会收缩到内容宽度（实测 287px），
+     要和列表一样占满 1040 并居中 */
+  width: 100%;
+  max-width: 1040px;
+  box-sizing: border-box;
+  margin: 8px auto 0;
+  padding: 18px 20px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--c-border-soft);
+  background-color: var(--c-surface);
+}
+
+.search-state-ic {
+  flex: 0 0 auto;
+  font-size: 22px;
+  color: var(--c-text-tertiary);
+}
+
+.search-state-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.search-state-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--c-text);
+}
+
+.search-state-desc {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--c-text-tertiary);
+}
+
+.search-state-btn {
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--c-border-soft);
+  background-color: var(--c-surface);
+  color: var(--c-text-secondary);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+/* 搜索中/无结果时，原有的「没有符合条件的书籍」提示要隐藏 ——
+   两句话同时在屏幕上会自相矛盾（一个说还在搜，一个说没搜到）。 */
+.search-state ~ .books-wrapper .virt-list__inner:empty::after,
+.search-state ~ .books-wrapper .virt-list__inner:empty::before {
+  content: none !important;
+  animation: none !important;
+}
+
+.search-state-btn:hover {
+  background-color: var(--c-surface-hover);
+  border-color: var(--c-border);
+  color: var(--c-text);
 }
 
 </style>
