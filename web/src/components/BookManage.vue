@@ -929,6 +929,23 @@ export default {
     margin-top: -2px;
   }
 }
+
+/* 窄屏：标题和 200px 的搜索框在同一行会把标题挤到 111px、折成
+   「手术直播间 书 / 签管理」，页头被撑到 78px。改成上下两行。 */
+@media (max-width: 480px) {
+  .flex-title {
+    flex-wrap: wrap;
+    gap: 8px;
+    .title-center {
+      flex: 1 1 100%;
+      text-align: left;
+      order: 3;
+    }
+    .search-input {
+      width: 100%;
+    }
+  }
+}
 .source-container {
   .text-button {
     padding: 3px 5px;
