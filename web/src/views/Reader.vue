@@ -9,243 +9,170 @@
     }"
     ref="chapterWrapperRef"
   >
-    <div class="tool-bar" :style="leftBarTheme">
-      <div class="tools">
-        <div
-          class="tool-icon" tabindex="0" role="button"
-          @click="toShelf"
-          :style="$store.state.miniInterface ? { order: -1 } : {}"
-        >
-          <div class="iconfont">
-            &#58920;
-          </div>
-          <div class="icon-text">首页</div>
-        </div>
-        <el-popover
-          placement="right"
-          :width="popperWidth"
-          trigger="click"
-          :visible-arrow="false"
-          v-model="popBookShelfVisible"
-          popper-class="popper-component"
-        >
-          <BookShelf
-            ref="popBookShelf"
-            class="popup"
-            :visible="popBookShelfVisible"
-            @changeBook="changeBook"
-            @toShelf="toShelf"
-          />
-          <div class="tool-icon" tabindex="0" role="button" slot="reference">
-            <div class="iconfont">
-              &#58892;
-            </div>
-            <div class="icon-text">书架</div>
-          </div>
-        </el-popover>
-        <el-popover
-          placement="right"
-          :width="popperWidth"
-          trigger="click"
-          :visible-arrow="false"
-          v-model="popBookSourceVisible"
-          popper-class="popper-component"
-        >
-          <BookSource
-            ref="popBookSource"
-            class="popup"
-            :visible="popBookSourceVisible"
-            @changeBookSource="changeBookSource()"
-            @close="popBookSourceVisible = false"
-          />
+    <!-- ============================================================
+         顶栏：返回 / 书名·章节 / 切书 / 书源 / 书签 / 更多
+         结构照 v3：悬浮、渐隐底、不占正文空间
+         ============================================================ -->
+    <div class="rbar">
+      <button class="rbar-btn rbar-back" type="button" @click="toShelf"
+        title="返回书架" aria-label="返回书架">
+        <i class="el-icon-back" aria-hidden="true"></i>
+      </button>
 
-          <div class="tool-icon" tabindex="0" role="button" slot="reference">
-            <div class="tool-el-icon">
-              <i class="el-icon-menu"></i>
-            </div>
-            <div class="icon-text">书源</div>
-          </div>
-        </el-popover>
-        <el-popover
-          placement="right"
-          :width="popperWidth"
-          trigger="click"
-          :visible-arrow="false"
-          v-model="popCataVisible"
-          popper-class="popper-component"
-        >
-          <PopCata
-            @gotoChapter="gotoChapter"
-            ref="popCata"
-            class="popup"
-            @refresh="refreshCatalog"
-            :visible="popCataVisible"
-            @close="popCataVisible = false"
-          />
-
-          <div class="tool-icon" tabindex="0" role="button" slot="reference">
-            <div class="iconfont">
-              &#58905;
-            </div>
-            <div class="icon-text">目录</div>
-          </div>
-        </el-popover>
-        <el-popover
-          placement="right"
-          :width="popperWidth"
-          trigger="click"
-          :visible-arrow="false"
-          v-model="readSettingsVisible"
-          popper-class="popper-component"
-        >
-          <ReadSettings
-            class="popup"
-            :visible="readSettingsVisible"
-            @close="readSettingsVisible = false"
-            @showClickZone="showClickZone = true"
-            @readMethodChange="beforeReadMethodChange"
-          />
-
-          <div class="tool-icon" tabindex="0" role="button" slot="reference">
-            <div class="iconfont">
-              &#58971;
-            </div>
-            <div class="icon-text">设置</div>
-          </div>
-        </el-popover>
-        <div
-          class="tool-icon" tabindex="0" role="button"
-          @click="toTop(0)"
-          v-if="!$store.state.miniInterface"
-        >
-          <div class="iconfont">
-            &#58914;
-          </div>
-          <div class="icon-text">顶部</div>
-        </div>
-        <div
-          class="tool-icon" tabindex="0" role="button"
-          @click="toBottom(0)"
-          v-if="!$store.state.miniInterface"
-        >
-          <div class="iconfont">
-            &#58915;
-          </div>
-          <div class="icon-text">底部</div>
-        </div>
+      <div class="rbar-title">
+        <span class="rbar-book">{{ $store.getters.readingBook.name }}</span>
+        <span class="rbar-chap" v-if="title">{{ title }}</span>
       </div>
-    </div>
-    <div class="read-bar read-bar-main" :style="rightBarTheme">
-      <div class="float-btn-zone">
-        <div class="float-left-btn-zone">
-          <div
-            class="float-btn"
-            :style="popupAbsoluteBtnStyle"
-            @click="showBookmarkDialog"
-            v-if="!isAudio && !isVideo"
-          >
-            <i class="el-icon-collection-tag"></i>
-          </div>
-          <div
-            class="float-btn"
-            :style="popupAbsoluteBtnStyle"
-            @click="showSearchBookContentDialog"
-            v-if="!isAudio && !isVideo"
-          >
-            <i class="el-icon-search"></i>
-          </div>
-          <div
-            class="float-btn"
-            :style="popupAbsoluteBtnStyle"
-            @click="showReadingBookInfo"
-          >
-            <i class="el-icon-info"></i>
-          </div>
-          <div
-            class="float-btn"
-            :style="popupAbsoluteBtnStyle"
-            @click="toTop(0)"
-            v-if="
-              $store.state.miniInterface && !isSlideRead && !isAudio && !isVideo
-            "
-          >
-            <i class="el-icon-top"></i>
-          </div>
-          <div
-            class="float-btn"
-            :style="popupAbsoluteBtnStyle"
-            @click="toBottom(0)"
-            v-if="
-              $store.state.miniInterface && !isSlideRead && !isAudio && !isVideo
-            "
-          >
-            <i class="el-icon-bottom"></i>
-          </div>
-        </div>
-        <div class="float-right-btn-zone">
-          <div
-            class="float-btn"
-            :style="popupAbsoluteBtnStyle"
-            @click="toggleEditContent"
-            v-if="!isAudio && !isVideo && !isEpub && !isCbz && !isPdf"
-            :class="isEditContent ? 'editing' : ''"
-          >
-            <i class="el-icon-edit"></i>
-          </div>
-          <div
-            class="float-btn"
-            :style="popupAbsoluteBtnStyle"
-            @click="showCacheContent"
-            v-if="!isAudio && !isVideo && !isEpub"
-          >
-            <i class="el-icon-download"></i>
-          </div>
-          <div
-            class="float-btn"
-            :style="popupAbsoluteBtnStyle"
-            @click="readOriginal"
-            v-if="isPdf"
-          >
-            <i class="el-icon-reading"></i>
-          </div>
-          <div
-            class="float-btn"
-            :style="popupAbsoluteBtnStyle"
-            @click="refreshContent"
-          >
-            <i class="el-icon-refresh-right"></i>
-          </div>
-          <div
-            class="float-btn"
-            :style="popupAbsoluteBtnStyle"
-            @click="toggleAutoReading()"
-            v-if="!isAudio && !isVideo"
-            :class="autoReading ? 'auto-reading' : ''"
-          >
-            <i class="el-icon-view"></i>
-          </div>
-          <div
-            class="float-btn"
-            :style="popupAbsoluteBtnStyle"
-            @click="showReadBar = !showReadBar"
-            v-if="!isAudio && !isVideo"
-          >
-            <i class="el-icon-headset"></i>
-          </div>
-          <div
-            class="float-btn"
-            :style="popupAbsoluteBtnStyle"
-            @click="toogleNight"
-          >
-            <i class="el-icon-moon" v-if="!isNight"></i>
-            <i class="el-icon-sunny" v-else></i>
-          </div>
-        </div>
-      </div>
-      <div
-        class="progress"
-        v-if="$store.state.miniInterface && !isAudio && !isVideo"
+
+      <el-popover
+        placement="bottom-start"
+        :width="popperWidth"
+        trigger="click"
+        :visible-arrow="false"
+        v-model="popBookShelfVisible"
+        popper-class="popper-component"
       >
+        <BookShelf
+          ref="popBookShelf"
+          class="popup"
+          :visible="popBookShelfVisible"
+          @changeBook="changeBook"
+          @toShelf="toShelf"
+        />
+        <button class="rbar-btn" type="button" slot="reference"
+          title="切换书籍" aria-label="切换书籍">
+          <i class="el-icon-notebook-2" aria-hidden="true"></i>
+        </button>
+      </el-popover>
+
+      <el-popover
+        placement="bottom-start"
+        :width="popperWidth"
+        trigger="click"
+        :visible-arrow="false"
+        v-model="popBookSourceVisible"
+        popper-class="popper-component"
+      >
+        <BookSource
+          ref="popBookSource"
+          class="popup"
+          :visible="popBookSourceVisible"
+          @changeBookSource="changeBookSource()"
+          @close="popBookSourceVisible = false"
+        />
+        <button class="rbar-btn" type="button" slot="reference"
+          title="书源" aria-label="书源">
+          <i class="el-icon-collection" aria-hidden="true"></i>
+        </button>
+      </el-popover>
+
+      <button class="rbar-btn" type="button" @click="showBookmarkDialog"
+        title="书签" aria-label="书签">
+        <i class="el-icon-collection-tag" aria-hidden="true"></i>
+      </button>
+
+      <el-popover
+        placement="bottom-end"
+        :width="200"
+        trigger="click"
+        :visible-arrow="false"
+        popper-class="popper-component"
+      >
+        <div class="rmenu">
+          <button class="rmenu-item" type="button" @click="showReadingBookInfo">书籍信息</button>
+          <button class="rmenu-item" type="button" @click="toggleEditContent">编辑正文</button>
+          <button class="rmenu-item" type="button" @click="readOriginal">查看原文</button>
+          <button class="rmenu-item" type="button" @click="refreshContent">刷新正文</button>
+          <button class="rmenu-item" type="button" @click="toggleAutoReading()">自动阅读</button>
+          <button class="rmenu-item" type="button" @click="showCacheContent">缓存章节</button>
+          <button class="rmenu-item" type="button" @click="toTop(0)">跳到顶部</button>
+          <button class="rmenu-item" type="button" @click="toBottom(0)">跳到底部</button>
+          <button class="rmenu-item" type="button" @click="showReadBar = !showReadBar">隐藏工具栏</button>
+        </div>
+        <button class="rbar-btn" type="button" slot="reference"
+          title="更多" aria-label="更多">
+          <i class="el-icon-more" aria-hidden="true"></i>
+        </button>
+      </el-popover>
+    </div>
+
+    <!-- ============================================================
+         底栏：悬浮胶囊 —— 目录 / 设置 / 主题 / 搜索 / 朗读 ｜ 上一章·进度·下一章
+         ============================================================ -->
+    <div class="rfoot">
+      <el-popover
+        placement="top-start"
+        :width="popperWidth"
+        trigger="click"
+        :visible-arrow="false"
+        v-model="popCataVisible"
+        popper-class="popper-component"
+      >
+        <PopCata
+          @gotoChapter="gotoChapter"
+          ref="popCata"
+          class="popup"
+          @refresh="refreshCatalog"
+          :visible="popCataVisible"
+          @close="popCataVisible = false"
+        />
+        <button class="rfoot-btn" type="button" slot="reference" title="目录" aria-label="目录">
+          <i class="el-icon-tickets" aria-hidden="true"></i><span>目录</span>
+        </button>
+      </el-popover>
+
+      <el-popover
+        placement="top-start"
+        :width="popperWidth"
+        trigger="click"
+        :visible-arrow="false"
+        v-model="readSettingsVisible"
+        popper-class="popper-component"
+      >
+        <ReadSettings
+          class="popup"
+          :visible="readSettingsVisible"
+          @close="readSettingsVisible = false"
+          @showClickZone="showClickZone = true"
+          @readMethodChange="beforeReadMethodChange"
+        />
+        <button class="rfoot-btn" type="button" slot="reference" title="阅读设置" aria-label="阅读设置">
+          <i class="el-icon-setting" aria-hidden="true"></i><span>设置</span>
+        </button>
+      </el-popover>
+
+      <button class="rfoot-btn" type="button" @click="toogleNight"
+        :title="isNight ? '切换到白天' : '切换到夜间'" :aria-label="isNight ? '切换到白天' : '切换到夜间'">
+        <i class="el-icon-moon" v-if="!isNight" aria-hidden="true"></i>
+        <i class="el-icon-sunny" v-else aria-hidden="true"></i>
+        <span>主题</span>
+      </button>
+
+      <button class="rfoot-btn" type="button" @click="showSearchBookContentDialog"
+        title="搜索正文" aria-label="搜索正文">
+        <i class="el-icon-search" aria-hidden="true"></i><span>搜索</span>
+      </button>
+
+      <button class="rfoot-btn" type="button" @click="showReadBar = !showReadBar"
+        title="朗读" aria-label="朗读">
+        <i class="el-icon-headset" aria-hidden="true"></i><span>朗读</span>
+      </button>
+
+      <span class="rfoot-sep" aria-hidden="true"></span>
+
+      <button class="rfoot-btn rfoot-chap" type="button" @click="toLastChapter()"
+        title="上一章" aria-label="上一章">
+        <i class="el-icon-arrow-left" aria-hidden="true"></i>
+      </button>
+
+      <span class="rfoot-progress" @click="showCacheContent" :title="formatProgressTip()">{{ readingProgress }}</span>
+
+      <button class="rfoot-btn rfoot-chap" type="button" @click="toNextChapter()"
+        title="下一章" aria-label="下一章">
+        <i class="el-icon-arrow-right" aria-hidden="true"></i>
+      </button>
+
+      <div class="progress" v-if="$store.state.miniInterface && !isAudio && !isVideo">
         <div class="progress-bar">
           <el-slider
             v-model="currentPage"
@@ -258,63 +185,17 @@
         </div>
         <span class="progress-tip">{{ formatProgressTip() }}</span>
       </div>
-      <div class="cache-content-zone" v-if="showCacheContentZone">
-        <div>
-          缓存章节
-        </div>
-        <div
-          class="cache-content-btn"
-          v-show="!isCachingContent"
-          @click="cacheChapterContent(50)"
-        >
-          后面50章
-        </div>
-        <div
-          class="cache-content-btn"
-          v-show="!isCachingContent"
-          @click="cacheChapterContent(100)"
-        >
-          后面100章
-        </div>
-        <div
-          class="cache-content-btn"
-          v-show="!isCachingContent"
-          @click="cacheChapterContent(true)"
-        >
-          后面全部
-        </div>
-        <div class="caching-tip" v-show="isCachingContent">
-          {{ cachingContentTip }}
-        </div>
-        <div
-          class="caching-cancel-btn"
-          v-show="isCachingContent"
-          @click="cancelCaching"
-        >
-          <i class="el-icon-close"></i>
-        </div>
-      </div>
-      <div class="tools">
-        <div class="tool-icon progress-text" @click="showCacheContent">
-          <span v-if="$store.state.miniInterface">阅读进度: </span>
-          {{ readingProgress }}
-        </div>
-        <div
-          class="tool-icon" tabindex="0" role="button"
-          @click="toLastChapter()"
-          :style="$store.state.miniInterface ? { order: -1 } : {}"
-        >
-          <div class="iconfont">
-            &#58920;
-          </div>
-          <span v-if="$store.state.miniInterface">上一章</span>
-        </div>
-        <div class="tool-icon" tabindex="0" role="button" @click="toNextChapter()">
-          <span v-if="$store.state.miniInterface">下一章</span>
-          <div class="iconfont">
-            &#58913;
-          </div>
-        </div>
+    </div>
+
+    <!-- 缓存章节的浮层（原来在浮动区里，保留原样） -->
+    <div class="cache-content-zone" v-if="showCacheContentZone">
+      <div>缓存章节</div>
+      <div class="cache-content-btn" v-show="!isCachingContent" @click="cacheChapterContent(50)">后面50章</div>
+      <div class="cache-content-btn" v-show="!isCachingContent" @click="cacheChapterContent(100)">后面100章</div>
+      <div class="cache-content-btn" v-show="!isCachingContent" @click="cacheChapterContent(true)">后面全部</div>
+      <div class="caching-tip" v-show="isCachingContent">{{ cachingContentTip }}</div>
+      <div class="caching-cancel-btn" v-show="isCachingContent" @click="cancelCaching">
+        <i class="el-icon-close"></i>
       </div>
     </div>
     <div class="read-bar read-bar-panel" :style="readBarTheme">
@@ -5169,239 +5050,262 @@ export default {
 }
 
 /* ==================================================================
-   阅读页：照 v3 原型的视觉做
-     · 顶栏是自上而下的渐隐渐变，不是实色条
-     · 底栏是悬浮圆角胶囊（居中、14px 圆角、大阴影），不是通栏
-     · 正文 34em、上下留白 72 / 188
-     · 左右各 11% 的翻页热区
-
-   功能全部保留：顶栏 7 个工具入口、底栏 12 个操作 + 进度 + 上一章/下一章。
-   v3 只是视觉稿，它的按钮是假的（toast），这里接的是真实 handler。
+   阅读页 chrome —— 重写版
+     顶栏：悬浮、渐隐底、左侧返回 + 书名章节 + 右侧动作
+     底栏：悬浮圆角胶囊，目录/设置/主题/搜索/朗读 ｜ 上一章·进度·下一章
+     次要动作收进「更多」菜单，入口层级重排但一个功能都没删
    ================================================================== */
 
-/* ---------- 顶栏：渐隐渐变 ---------- */
-.chapter-wrapper .tool-bar {
-  top: 0 !important;
-  left: 0 !important;
-  right: 0 !important;
-  bottom: auto !important;
-  margin: 0 !important;
-  transform: none !important;
-  width: 100%;
-  padding: 0;
-  padding-top: constant(safe-area-inset-top);
-  padding-top: env(safe-area-inset-top);
-  display: block;
+/* ---------------- 顶栏 ---------------- */
+.rbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 44;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  padding-top: calc(10px + constant(safe-area-inset-top));
+  padding-top: calc(10px + env(safe-area-inset-top));
+  box-sizing: border-box;
   background: linear-gradient(
     180deg,
     var(--c-bg) 0%,
-    var(--c-bg) 62%,
+    var(--c-bg) 55%,
     rgba(0, 0, 0, 0) 100%
   );
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  border-bottom: 0;
 }
 
-.chapter-wrapper .tool-bar .tools {
-  flex-direction: row;
+.rbar-btn {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  width: 100%;
-  height: auto;
-  padding: 9px 16px 22px;
-  box-sizing: border-box;
-  background: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+  appearance: none;
   border: 0;
-  border-radius: 0;
-  box-shadow: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--c-text-secondary);
+  font-size: 16px;
+  cursor: pointer;
+  transition: background-color 0.14s var(--ease-soft),
+    color 0.14s var(--ease-soft), transform 0.1s var(--ease-soft);
 }
 
-.chapter-wrapper .tool-bar .tools .tool-icon {
-  width: auto;
-  min-width: 50px;
-  height: 38px;
-  padding: 0 9px;
-  border-radius: 10px;
-  gap: 2px;
+.rbar-btn:hover {
+  background-color: rgba(255, 255, 255, 0.06);
+  color: var(--c-text);
 }
 
-.chapter-wrapper .tool-bar .tools .tool-icon .icon-text {
-  font-size: 10px;
-  letter-spacing: 0.02em;
+.rbar-btn:active {
+  transform: scale(0.94);
+}
+
+.rbar-btn:focus-visible {
+  outline: 2px solid var(--c-primary);
+  outline-offset: 2px;
+}
+
+.rbar-back {
+  margin-right: 2px;
+}
+
+.rbar-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0 4px;
+}
+
+.rbar-book {
+  font-size: 13px;
+  font-weight: 510;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--c-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rbar-chap {
+  font-size: 11px;
+  line-height: 1.3;
   color: var(--c-text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* ---------- 正文 ---------- */
-.chapter .content .content-inner {
-  max-width: 34em;
-  margin-left: auto;
-  margin-right: auto;
-  padding: 0 0 188px;
+/* ---------------- 更多菜单 ---------------- */
+.rmenu {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  gap: 1px;
 }
 
-/* ---------- 底栏：悬浮胶囊 ---------- */
-.chapter-wrapper .read-bar-main {
-  left: 50% !important;
-  right: auto !important;
-  bottom: 20px !important;
-  top: auto !important;
-  margin: 0 !important;
-  width: auto !important;
+.rmenu-item {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--c-text);
+  padding: 8px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background-color 0.12s var(--ease-soft);
+}
+
+.rmenu-item:hover {
+  background-color: var(--c-primary-weak);
+  color: var(--c-primary-text);
+}
+
+.rmenu-item:focus-visible {
+  outline: 2px solid var(--c-primary);
+  outline-offset: -2px;
+}
+
+/* ---------------- 底栏胶囊 ---------------- */
+.rfoot {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 45;
   max-width: calc(100% - 20px);
-  transform: translateX(-50%) !important;
-  display: flex !important;
+  display: flex;
   flex-direction: row;
   align-items: center;
   gap: 1px;
   padding: 5px;
   box-sizing: border-box;
-  background: var(--c-bg-elevated) !important;
+  background: var(--c-bg-elevated);
   -webkit-backdrop-filter: blur(18px) saturate(180%);
   backdrop-filter: blur(18px) saturate(180%);
   border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 14px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06), 0 14px 44px rgba(0, 0, 0, 0.14);
+  border-radius: 16px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06), 0 14px 44px rgba(0, 0, 0, 0.18);
   overflow-x: auto;
   scrollbar-width: none;
 }
 
-.chapter-wrapper .read-bar-main::-webkit-scrollbar {
+.rfoot::-webkit-scrollbar {
   display: none;
 }
 
-.chapter-wrapper .read-bar-main .float-btn-zone {
-  flex: 0 0 auto !important;
-  width: auto !important;
-  height: auto !important;
+.rfoot-btn {
+  flex: 0 0 auto;
+  min-width: 46px;
+  height: 42px;
+  padding: 4px 8px;
+  box-sizing: border-box;
   display: flex;
-  flex-direction: row;
+  flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 1px;
-  padding: 0 !important;
-  background: none !important;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+  appearance: none;
   border: 0;
-  border-radius: 0;
-  box-shadow: none;
-}
-
-/* 原来的浮动组是 position:absolute + 竖排，必须强制拉回文档流并横排 */
-.chapter-wrapper .read-bar-main .float-btn-zone {
-  position: static !important;
-  flex-direction: row !important;
-  align-items: center !important;
-}
-
-.chapter-wrapper .read-bar-main .float-left-btn-zone,
-.chapter-wrapper .read-bar-main .float-right-btn-zone {
-  position: static !important;
-  left: auto !important;
-  right: auto !important;
-  top: auto !important;
-  bottom: auto !important;
-  display: flex !important;
-  flex-direction: row !important;
-  align-items: center !important;
-  gap: 1px !important;
-  width: auto !important;
-  height: auto !important;
-}
-
-.chapter-wrapper .read-bar-main .float-btn-zone .float-btn {
-  margin: 0;
-  width: 38px;
-  height: 38px;
-  line-height: 38px;
-  border-radius: 10px;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--c-text-secondary);
   font-size: 15px;
+  cursor: pointer;
+  transition: background-color 0.14s var(--ease-soft),
+    color 0.14s var(--ease-soft), transform 0.1s var(--ease-soft);
 }
 
-.chapter-wrapper .read-bar-main .float-btn-zone .float-btn:hover {
-  background-color: var(--c-primary-weak);
-  color: var(--c-primary-text);
+.rfoot-btn span {
+  font-size: 9.5px;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
 }
 
-.chapter-wrapper .read-bar-main .float-btn-zone .float-btn:active {
+.rfoot-btn:hover {
+  background-color: rgba(255, 255, 255, 0.06);
+  color: var(--c-text);
+}
+
+.rfoot-btn:active {
   transform: scale(0.94);
 }
 
-/* 进度：胶囊里的次级区块 */
-.chapter-wrapper .read-bar-main .progress {
+.rfoot-btn:focus-visible {
+  outline: 2px solid var(--c-primary);
+  outline-offset: 2px;
+}
+
+.rfoot-chap {
+  min-width: 36px;
+  padding: 4px 6px;
+}
+
+.rfoot-sep {
+  flex: 0 0 auto;
+  width: 1px;
+  height: 22px;
+  margin: 0 4px;
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+.rfoot-progress {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.06);
+  font-size: 10.5px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  color: var(--c-text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.rfoot-progress:hover {
+  color: var(--c-text);
+}
+
+/* 胶囊里的进度滑块（仅在窄屏时出现） */
+.rfoot .progress {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 8px;
+  padding: 0 6px;
 }
 
-.chapter-wrapper .read-bar-main .progress-bar {
-  width: 88px;
-  padding: 0;
+.rfoot .progress-bar {
+  width: 90px;
 }
 
-.chapter-wrapper .read-bar-main .progress-bar >>> .el-slider__runway {
+.rfoot .progress-bar >>> .el-slider__runway {
   margin: 0;
   height: 3px;
 }
 
-.chapter-wrapper .read-bar-main .progress-tip {
-  display: inline-block;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background-color: var(--c-bg-soft);
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  font-size: 10.5px;
-  font-variant-numeric: tabular-nums;
-  color: var(--c-text-secondary);
-  white-space: nowrap;
-}
-
-/* 底栏里嵌的缓存按钮组 */
-.chapter-wrapper .read-bar-main > .tools {
-  flex: 0 0 auto;
-  flex-direction: row;
-  align-items: center;
-  gap: 1px;
-  width: auto;
-  height: auto;
-  padding: 0;
-  background: none;
-  border: 0;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
-.chapter-wrapper .read-bar-main > .tools .tool-icon {
-  width: 38px;
-  min-width: 0;
-  height: 38px;
-  padding: 0;
-  border-radius: 10px;
-  font-size: 15px;
-}
-
-.chapter-wrapper .read-bar-main > .tools .tool-icon .icon-text {
+.rfoot .progress-tip {
   display: none;
 }
 
-.chapter-wrapper .read-bar-main .cache-content-zone {
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-  padding: 0 8px;
-  font-size: 11.5px;
-  color: var(--c-text-secondary);
+/* ---------------- 正文 ---------------- */
+.chapter .content .content-inner {
+  max-width: 34em;
+  margin-left: auto;
+  margin-right: auto;
+  padding: 0 0 132px;
 }
 
-/* 章节标题 */
 .chapter .content .content-inner h1,
 .chapter .content .content-inner h2,
 .chapter .content .content-inner h3 {
@@ -5419,26 +5323,101 @@ export default {
   line-height: 1.9;
 }
 
+/* ---------------- 缓存浮层 ---------------- */
+.cache-content-zone {
+  position: fixed;
+  left: 50%;
+  bottom: 74px;
+  transform: translateX(-50%);
+  z-index: 46;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--c-bg-elevated);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.24);
+  font-size: 12px;
+  color: var(--c-text-secondary);
+  white-space: nowrap;
+}
+
+.cache-content-btn {
+  padding: 4px 9px;
+  border-radius: 8px;
+  background-color: rgba(255, 255, 255, 0.06);
+  color: var(--c-text);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.cache-content-btn:hover {
+  background-color: var(--c-primary-weak);
+  color: var(--c-primary-text);
+}
+
+.caching-tip {
+  font-size: 11.5px;
+  color: var(--c-text-secondary);
+}
+
+.caching-cancel-btn {
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--c-text-tertiary);
+}
+
+.caching-cancel-btn:hover {
+  background-color: rgba(255, 255, 255, 0.06);
+  color: var(--c-text);
+}
+
 @media (max-width: 750px) {
-  .chapter .content .content-inner {
-    padding: 0 20px 180px;
+  .rbar {
+    padding: 8px 10px;
   }
 
-  .chapter-wrapper .tool-bar .tools {
-    padding: 7px 10px 18px;
+  .rbar-btn {
+    width: 32px;
+    height: 32px;
+    font-size: 15px;
   }
 
-  .chapter-wrapper .read-bar-main {
+  .rfoot {
+    bottom: 12px;
     max-width: calc(100% - 16px);
-    bottom: 14px;
+    gap: 0;
+    padding: 4px;
+  }
+
+  .rfoot-btn {
+    min-width: 42px;
+    height: 40px;
+    padding: 3px 6px;
+  }
+
+  .rfoot-btn span {
+    font-size: 9px;
+  }
+
+  .chapter .content .content-inner {
+    padding: 0 18px 124px;
   }
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .chapter-wrapper .read-bar-main {
-    background: var(--c-bg-elevated) !important;
+  .rfoot {
+    background: var(--c-bg-elevated);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+    border-color: rgba(255, 255, 255, 0.16);
   }
 }
 
