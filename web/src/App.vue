@@ -1209,29 +1209,34 @@ export default {
 /*                                                                     */
 /* 只改圆角与过渡，不动尺寸、颜色、布局，风险最低。                    */
 /* ------------------------------------------------------------------ */
-#app .el-input__inner,
-#app .el-textarea__inner,
-#app .el-select .el-input__inner {
+/* 用 body 前缀而不是 #app：
+   - #app 匹配不到 append-to-body 的弹窗（WebviewLogin 等挂在 body 上）
+   - 单类选择器和 Element 自带的同名规则同特异性，而 Element 的样式
+     注入在 App.vue 之后，平手时它赢（实测按钮还是 3px、输入框 4px）
+   body 前缀给到 (0,2,0)，稳定压过 Element，又不会盖住组件的 scoped 规则。 */
+body .el-input__inner,
+body .el-textarea__inner,
+body .el-select .el-input__inner {
   border-radius: var(--radius-md);
   transition: border-color 0.14s ease, background-color 0.14s ease;
 }
 
-#app .el-button {
+body .el-button {
   border-radius: var(--radius-md);
   transition: transform 0.12s ease, border-color 0.12s ease,
     background-color 0.12s ease;
 }
 
 /* 原则 1：按下瞬间给反馈，不等 click */
-#app .el-button:active {
+body .el-button:active {
   transform: scale(0.97);
 }
 
-#app .el-button--mini {
+body .el-button--mini {
   border-radius: var(--radius-sm);
 }
 
-#app .el-tag {
+body .el-tag {
   border-radius: var(--radius-sm);
 }
 
