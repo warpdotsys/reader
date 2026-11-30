@@ -2250,6 +2250,30 @@ body {
      按钮 3px 圆角
      主按钮是 Element 默认的蓝 #4d9fe0（全站主色是红 #ed4259）
    ------------------------------------------------------------------ */
+/* ------------------------------------------------------------------
+   Toast（el-message）
+   App.vue 里原本有一条 `#app .el-message { border-radius: var(--radius-pill) }`，
+   但 el-message 是 append-to-body 的，**不在 #app 里**，那条规则从来没生效过。
+   实测 toast 一直是 4px 圆角、没有阴影 —— 浮在内容上像一块贴纸。
+   ------------------------------------------------------------------ */
+.el-message {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  -webkit-backdrop-filter: blur(var(--material-light-blur));
+  backdrop-filter: blur(var(--material-light-blur));
+}
+
+/* 夜间已经是深色毛玻璃（.night-theme .el-message），白天却还是 Element
+   默认的浅蓝底 #edf2fc —— 两套观感不一致。统一成材质色，
+   类型仍由左侧图标的绿/红/灰区分。 */
+.el-message.el-message--info,
+.el-message.el-message--success,
+.el-message.el-message--warning,
+.el-message.el-message--error {
+  background-color: var(--material-light-bg);
+  border-color: var(--c-border-soft);
+}
+
 .el-message-box {
   border-radius: var(--radius-lg);
   padding: 20px;
