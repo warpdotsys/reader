@@ -2505,6 +2505,22 @@ body {
   border: none;
   box-shadow: none;
 }
+
+/* ------------------------------------------------------------------
+   浮窗面板的标题
+   .popup-wrapper 被目录 / 书架切换 / 书源 / 探索四个组件共用，
+   标题原来一律是 18px + --c-primary 红 + 红色下划线，和新的胶囊语言脱节。
+   这些面板挂在 body 上（不在 #app 里），且各组件用的是 scoped 样式，
+   所以这里用 !important 保证覆盖。
+   ------------------------------------------------------------------ */
+.popper-component .popup-wrapper .title {
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.01em;
+  color: var(--c-text) !important;
+  border-bottom: 0 !important;
+  width: auto !important;
+}
 .kindle-page {
   -webkit-tap-highlight-color: rbga(255, 255, 255, 0);
   -webkit-user-select: none;
