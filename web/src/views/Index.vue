@@ -1730,6 +1730,41 @@ export default {
     }
   },
   methods: {
+    /* 面板上的「直通登录」是一个独立入口，手上没有具体书源。
+       原制品这里写的是 openWebviewLoginFor()，而方法叫 openWebviewLogin(source)
+       —— 名字对不上，按钮从上线起就一直是死的（控制台 Vue warn 可以印证）。
+       这里补一个真正的入口：先问要登录哪个站点，再开远端浏览器。 */
+    openWebviewLoginFor() {
+      const reading = this.$store.getters.readingBook || {};
+      const matched = (this.bookSourceList || []).find(
+        v => reading.origin && v.bookSourceUrl === reading.origin
+      );
+      this.$prompt(
+        "输入要登录的站点地址。打开后可在远端真实浏览器里完成登录，登录态会保留给书源使用。",
+        "浏览器直通登录",
+        {
+          confirmButtonText: "打开",
+          cancelButtonText: "取消",
+          inputValue: (matched && matched.bookSourceUrl) || "",
+          inputPlaceholder: "https://..."
+        }
+      )
+        .then(({ value }) => {
+          const url = (value || "").trim();
+          if (!url) {
+            this.$message.info("请输入站点地址");
+            return;
+          }
+          const hit = (this.bookSourceList || []).find(
+            v => v.bookSourceUrl === url
+          );
+          this.openWebviewLogin({
+            bookSourceUrl: url,
+            bookSourceName: (hit && hit.bookSourceName) || url
+          });
+        })
+        .catch(() => {});
+    },
     // 打开浏览器直通，让用户自己登录这个书源对应的站点
     openWebviewLogin(source) {
       this.webviewLoginUrl = source.bookSourceUrl || source.loginUrl || "";

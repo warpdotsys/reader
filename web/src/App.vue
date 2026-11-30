@@ -1235,7 +1235,10 @@ export default {
   border-radius: var(--radius-sm);
 }
 
-#app .el-dialog {
+/* 注意：这里**不能**加 #app 前缀。WebviewLogin 这类对话框用的是
+   append-to-body，挂在 body 上而不是 #app 里 —— 加了前缀就匹配不到，
+   实测它的 900px 宽度会溢出 767 视口（max-width 算出来是 none）。 */
+.el-dialog {
   border-radius: var(--radius-lg);
   overflow: hidden;
   /* 弹窗宽度都是组件里写死的（500 / 750 / 1000...），不随视口收口。
