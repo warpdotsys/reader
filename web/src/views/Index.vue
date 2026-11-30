@@ -369,7 +369,15 @@
       <div class="book-group-wrapper" v-if="!isSearchResult">
         <el-tabs class="book-group-tabs" v-model="showBookGroupString" stretch><el-tab-pane v-for="group in bookGroupDisplayList" :label="group.groupName" :name="'' + group.groupId" :key="'bookGroup-' + group.groupId"></el-tab-pane></el-tabs>
       </div>
-      <div class="books-wrapper" ref="bookList" @touchstart="handleTouchStart" @touchmove="handleTouchMove" @touchend="handleTouchEnd" @scroll="scrollHandler">
+      <div
+        class="books-wrapper"
+        :class="{ 'view-list': shelfConfig.viewCate === 'list', 'view-grid': shelfConfig.viewCate !== 'list' }"
+        ref="bookList"
+        @touchstart="handleTouchStart"
+        @touchmove="handleTouchMove"
+        @touchend="handleTouchEnd"
+        @scroll="scrollHandler"
+      >
         <template v-if="(!isSearchResult && shelfConfig.viewCate !== 'list') || shelfConfig.virtualOptimize !== 'yes'">
           <BookList v-if="isSearchResult || shelfConfig.viewCate === 'list'" ref="bookListComp" :book-list="bookList" :show-navigation="showNavigation" :is-search-result="isSearchResult" :show-book-edit-button="showBookEditButton" :show-source-count="!isShowSearchBookSourceListDesc" @showBookInfoDialog="showBookInfoDialog" @toDetail="toDetail" @deleteBook="deleteBook" @editBook="editBook" @addBookToShelf="addBookToShelf" @showSearchBookSourceList="showSearchBookSourceList" />
           <BookColumn v-else ref="bookListComp" :book-list="bookList" :show-navigation="showNavigation" :is-search-result="isSearchResult" :show-book-edit-button="showBookEditButton" @showBookInfoDialog="showBookInfoDialog" @toDetail="toDetail" @deleteBook="deleteBook" @editBook="editBook" @addBookToShelf="addBookToShelf" />
@@ -5416,6 +5424,28 @@ export default {
     padding: 0 9px;
     margin-left: 4px;
     font-size: 12px;
+  }
+}
+
+
+/* ------------------------------------------------------------------
+   列表视图：整行 1316px 在宽屏上读完书名要横扫到最右边看未读数，
+   眼睛走得太远。按面板那套「内容居中」的原则收窄到 1040。
+   网格视图不受影响。
+   ------------------------------------------------------------------ */
+.books-wrapper.view-list {
+  /* 只写 max-width 不够：.shelf-wrapper 是 flex 容器，
+     单独设置自动外边距会让这个 flex item 收缩到内容宽度（实测只有 401px）。
+     必须同时给 width: 100%，再用 max-width 收口。 */
+  width: 100%;
+  max-width: 1040px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+@media (max-width: 1100px) {
+  .books-wrapper.view-list {
+    max-width: 100%;
   }
 }
 
