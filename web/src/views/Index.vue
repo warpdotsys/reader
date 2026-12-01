@@ -376,8 +376,10 @@
           <i class="el-icon-loading search-state-ic"></i>
           <div class="search-state-main">
             <div class="search-state-title">正在搜索「{{ search }}」…</div>
+            <!-- 后端是「全部扫完才推一条 SSE」，中间不报进度，
+                 所以这里显示经过的秒数，而不是一个永远为 0 的书源计数。 -->
             <div class="search-state-desc">
-              已扫 {{ Object.keys(searchBookSourceListMap || {}).length }} 个书源
+              已用 {{ searchElapsed }} 秒 · 全源搜索约需 35–60 秒
             </div>
           </div>
           <button class="search-state-btn" type="button" @click="stopSearch">停止</button>
@@ -1592,6 +1594,8 @@ export default {
          （静态文件仍可访问，说明是阻塞线程池被占满，不是整个进程挂）。 */
       searchBudgetSec: 180,
       searchBudgetTimer: null,
+      searchElapsed: 0,
+      searchElapsedTimer: null,
       searchPaused: false,
       searchEventSource: null,
       showBookEditButton: false,
@@ -2033,6 +2037,10 @@ export default {
         clearTimeout(this.searchBudgetTimer);
         this.searchBudgetTimer = null;
       }
+      if (this.searchElapsedTimer) {
+        clearInterval(this.searchElapsedTimer);
+        this.searchElapsedTimer = null;
+      }
     },
     /* 后端对书源的出站请求只有 connect/write/read = 15s，没有 callTimeout；
        而卡住的位置是 TLS 握手的 SSLSocketInputRecord.read —— readTimeout
@@ -2045,6 +2053,10 @@ export default {
     startSearchBudget() {
       this.clearSearchBudget();
       this.searchPaused = false;
+      this.searchElapsed = 0;
+      this.searchElapsedTimer = setInterval(() => {
+        this.searchElapsed += 1;
+      }, 1000);
       this.searchBudgetTimer = setTimeout(() => {
         this.searchBudgetTimer = null;
         if (!this.loadingMore) return;

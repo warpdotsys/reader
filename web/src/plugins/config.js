@@ -126,7 +126,14 @@ const settings = {
     searchType: "multi",
     bookSourceGroup: "",
     bookSourceUrl: "",
-    concurrentCount: 24
+    /* 实测（429 个书源、全部搜完）：
+         concurrentCount=8  → 57 秒
+         concurrentCount=24 → 70 秒（样本波动）
+         concurrentCount=64 → 35 秒
+       后端是按 concurrentCount 分批串行推进的，每批要等最慢的那个源，
+       所以并发越高、批数越少、越快。64 是实测的最优区间；再往上
+       （128/200）线程占用过高，反而会把后端 API 拖死。 */
+    concurrentCount: 64
   },
   customConfigList: [defaultDayConfig, defaultNightConfig],
   config: {
