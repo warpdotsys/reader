@@ -2814,9 +2814,43 @@ body .lang {
   background: transparent;
 }
 
-/* Element 的加载中占位是个不透明块，会挡住下面的书名 */
-.cover-img .el-image__placeholder {
-  background: transparent;
+/*
+ * Element 的两个占位块都是不透明的，会挡住下面的书名兜底。
+ *
+ * 之前只修了 `__placeholder`（加载中），**漏了 `__error`（加载失败）** ——
+ * 于是一张封面源挂掉的卡会显示成这样：
+ *
+ *   <div class="cover-fallback behind">书名</div>   z-index 0
+ *   <div class="el-image__error">加载失败</div>     z-index 1  ← 盖住了
+ *
+ * 实测：书架里那张卡的 innerText 是「这个诅咒太棒了 加载失败 99+ …」——
+ * 兜底在，但用户在视觉上看到的是「加载失败」四个字。
+ *
+ * 两个都设成透明。兜底本身已经能读出书名，不需要 Element 再喊一遍。
+ */
+/*
+ * 特异性要压过前面那 4 条 `#app .el-image__error`（(1,1,0)）。
+ *
+ * 第一次写成 `.cover-img .el-image__error`（(0,2,0)）—— **没生效**，
+ * 实测 `color` 还是 rgb(208,214,224)、`background` 还是 rgb(15,16,17)。
+ *
+ * 那四条是为了「占位文字能读」加的，对封面兜底这个场景不适用：
+ * 书名已经在下面垫着了，不需要 Element 再喊一句「加载失败」。
+ */
+#app .cover-img .el-image__placeholder,
+#app .cover-img .el-image__error {
+  /*
+   * !important 在这里是必要的，不是偷懒。
+   *
+   * 前面那 4 条里有一条是 `body.night-theme #app .el-image__error`
+   * —— 1 个 ID + 2 个类 + 1 个元素 = (1,2,1)，
+   * 而 `#app .cover-img .el-image__error` 是 (1,2,0)，
+   * **元素计数少一个，输了**。实测：background 变透明了，color 还是 rgb(208,214,224)。
+   *
+   * 再往上堆 body 只是打平，与其继续比长度，不如直接声明优先级。
+   */
+  background: transparent !important;
+  color: transparent !important;
 }
 
 .cover-fallback {
