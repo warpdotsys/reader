@@ -2,6 +2,7 @@ package com.htmake.reader.api.controller
 
 import com.htmake.reader.api.ReturnData
 import com.htmake.reader.entity.User
+import com.htmake.reader.utils.toIntOr
 import com.htmake.reader.utils.SpringContextUtils
 import com.htmake.reader.utils.asJsonArray
 import com.htmake.reader.utils.asJsonObject
@@ -38,10 +39,8 @@ class BookSourceController(coroutineContext: CoroutineContext) : BaseController(
         fields: Set<String>? = null,
         checkNotEmpty: Set<String>? = null
     ): JsonArray? {
-        var bookSourceFile = getStorageFile("data", userNameSpace, "bookSource")
-        if (!bookSourceFile.exists()) {
-            bookSourceFile = getStorageFile("data", "default", "bookSource")
-        }
+        val bookSourceFile = resolveBookSourceFile(userNameSpace)
+            ?: return null
         val bookSourceList = parseJsonStringList(
             bookSourceFile,
             fields,
@@ -201,10 +200,8 @@ class BookSourceController(coroutineContext: CoroutineContext) : BaseController(
         if (existIndex < 0) {
             return returnData.setErrorMsg("书源信息不存在")
         }
-        var bookSourceFile = getStorageFile("data", userNameSpace, "bookSource")
-        if (!bookSourceFile.exists()) {
-            bookSourceFile = getStorageFile("data", "default", "bookSource")
-        }
+        val bookSourceFile = resolveBookSourceFile(userNameSpace)
+            ?: return returnData.setErrorMsg("没有可用的书源")
         val bookSourceList = parseJsonStringList(
             bookSourceFile,
             startIndex = existIndex,
@@ -220,7 +217,7 @@ class BookSourceController(coroutineContext: CoroutineContext) : BaseController(
         if (context.request().method() == HttpMethod.POST) {
             simple = context.bodyAsJson.getInteger("simple", 0)
         } else {
-            simple = context.queryParam("simple").firstOrNull()?.toInt() ?: 0
+            simple = context.queryParam("simple").firstOrNull().toIntOr(0)
         }
         val userNameSpace = getUserNameSpace(context)
         val bookSourceList = getUserBookSourceJsonOpt(

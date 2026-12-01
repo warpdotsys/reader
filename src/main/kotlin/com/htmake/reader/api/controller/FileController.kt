@@ -2,6 +2,7 @@ package com.htmake.reader.api.controller
 
 import com.htmake.reader.api.ReturnData
 import com.htmake.reader.entity.User
+import com.htmake.reader.utils.toIntOr
 import com.htmake.reader.utils.getWorkDir
 import com.htmake.reader.utils.listFilesRecursively
 import com.htmake.reader.utils.success
@@ -207,7 +208,7 @@ class FileController(coroutineContext: CoroutineContext) : BaseController(corout
             stream = context.bodyAsJson.getInteger("stream", 0)
         } else {
             path = context.queryParam("path").firstOrNull() ?: ""
-            stream = context.queryParam("stream").firstOrNull()?.toInt() ?: 0
+            stream = context.queryParam("stream").firstOrNull().toIntOr(0)
         }
         if (path.isEmpty()) {
             context.success(returnData.setErrorMsg("参数错误"))
@@ -477,7 +478,7 @@ class FileController(coroutineContext: CoroutineContext) : BaseController(corout
             import = context.bodyAsJson.getInteger("import", 0)
         } else {
             path = context.queryParam("path").firstOrNull() ?: ""
-            import = context.queryParam("import").firstOrNull()?.toInt() ?: 0
+            import = context.queryParam("import").firstOrNull().toIntOr(0)
         }
         if (path.isEmpty()) {
             path = "/"

@@ -2,6 +2,7 @@ package com.htmake.reader.api.controller
 
 import com.htmake.reader.api.ReturnData
 import com.htmake.reader.entity.User
+import com.htmake.reader.utils.toIntOr
 import com.htmake.reader.utils.SpringContextUtils
 import com.htmake.reader.utils.UserMutex
 import com.htmake.reader.utils.deleteRecursively
@@ -402,7 +403,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             refresh = context.bodyAsJson.getInteger("refresh", 0)
         } else {
             bookUrl = context.queryParam("url").firstOrNull() ?: ""
-            refresh = context.queryParam("refresh").firstOrNull()?.toInt() ?: 0
+            refresh = context.queryParam("refresh").firstOrNull().toIntOr(0)
         }
         if (bookUrl.isEmpty()) {
             return returnData.setErrorMsg("请输入书籍链接")
@@ -457,7 +458,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             chapterIndex = context.bodyAsJson.getInteger("index", -1)
         } else {
             bookUrl = context.queryParam("url").firstOrNull() ?: ""
-            chapterIndex = context.queryParam("index").firstOrNull()?.toInt() ?: -1
+            chapterIndex = context.queryParam("index").firstOrNull().toIntOr(-1)
         }
         if (bookUrl.isEmpty()) {
             return returnData.setErrorMsg("请输入书籍链接")
@@ -506,10 +507,10 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         } else {
             chapterUrl = context.queryParam("chapterUrl").firstOrNull() ?: ""
             bookUrl = context.queryParam("url").firstOrNull() ?: ""
-            chapterIndex = context.queryParam("index").firstOrNull()?.toInt() ?: -1
-            cache = context.queryParam("cache").firstOrNull()?.toInt() ?: 0
-            refresh = context.queryParam("refresh").firstOrNull()?.toInt() ?: 0
-            epubContent = context.queryParam("epubContent").firstOrNull()?.toInt() ?: 0
+            chapterIndex = context.queryParam("index").firstOrNull().toIntOr(-1)
+            cache = context.queryParam("cache").firstOrNull().toIntOr(0)
+            refresh = context.queryParam("refresh").firstOrNull().toIntOr(0)
+            epubContent = context.queryParam("epubContent").firstOrNull().toIntOr(0)
         }
         if (bookUrl.isEmpty()) {
             return returnData.setErrorMsg("请输入书籍链接")
@@ -767,7 +768,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             page = context.bodyAsJson.getInteger("page", 1)
         } else {
             ruleFindUrl = context.queryParam("ruleFindUrl").firstOrNull() ?: ""
-            page = context.queryParam("page").firstOrNull()?.toInt() ?: 1
+            page = context.queryParam("page").firstOrNull().toIntOr(1)
         }
         val userNameSpace = getUserNameSpace(context)
         val result = WebBook(bookSource, false, userNameSpace = userNameSpace)
@@ -789,7 +790,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             page = context.bodyAsJson.getInteger("page", 1)
         } else {
             key = context.queryParam("key").firstOrNull() ?: ""
-            page = context.queryParam("page").firstOrNull()?.toInt() ?: 1
+            page = context.queryParam("page").firstOrNull().toIntOr(1)
         }
         if (key.isNullOrEmpty()) {
             return returnData.setErrorMsg("请输入搜索关键字")
@@ -819,9 +820,9 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         } else {
             key = context.queryParam("key").firstOrNull() ?: ""
             bookSourceGroup = context.queryParam("bookSourceGroup").firstOrNull() ?: ""
-            lastIndex = context.queryParam("lastIndex").firstOrNull()?.toInt() ?: -1
-            searchSize = context.queryParam("searchSize").firstOrNull()?.toInt() ?: 20
-            concurrentCount = context.queryParam("concurrentCount").firstOrNull()?.toInt() ?: 36
+            lastIndex = context.queryParam("lastIndex").firstOrNull().toIntOr(-1)
+            searchSize = context.queryParam("searchSize").firstOrNull().toIntOr(20)
+            concurrentCount = context.queryParam("concurrentCount").firstOrNull().toIntOr(36)
         }
         var userNameSpace = getUserNameSpace(context)
         val urlMap = BookSourceController(coroutineContext).getBookSourceMap(userNameSpace)
@@ -928,9 +929,9 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         } else {
             key = context.queryParam("key").firstOrNull() ?: ""
             bookSourceGroup = context.queryParam("bookSourceGroup").firstOrNull() ?: ""
-            lastIndex = context.queryParam("lastIndex").firstOrNull()?.toInt() ?: -1
-            searchSize = context.queryParam("searchSize").firstOrNull()?.toInt() ?: 50
-            concurrentCount = context.queryParam("concurrentCount").firstOrNull()?.toInt() ?: 24
+            lastIndex = context.queryParam("lastIndex").firstOrNull().toIntOr(-1)
+            searchSize = context.queryParam("searchSize").firstOrNull().toIntOr(50)
+            concurrentCount = context.queryParam("concurrentCount").firstOrNull().toIntOr(24)
         }
         var userNameSpace = getUserNameSpace(context)
         val urlMap = BookSourceController(coroutineContext).getBookSourceMap(userNameSpace)
@@ -1053,8 +1054,8 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             bookSourceGroup.element = context.bodyAsJson.getString("bookSourceGroup", "")
         } else {
             bookUrl = context.queryParam("url").firstOrNull() ?: ""
-            lastIndex.element = context.queryParam("lastIndex").firstOrNull()?.toInt() ?: -1
-            searchSize.element = context.queryParam("searchSize").firstOrNull()?.toInt() ?: 5
+            lastIndex.element = context.queryParam("lastIndex").firstOrNull().toIntOr(-1)
+            searchSize.element = context.queryParam("searchSize").firstOrNull().toIntOr(5)
             bookSourceGroup.element = context.queryParam("bookSourceGroup").firstOrNull() ?: ""
         }
         val userNameSpace = Ref.ObjectRef<String>()
@@ -1166,10 +1167,10 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             refresh = context.bodyAsJson.getInteger("refresh", 0)
         } else {
             bookUrl = context.queryParam("url").firstOrNull() ?: ""
-            lastIndex.element = context.queryParam("lastIndex").firstOrNull()?.toInt() ?: -1
-            searchSize.element = context.queryParam("searchSize").firstOrNull()?.toInt() ?: 30
+            lastIndex.element = context.queryParam("lastIndex").firstOrNull().toIntOr(-1)
+            searchSize.element = context.queryParam("searchSize").firstOrNull().toIntOr(30)
             bookSourceGroup.element = context.queryParam("bookSourceGroup").firstOrNull() ?: ""
-            refresh = context.queryParam("refresh").firstOrNull()?.toInt() ?: 0
+            refresh = context.queryParam("refresh").firstOrNull().toIntOr(0)
         }
         val userNameSpace = Ref.ObjectRef<String>()
         userNameSpace.element = getUserNameSpace(context)
@@ -1365,7 +1366,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             refresh = context.bodyAsJson.getInteger("refresh", 0)
         } else {
             bookUrl = context.queryParam("url").firstOrNull() ?: ""
-            refresh = context.queryParam("refresh").firstOrNull()?.toInt() ?: 0
+            refresh = context.queryParam("refresh").firstOrNull().toIntOr(0)
         }
         if (bookUrl.isNullOrEmpty()) {
             return returnData.setErrorMsg("请输入书籍链接")
@@ -1430,7 +1431,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         if (context.request().method() == HttpMethod.POST) {
             refresh = context.bodyAsJson.getInteger("refresh", 0)
         } else {
-            refresh = context.queryParam("refresh").firstOrNull()?.toInt() ?: 0
+            refresh = context.queryParam("refresh").firstOrNull().toIntOr(0)
         }
         val bookList = getBookShelfBooks(refresh > 0, getUserNameSpace(context))
         return returnData.setData(bookList)
@@ -2700,8 +2701,8 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             concurrentCount = context.bodyAsJson.getInteger("concurrentCount", 24)
         } else {
             bookUrl = context.queryParam("url").firstOrNull() ?: ""
-            refresh = context.queryParam("refresh").firstOrNull()?.toInt() ?: 0
-            concurrentCount = context.queryParam("concurrentCount").firstOrNull()?.toInt() ?: 24
+            refresh = context.queryParam("refresh").firstOrNull().toIntOr(0)
+            concurrentCount = context.queryParam("concurrentCount").firstOrNull().toIntOr(24)
         }
         if (bookUrl.isNullOrEmpty()) {
             response.write("event: error\n")
@@ -3251,7 +3252,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             isEpub = context.bodyAsJson.getInteger("isEpub", 0)
         } else {
             bookUrl = context.queryParam("url").firstOrNull() ?: ""
-            isEpub = context.queryParam("isEpub").firstOrNull()?.toInt() ?: 0
+            isEpub = context.queryParam("isEpub").firstOrNull().toIntOr(0)
         }
         if (bookUrl.isNullOrEmpty()) {
             context.success(returnData.setErrorMsg("请输入书籍链接"))
@@ -3535,8 +3536,8 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         } else {
             bookUrl = context.queryParam("url").firstOrNull() ?: ""
             keyword = context.queryParam("keyword").firstOrNull() ?: ""
-            lastIndex = context.queryParam("lastIndex").firstOrNull()?.toInt() ?: 0
-            size = context.queryParam("size").firstOrNull()?.toInt() ?: 20
+            lastIndex = context.queryParam("lastIndex").firstOrNull().toIntOr(0)
+            size = context.queryParam("size").firstOrNull().toIntOr(20)
         }
         if (bookUrl.isEmpty()) {
             return returnData.setErrorMsg("请输入书籍链接")

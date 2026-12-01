@@ -2,6 +2,7 @@ package com.htmake.reader.api.controller
 
 import com.htmake.reader.api.ReturnData
 import com.htmake.reader.entity.User
+import com.htmake.reader.utils.toIntOr
 import com.htmake.reader.utils.asJsonArray
 import io.legado.app.data.entities.RssArticle
 import io.legado.app.data.entities.RssSource
@@ -191,7 +192,7 @@ class RssSourceController(coroutineContext: CoroutineContext) : BaseController(c
             sourceUrl = context.queryParam("sourceUrl").firstOrNull() ?: ""
             sortName = context.queryParam("sortName").firstOrNull() ?: ""
             sortUrl = context.queryParam("sortUrl").firstOrNull() ?: ""
-            page = context.queryParam("page").firstOrNull()?.toInt() ?: 1
+            page = context.queryParam("page").firstOrNull().toIntOr(1)
         }
         if (sourceUrl.isEmpty()) {
             return returnData.setErrorMsg("RSS源链接不能为空")

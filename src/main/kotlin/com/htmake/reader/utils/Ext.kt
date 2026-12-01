@@ -1009,3 +1009,16 @@ fun getCommand(to: List<String>, subject: String, body: String): List<Pair<Strin
 fun encodeBase64(text: String): String {
     return Base64.getEncoder().encodeToString(text.toByteArray())
 }
+
+/**
+ * 查询参数转 Int，非法值不抛异常。
+ *
+ * 全项目原来有 30 处这么写：
+ *     context.queryParam("page").firstOrNull().toIntOr(1)
+ * 看起来 `?:` 是兜底，其实 **toInt() 在 elvis 之前就抛了** ——
+ * 只要有人手改地址栏（`?page=abc`）或者参数被截断（`?simple=1?accessToken=…`），
+ * 接口直接 500，抛一句
+ *     java.lang.NumberFormatException: For input string: "abc"
+ * 用户看到的是这串 Java 异常，而不是「参数不对，用默认值」。
+ */
+fun String?.toIntOr(default: Int): Int = this?.trim()?.toIntOrNull() ?: default
