@@ -32,7 +32,9 @@ import io.vertx.ext.web.client.HttpResponse
 import io.vertx.ext.web.client.WebClient
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import io.vertx.kotlin.coroutines.awaitResult
@@ -844,10 +846,11 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         concurrentCount = if (concurrentCount > 0) concurrentCount else 36
         logger.info("searchBookMulti from lastIndex: {} searchSize: {}", lastIndex, searchSize)
         var isEnd = false
+        val requestJob = currentCoroutineContext()[Job]
         context.request().connection().closeHandler {
             logger.info("客户端已断开连接，停止 searchBookMulti")
             isEnd = true
-            coroutineContext.cancel()
+            requestJob?.cancel()
         }
         var resultList = arrayListOf<SearchBook>()
         var resultMap = mutableMapOf<String, Int>()
@@ -969,10 +972,11 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             lastIndex, concurrentCount, searchSize
         )
         var isEnd = false
+        val requestJob = currentCoroutineContext()[Job]
         context.request().connection().closeHandler {
             logger.info("客户端已断开连接，停止 searchBookMultiSSE")
             isEnd = true
-            coroutineContext.cancel()
+            requestJob?.cancel()
         }
         var resultList = arrayListOf<SearchBook>()
         val book = Book()
@@ -1074,10 +1078,11 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         }
         logger.info("searchBookSource from lastIndex: {}", lastIndex.element)
         val isEnd = Ref.BooleanRef()
+        val requestJob = currentCoroutineContext()[Job]
         context.request().connection().closeHandler {
             logger.info("客户端已断开连接，停止 searchBookSource")
             isEnd.element = true
-            coroutineContext.cancel()
+            requestJob?.cancel()
         }
         searchSize.element = if (searchSize.element > 0) searchSize.element else 5
         val resultList = Ref.ObjectRef<ArrayList<SearchBook>>()
@@ -1211,10 +1216,11 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             lastIndex.element, concurrentCount, searchSize.element
         )
         val isEnd = Ref.BooleanRef()
+        val requestJob = currentCoroutineContext()[Job]
         context.request().connection().closeHandler {
             logger.info("客户端已断开连接，停止 searchBookSourceSSE")
             isEnd.element = true
-            coroutineContext.cancel()
+            requestJob?.cancel()
         }
         val bookSourceFile = Ref.ObjectRef<File>()
         bookSourceFile.element = getStorageFile("data", userNameSpace.element, "bookSource")
@@ -2588,9 +2594,10 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             )
             return
         }
+        val requestJob = currentCoroutineContext()[Job]
         context.request().connection().closeHandler {
             logger.info("客户端已断开链接，停止 bookSourceDebugSSE")
-            coroutineContext.cancel()
+            requestJob?.cancel()
         }
         logger.info("bookSourceDebugSSE bookSource: {} keyword: {}", bookSourceString, keyword)
         val debugger = Debugger { msg ->
