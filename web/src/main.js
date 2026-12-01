@@ -74,9 +74,61 @@ try {
     }
   });
 
+  /*
+   * 懒加载的 chunk 拿不到时，用户看到的是白屏或卡住 —— 什么都不知道。
+   *
+   * 这在本项目里是**真实会发生的**：前端产物打进同一个 jar，部署换版本之后
+   * 文件名带新 hash，还开着旧页面的用户一切换路由，那个旧 chunk 就 404。
+   *
+   * 三个全局处理器原本全都锁在 `window.errorAlert` 后面（只有 URL 带
+   * errorAlert 才为真），正常使用时一点反应都没有。
+   *
+   * 这里单独认「chunk 加载失败」这一类：说清是什么，并给一个重新加载的入口。
+   * 不做自动刷新——用户可能正在输东西。
+   */
+  const isChunkLoadError = e => {
+    const msg = String((e && (e.message || e.toString && e.toString())) || "");
+    return (
+      /Loading chunk \d+ failed/i.test(msg) ||
+      /Loading CSS chunk/i.test(msg) ||
+      /ChunkLoadError/i.test(msg) ||
+      /*
+       * 实测：Chrome 对动态 import() 失败抛的是
+       *     TypeError: Failed to fetch dynamically imported module: <url>
+       * 上面那三种 webpack 4 时代的文案**一个都不匹配** —— 我第一版就漏在这里，
+       * 加完之后真触发一次才看到通知。
+       */
+      /Failed to fetch dynamically imported module/i.test(msg) ||
+      /Importing a module script failed/i.test(msg) ||
+      (e && e.name === "ChunkLoadError")
+    );
+  };
+  const explainChunkError = () => {
+    Vue.prototype.$notify.closeAll();
+    const n = Vue.prototype.$notify({
+      title: "有新版本了",
+      message: "这一页用的前端文件已经更新，点这条通知重新加载",
+      type: "warning",
+      duration: 0,
+      onClick: () => {
+        Vue.prototype.$notify.closeAll();
+        window.location.reload();
+      }
+    });
+    return n;
+  };
+  window.addEventListener("unhandledrejection", e => {
+    if (window.errorAlert) {
+      window.alert(jsonEncode(e));
+    } else if (isChunkLoadError(e && e.reason)) {
+      explainChunkError();
+    }
+  });
   Vue.config.errorHandler = e => {
     if (window.errorAlert) {
       window.alert(jsonEncode(e));
+    } else if (isChunkLoadError(e)) {
+      explainChunkError();
     }
   };
 
