@@ -51,9 +51,25 @@ class BookSourceController(coroutineContext: CoroutineContext) : BaseController(
 
     fun getUserBookSourceJson(userNameSpace: String): JsonArray? {
         var bookSourceList = asJsonArray(getUserStorage(userNameSpace, "bookSource"))
-        if (bookSourceList == null && !userNameSpace.equals("default")) {
+        /*
+         * 空数组也要回退到共享表。
+         *
+         * 原来只判 `== null`。后果是一个**真实存在的数据灾难**：
+         *
+         *   用户自己没有书源表 → 看到的是 default 的 2885 条
+         *   他在「书源管理」里**加一个**源 → saveBookSource 从空数组开始写
+         *     → 用户表变成 1 条 → resolveBookSourceFile 认为用户表合法
+         *     → 界面上的书源从 2885 条变成 1 条，其余全部「消失」
+         *
+         * 实测复现：保存一个 bookSourceUrl=https://no.invalid/s 的源之后，
+         * getBookSources?simple=1 从 2885 掉到 1，只能从备份恢复文件。
+         *
+         * 对用户来说「没有自己的表」和「表是空的」是同一个意思，
+         * 应该走同一条路：都用共享表。
+         */
+        if ((bookSourceList == null || bookSourceList.isEmpty) && !userNameSpace.equals("default")) {
             val systemBookSourceList = asJsonArray(getUserStorage("default", "bookSource"))
-            if (systemBookSourceList != null) {
+            if (systemBookSourceList != null && !systemBookSourceList.isEmpty) {
                 bookSourceList = systemBookSourceList
             }
         }
