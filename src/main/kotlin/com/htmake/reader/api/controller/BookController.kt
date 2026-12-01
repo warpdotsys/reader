@@ -1550,8 +1550,16 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                     }
                 }
             } else if (book.bookUrl.indexOf("localStore") >= 0) {
-                val tempFile = File(getWorkDir(book.bookUrl))
-                if (!tempFile.exists()) {
+                /*
+                 * getWorkDir(book.bookUrl) 有个陷阱：bookUrl 是绝对路径时，
+                 * Paths.get(基目录, 绝对路径) 会**整个丢掉基目录**，直接用绝对路径。
+                 * 所以只要 bookUrl 里含 "localStore" 就能指到 storage 之外去做
+                 * exists() 探测（存在性泄露）。这里把范围限死在 storage/localStore。
+                 */
+                val root = File(getWorkDir("storage", "localStore"))
+                val rel = book.bookUrl.substringAfter("localStore/", "")
+                val tempFile = if (rel.isEmpty()) null else resolveUnder(root, rel)
+                if (tempFile == null || !tempFile.exists()) {
                     return Pair(book, "本地书仓书籍不存在")
                 }
                 val relativeLocalFileUrl = "storage/data/" + userNameSpace + "/" + book.name + "_" + book.author + "/" + tempFile.name
@@ -1570,8 +1578,11 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                     }
                 }
             } else if (book.bookUrl.indexOf("webdav") >= 0) {
-                val tempFile = File(getWorkDir(book.bookUrl))
-                if (!tempFile.exists()) {
+                /* 同上：限死在「当前用户自己的 webdav 目录」内。 */
+                val root = File(getWorkDir("storage", "data", userNameSpace, "webdav"))
+                val rel = book.bookUrl.substringAfter("webdav/", "")
+                val tempFile = if (rel.isEmpty()) null else resolveUnder(root, rel)
+                if (tempFile == null || !tempFile.exists()) {
                     return Pair(book, "webdav书仓书籍不存在")
                 }
                 val relativeLocalFileUrl = "storage/data/" + userNameSpace + "/" + book.name + "_" + book.author + "/" + tempFile.name
