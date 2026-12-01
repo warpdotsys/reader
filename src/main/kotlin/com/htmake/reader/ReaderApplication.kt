@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.module.kotlin.registerKotlinModule
 import com.htmake.reader.api.YueduApi
 import io.vertx.core.Vertx
+import io.vertx.core.VertxOptions
 import io.vertx.core.http.HttpClientOptions
 import io.vertx.core.json.jackson.DatabindCodec
 import io.vertx.ext.web.client.WebClient
@@ -59,7 +60,21 @@ open class ReaderApplication {
     }
 
     companion object {
-        val vertx by lazy { Vertx.vertx() }
+        /*
+         * event loop 池固定 4 个。
+         *
+         * Vert.x 默认是 2 × CPU 核数 —— 这台机器 32 核，于是启动后会有
+         * **64 个 vert.x-eventloop 线程**。对一个单用户 / 小团队的阅读服务
+         * 来说这完全是浪费：event loop 是异步的，4 个就足以处理成千上万个
+         * 连接（今早压测：12 轮全源搜索 + 书架/书源/分组请求，API 全程 200）。
+         *
+         * worker 池保持默认（20），那是给真正阻塞的任务用的。
+         */
+        val vertx by lazy {
+            Vertx.vertx(
+                VertxOptions().setEventLoopPoolSize(4)
+            )
+        }
 
         fun vertx() = vertx
     }
