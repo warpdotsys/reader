@@ -1216,13 +1216,30 @@ export default {
       color: var(--c-primary);
       cursor: pointer;
       /*
-       * 原来没有 margin 也没有 padding。
-       * 实测四个按钮的 x 是 578 / 662 / 690 / 718 —— 「取消自动同步」「保存」
-       * 「同步」「重置」四个词紧贴排成一串，右边还几乎顶到面板边缘（766/771）。
-       * 28px 正好装两个汉字，一个像素都不剩。
+       * 用户原话：「阅读页设置浮窗右上角全堆在一起了」。
+       *
+       * 上一版把 margin-left 从 0 加到 14px，实测仍然挤：
+       *
+       *   取消自动同步  x=1142 w=84 → 1226
+       *   保存          x=1240 w=28 → 1268   gap 14
+       *   同步          x=1282 w=28 → 1310   gap 14
+       *   重置          x=1324 w=28 → 1352   gap 14
+       *   浮窗右边界 1372 —— 「重置」离边缘只剩 20px
+       *
+       * 14px 的间距配 28px 宽的按钮，视觉上还是连成一片。
+       * 加到 18px，并且让高度补到 44（用负 margin 把视觉高度维持在 26）。
+       *
+       * 注意：书架那边的 `.shelf-title .title-btn` 已经改过 44，
+       * 这里是**另一个同名类**（ReadSettings.vue 里），之前那次没覆盖到 ——
+       * 又是一个「改了 A 忘了 B」。
        */
-      margin-left: 14px;
+      margin-left: 18px;
       padding: 2px 0;
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+      margin-top: -9px;
+      margin-bottom: -9px;
     }
   }
 
