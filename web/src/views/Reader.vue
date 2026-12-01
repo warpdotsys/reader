@@ -1578,18 +1578,25 @@ export default {
             this.show = true;
             this.$emit("showContent");
           } else {
-            this.content = "获取章节内容失败！\n" + res.data.errorMsg;
+            const reason = res.data.errorMsg || "后端没有返回内容";
+            this.content =
+              "获取章节内容失败！\n\n" + reason;
             this.addChapterContentToCache({
               bookUrl,
               index: index,
               title: chapterName,
-              content: "获取章节内容失败！\n" + res.data.errorMsg,
+              content: this.content,
               error: true
             });
             this.error = true;
             this.show = true;
             this.$emit("showContent");
             this.loading.close();
+            /* 说清了原因，还要给「重试」的入口 —— 否则用户只能自己
+               猜该点哪里。重试就是再拉一次这一章。 */
+            this.$retryableError("这一章没加载出来", reason, () =>
+              this.getContent(index, true)
+            );
           }
           if (this.isScrollRead) {
             this.computeShowChapterList(true);
@@ -1615,8 +1622,12 @@ export default {
           this.show = true;
           this.$emit("showContent");
           this.loading.close();
-          this.$message.error(
-            "获取章节内容失败 " + errText(error)
+          /* 原来只有一条 2 秒就消失的 toast。离线或后端挂掉时这是最常见的
+             失败，必须留一个能点的重试入口。 */
+          this.$retryableError(
+            "这一章没加载出来",
+            errText(error) + (navigator.onLine === false ? "（当前处于离线状态，只有缓存过的章节能看）" : ""),
+            () => this.getContent(index, true)
           );
           if (this.isScrollRead) {
             this.computeShowChapterList(true);
