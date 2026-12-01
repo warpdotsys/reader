@@ -265,12 +265,18 @@
     <div class="read-bar read-bar-panel" :style="readBarTheme">
       <div class="reader-bar-inner">
         <div class="operate-bar">
-          <div class="close-btn" @click="exitRead">
-            <i class="el-icon-close"></i>
+          <div class="close-btn" role="button" tabindex="0" aria-label="退出阅读"
+            @click="exitRead"
+            @keydown.enter.prevent="exitRead" @keydown.space.prevent="exitRead">
+            <i class="el-icon-close" aria-hidden="true"></i>
           </div>
           <div class="center">
-            <span class="ctrl-btn" @click="speechPrev">上一段</span>
-            <span class="play-pause-btn" @click="toggleSpeech">
+            <span class="ctrl-btn" role="button" tabindex="0" @click="speechPrev"
+              @keydown.enter.prevent="speechPrev" @keydown.space.prevent="speechPrev">上一段</span>
+            <span class="play-pause-btn" role="button" tabindex="0"
+              :aria-label="speechSpeaking ? '暂停朗读' : '开始朗读'"
+              @click="toggleSpeech"
+              @keydown.enter.prevent="toggleSpeech" @keydown.space.prevent="toggleSpeech">
               <i
                 class="el-icon-video-pause"
                 :style="popupAbsoluteBtnStyle"
@@ -282,11 +288,18 @@
                 v-else
               ></i>
             </span>
-            <span class="ctrl-btn" @click="speechNext">下一段</span>
+            <span class="ctrl-btn" role="button" tabindex="0" @click="speechNext"
+              @keydown.enter.prevent="speechNext" @keydown.space.prevent="speechNext">下一段</span>
           </div>
           <div
             class="collapse-btn"
+            role="button"
+            tabindex="0"
+            :aria-expanded="showSpeechConfig ? 'true' : 'false'"
+            aria-label="朗读设置"
             @click="showSpeechConfig = !showSpeechConfig"
+            @keydown.enter.prevent="showSpeechConfig = !showSpeechConfig"
+            @keydown.space.prevent="showSpeechConfig = !showSpeechConfig"
           >
             <i class="el-icon-bottom" v-if="showSpeechConfig"></i>
             <i class="el-icon-top" v-else></i>
@@ -416,7 +429,8 @@
         <div :style="showPrevPageStyle"><span>点击前一页</span></div>
         <div :style="showMenuZoneStyle"><span>点击显示菜单</span></div>
         <div :style="showNextPageStyle"><span>点击后一页</span></div>
-        <div class="close-btn" @click="showClickZone = false">关闭</div>
+        <div class="close-btn" role="button" tabindex="0" @click="showClickZone = false"
+          @keydown.enter.prevent="showClickZone = false" @keydown.space.prevent="showClickZone = false">关闭</div>
         <div :style="showPrevPageExtraStyle"></div>
         <div :style="showNextPageExtraStyle"></div>
       </div>
