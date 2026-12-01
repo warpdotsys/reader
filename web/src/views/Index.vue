@@ -117,7 +117,6 @@
                   type="button"
                   role="switch"
                   :aria-checked="searchConfig.exactMatch ? 'true' : 'false'"
-                  v-show="searchConfig.searchType === 'single'"
                   @click="toggleExactMatch"
                 >
                   <span class="row-ic"><i class="el-icon-aim"></i></span>
@@ -2210,29 +2209,37 @@ export default {
           if (res.data.isSuccess) {
             //
             let resultList = [];
+            let searchAll = false;
             if (this.searchConfig.searchType === "single") {
               resultList = res.data.data || [];
-              /*
-               * 「只留书名完全一致的」开关（单源模式）。
-               * 一条都不完全一致时**不要留空** —— 那会让用户以为这个源没有这本书。
-               * 回退到完整结果并说明原因。
-               */
-              if (this.searchConfig.exactMatch) {
-                const key = (this.search || "").trim();
-                const onlyExact = resultList.filter(
-                  v => (v.name || "").trim() === key
-                );
-                if (onlyExact.length) {
-                  resultList = onlyExact;
-                } else if (resultList.length) {
-                  this.$message.warning(
-                    "这个书源里没有书名完全一致的，下面是包含「" + key + "」的结果"
-                  );
-                }
-              }
             } else {
               this.searchLastIndex = res.data.data.lastIndex;
               resultList = res.data.data.list;
+              searchAll = true;
+            }
+            /*
+             * 「只留书名完全一致的」开关。
+             *
+             * 原来只在单源分支里做过滤 —— 但**多源搜索才是噪声最大的地方**，
+             * 二十个源各返回一堆名字带这几个字的结果，精确匹配在那里更该有用。
+             * 所以把过滤提到两个分支之外。
+             *
+             * 一条都不完全一致时**不要留空** —— 那会让用户以为没有这本书。
+             * 回退到完整结果并说明原因。
+             */
+            if (this.searchConfig.exactMatch && resultList.length) {
+              const key = (this.search || "").trim();
+              const onlyExact = resultList.filter(
+                v => (v.name || "").trim() === key
+              );
+              if (onlyExact.length) {
+                resultList = onlyExact;
+              } else {
+                this.$message.warning(
+                  (searchAll ? "这些书源里" : "这个书源里") +
+                    "没有书名完全一致的，下面是包含「" + key + "」的结果"
+                );
+              }
             }
             var data = [].concat(this.searchResult);
             var sourceMap = data.reduce((map, item) => {
