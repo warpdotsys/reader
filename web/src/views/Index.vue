@@ -3045,12 +3045,45 @@ export default {
         if (customImportBookInfo === false) {
           return;
         }
+        /*
+         * 批量导入原来是这样：
+         *
+         *   for (...) { await this.saveBook(...).catch(() => {}); }
+         *
+         * 四个问题：
+         *   1. 没有任何进度 —— 几十本书要跑几分钟，界面一动不动
+         *   2. 每本的失败被 .catch(() => {}) 吞掉，用户完全不知道少了几本
+         *   3. 全部跑完也没有任何「完成了」的反馈
+         *   4. 隔壁「逐一确认导入」那条路径是有 importMultiBookTip 进度的，
+         *      这条没有 —— 同一个功能两种待遇
+         *
+         * 改成：显示进度、收集失败、结束后给一句总结并列出可以重试的数量。
+         */
+        const failed = [];
         for (let i = 0; i < books.length; i++) {
           const book = books[i];
-          await this.saveBook(
-            { ...book.book, ...customImportBookInfo },
-            true
-          ).catch(() => {});
+          this.importMultiBookTip = `（${i + 1}/${books.length}）`;
+          try {
+            await this.saveBook(
+              { ...book.book, ...customImportBookInfo },
+              true
+            );
+          } catch (error) {
+            failed.push({ book, error });
+          }
+        }
+        this.importMultiBookTip = "";
+        const okCount = books.length - failed.length;
+        if (!failed.length) {
+          this.$message.success(`已导入 ${okCount} 本书`);
+        } else {
+          this.$retryableError(
+            `导入完成：成功 ${okCount} 本，失败 ${failed.length} 本`,
+            `第一本失败的原因：${errText(failed[0].error)}`,
+            () => {
+              this.importMultiBooks(failed.map(f => f.book));
+            }
+          );
         }
       } else {
         for (let i = 0; i < books.length; i++) {
