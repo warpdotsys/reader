@@ -97,7 +97,13 @@ export default {
           this.getRssArticles();
         } catch (error) {
           // console.log(error);
-          this.$message.error("解析失败: " + error);
+          /*
+           * 原来直接拼的原始 error 对象 —— 用户看到的是
+           * "[object Object]" 或一长串 JS 栈。
+           * 全项目有专门的 errText() 把各种形态的错误变成人话（31 条规则），
+           * 这一处漏了。
+           */
+          this.$message.error("解析失败：" + errText(error));
         }
       } else {
         this.sortUrls = [];
