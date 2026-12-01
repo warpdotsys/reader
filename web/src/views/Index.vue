@@ -2324,10 +2324,19 @@ export default {
     },
     scheduleSearchApply() {
       if (this.__searchApplyTimer) return;
+      /*
+       * 空列表时立刻刷，不要等那 400ms。
+       *
+       * 合并刷新的目的是省掉「每个包整列表重建」的开销，但第一个包没有「整列表」
+       * 可重建 —— 让它跟着多等 400ms 是纯粹的浪费，而且用户正在盯着空屏幕。
+       * 实测后端首包本身要约 1.2–2.5 秒才回来，这 400ms 会直接叠加在「看见第一本书」
+       * 的时间上。
+       */
+      const delay = (this.searchResult || []).length === 0 ? 0 : 400;
       this.__searchApplyTimer = setTimeout(() => {
         this.__searchApplyTimer = null;
         this.applyPendingSearchResults();
-      }, 400);
+      }, delay);
     },
     /* 把攒下来的结果一次性并进 searchResult（逻辑与原来逐包处理时完全一致） */
     applyPendingSearchResults() {
