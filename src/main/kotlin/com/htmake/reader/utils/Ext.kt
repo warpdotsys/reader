@@ -360,7 +360,25 @@ fun saveStorage(vararg name: String, value: Any, pretty: Boolean = false, ext: S
     if (!storageDir.exists()) {
         storageDir.mkdirs()
     }
-    val filename = name.last()
+    /*
+     * 取**文件名**，不是「最后一个参数」。
+     *
+     * 调用方有时把带目录的部分整个塞进最后一个参数：
+     *     saveStorage("data", userNameSpace, "手术直播间_真熊初墨/bookSource", value = …)
+     * 这时 name.last() 是 "手术直播间_真熊初墨/bookSource"。
+     *
+     * 主文件路径恰好还是对的（getRelativePath 会把它拼回去），但 saveStorage 里
+     *     Paths.get(file.parentFile.path, "$filename.backup.json")
+     * 会变成 …/手术直播间_真熊初墨/手术直播间_真熊初墨/bookSource.backup.json
+     * ——目录重复一层，moveWithFallback 抛 NoSuchFileException。
+     *
+     * 实测后果：换源直接失败，报「保存文件失败: …/手术直播间_真熊初墨/bookSource.json」。
+     * 凡是书名里带目录结构的书，换源功能全废。
+     *
+     * 三处（saveStorage / getStorageFile / getStorage）一起改，读和写必须用同一个
+     * 文件名口径，否则存进去的和读出来的对不上。
+     */
+    val filename = File(name.last()).name
     val path = getRelativePath(*name.copyOfRange(0, name.size - 1), "$filename$ext")
     val file = File(storagePath + File.separator + path)
     logger.info("Save file to storage name: {} path: {}", name, file.absoluteFile)
@@ -432,14 +450,50 @@ fun getStorageFile(vararg name: String, ext: String = ".json"): File {
     if (!storageDir.exists()) {
         storageDir.mkdirs()
     }
-    val filename = name.last()
+    /*
+     * 取**文件名**，不是「最后一个参数」。
+     *
+     * 调用方有时把带目录的部分整个塞进最后一个参数：
+     *     saveStorage("data", userNameSpace, "手术直播间_真熊初墨/bookSource", value = …)
+     * 这时 name.last() 是 "手术直播间_真熊初墨/bookSource"。
+     *
+     * 主文件路径恰好还是对的（getRelativePath 会把它拼回去），但 saveStorage 里
+     *     Paths.get(file.parentFile.path, "$filename.backup.json")
+     * 会变成 …/手术直播间_真熊初墨/手术直播间_真熊初墨/bookSource.backup.json
+     * ——目录重复一层，moveWithFallback 抛 NoSuchFileException。
+     *
+     * 实测后果：换源直接失败，报「保存文件失败: …/手术直播间_真熊初墨/bookSource.json」。
+     * 凡是书名里带目录结构的书，换源功能全废。
+     *
+     * 三处（saveStorage / getStorageFile / getStorage）一起改，读和写必须用同一个
+     * 文件名口径，否则存进去的和读出来的对不上。
+     */
+    val filename = File(name.last()).name
     val path = getRelativePath(*name.copyOfRange(0, name.size - 1), "$filename$ext")
     return File(storagePath + File.separator + path)
 }
 
 fun getStorage(vararg name: String, ext: String = ".json"): String? {
     val storagePath = getStoragePath()
-    val filename = name.last()
+    /*
+     * 取**文件名**，不是「最后一个参数」。
+     *
+     * 调用方有时把带目录的部分整个塞进最后一个参数：
+     *     saveStorage("data", userNameSpace, "手术直播间_真熊初墨/bookSource", value = …)
+     * 这时 name.last() 是 "手术直播间_真熊初墨/bookSource"。
+     *
+     * 主文件路径恰好还是对的（getRelativePath 会把它拼回去），但 saveStorage 里
+     *     Paths.get(file.parentFile.path, "$filename.backup.json")
+     * 会变成 …/手术直播间_真熊初墨/手术直播间_真熊初墨/bookSource.backup.json
+     * ——目录重复一层，moveWithFallback 抛 NoSuchFileException。
+     *
+     * 实测后果：换源直接失败，报「保存文件失败: …/手术直播间_真熊初墨/bookSource.json」。
+     * 凡是书名里带目录结构的书，换源功能全废。
+     *
+     * 三处（saveStorage / getStorageFile / getStorage）一起改，读和写必须用同一个
+     * 文件名口径，否则存进去的和读出来的对不上。
+     */
+    val filename = File(name.last()).name
     val path = getRelativePath(*name.copyOfRange(0, name.size - 1), "$filename$ext")
     val file = getStorageFile(*name, ext = ext)
     logger.info("Read file from storage name: {} path: {}", name, file.absoluteFile)
