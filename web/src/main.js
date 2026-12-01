@@ -23,16 +23,30 @@ import { errText } from "./plugins/helper";
  */
 Vue.prototype.$retryableError = function(title, error, retry) {
   const msg = typeof error === "string" ? error : errText(error);
-  this.$notify({
+  /*
+   * 先关掉之前那条，再弹新的。
+   *
+   * 原来 duration: 0（永不消失），实测会一直堆在屏幕上 —— 我自己的测试里
+   * 一条「朗读失败」挂了一个多小时还在。用户连碰上几次失败，右上角就糊一片，
+   * 而且新的还压在旧的上面。
+   *
+   * 规则：
+   *   - 同时只留一条（关旧弹新），避免堆积
+   *   - 45 秒后自动收起，够看清也够点到，但不会永久占位
+   *   - 点一下仍然就地重试
+   */
+  this.$notify.closeAll();
+  const instance = this.$notify({
     title: String(title),
     message: retry ? msg + "（点这条通知重试）" : msg,
     type: "error",
-    duration: 0,
+    duration: 45000,
     onClick: () => {
       this.$notify.closeAll();
       if (typeof retry === "function") retry();
     }
   });
+  return instance;
 };
 import localforage from "localforage";
 
