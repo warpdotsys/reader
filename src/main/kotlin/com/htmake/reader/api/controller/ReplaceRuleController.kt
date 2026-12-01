@@ -19,7 +19,18 @@ class ReplaceRuleController(coroutineContext: CoroutineContext) :
     }
 
     override fun checker(var1: JsonObject, var2: ReplaceRule): Boolean {
-        return var2.name.equals(var1.getString("name"))
+        /*
+         * 用 == 比较而不是 `var2.name.equals(...)`。
+         *
+         * 原来写的是 `var2.name.equals(...)`：如果请求体里没有 name 字段
+         * （比如只传 id 的删除请求），var2.name 是 null，直接抛
+         * NullPointerException，用户看到的是「java.lang.NullPointerException」
+         * 而不是「缺少 name，无法匹配」。
+         *
+         * Kotlin 的 == 对 null 两侧都安全，且语义不变（null == null 为 true，
+         * null == "x" 为 false）。
+         */
+        return var2.name == var1.getString("name")
     }
 
     override fun beforeSave(var1: ReplaceRule, db: DB<ReplaceRule>): ReturnData? {
