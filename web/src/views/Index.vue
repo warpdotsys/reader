@@ -2114,15 +2114,25 @@ export default {
         }
       }, this.searchBudgetSec * 1000);
     },
+    /*
+     * 继续搜索：从上次停下的 lastIndex 接着扫。
+     *
+     * 原来这里调 `searchBookByEventStream(this.searchPage || 1)`，而 page === 1
+     * 会走 `this.searchResult = []` —— **先把已经看到的结果全部清空**，再从
+     * 第 N 个源继续。用户手上有 177 本，点一下「继续搜索」，屏幕先变空，
+     * 然后慢悠悠只把后面那几十本补回来，前面 177 本凭空消失。
+     *
+     * 继续就该是「在现有结果上追加」，所以传 keepResults。
+     */
     continueSearch() {
       if (this.loadingMore) return;
       this.searchPaused = false;
       this.isSearchResult = true;
       this.isExploreResult = false;
       this.navSection = "shelf";
-      this.searchBookByEventStream(this.searchPage || 1);
+      this.searchBookByEventStream(this.searchPage || 1, true);
     },
-    searchBookByEventStream(page) {
+    searchBookByEventStream(page, keepResults) {
       const tryClose = () => {
         try {
           if (
@@ -2158,7 +2168,7 @@ export default {
       this.isSearchResult = true;
       this.isExploreResult = false;
       this.loadingMore = true;
-      if (page === 1) {
+      if (page === 1 && !keepResults) {
         this.searchResult = [];
       }
       const url = buildURL(this.api + "/searchBookMultiSSE", params);
