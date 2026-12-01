@@ -2981,7 +2981,16 @@ body .el-notification .el-notification__closeBtn:hover {
 }
 .popper-component.el-popover {
   border: none;
-  box-shadow: none;
+  /*
+   * 这里原来是 `box-shadow: none` —— 一条旧设计残留。
+   * 它把上面「浮层要用材质重量编码层级」那条 .el-popover 的阴影**直接覆盖掉**，
+   * 结果阅读器的四个浮窗（切换书籍 / 书源 / 目录 / 阅读设置）在深色背景上
+   * 和页面完全平铺，看不出是浮在上面的。
+   *
+   * 实测改前：box-shadow: none；border-radius: 4px（Element 默认值）。
+   */
+  box-shadow: var(--shadow-lg);
+  border-radius: 12px;
 }
 
 /* ------------------------------------------------------------------
