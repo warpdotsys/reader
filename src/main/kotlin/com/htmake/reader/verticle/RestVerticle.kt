@@ -15,6 +15,7 @@ import io.vertx.ext.web.handler.LoggerHandler
 import io.vertx.ext.web.handler.SessionHandler
 import io.vertx.ext.web.sstore.LocalSessionStore
 import io.vertx.kotlin.coroutines.CoroutineVerticle
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -286,10 +287,22 @@ abstract class RestVerticle : CoroutineVerticle() {
                 job?.cancel()
             }
             job = apiScope.launch(MDCContext()) {
+                /*
+                 * 必须接 Throwable。
+                 *
+                 * 原来只 catch (e: Exception) —— 控制器里抛的 Error
+                 * （AssertionError / StackOverflowError / LinkageError）会
+                 * **一路逃出协程，客户端永远拿不到响应**，只能等到自己超时。
+                 * 对用户来说就是「点了一下，转圈转到天荒地老」。
+                 *
+                 * CancellationException 是正常取消信号，原样抛回。
+                 */
                 try {
                     ctx.success(fn(ctx))
-                } catch (e: Exception) {
-                    onHandlerError(ctx, e)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    onHandlerError(ctx, e as? Exception ?: RuntimeException(e))
                 }
             }
         }
@@ -303,10 +316,13 @@ abstract class RestVerticle : CoroutineVerticle() {
                 job?.cancel()
             }
             job = apiScope.launch(MDCContext()) {
+                // 同上：只 catch Exception 接不住 Error，请求会永远得不到响应
                 try {
                     fn(ctx)
-                } catch (e: Exception) {
-                    onHandlerError(ctx, e)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    onHandlerError(ctx, e as? Exception ?: RuntimeException(e))
                 }
             }
         }
