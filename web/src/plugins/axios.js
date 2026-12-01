@@ -6,7 +6,20 @@ import store from "./vuex";
 const service = Axios.create({
   baseURL: store.getters.api,
   withCredentials: true,
-  timeout: 5 * 60 * 1000
+  /*
+   * 默认 30 秒，不再是 5 分钟。
+   *
+   * 原来是 5 * 60 * 1000 —— 后端一卡，用户就在「正在获取书籍信息」上
+   * 干等五分钟，期间什么都做不了，连哪出问题都不知道。
+   *
+   * 真正需要长超时的调用都已经自己显式指定了：
+   *   搜索  180s / 单源 30s        书源失效检查  可配置
+   *   文件管理 300s                远程书源订阅 600s
+   *   章节内容  chapterRequestTimeout（默认 10s）
+   * 所以把默认值降到 30 秒，只影响那些「本来就该很快返回」的元数据接口，
+   * 让它们尽快失败、尽快让用户看到可重试的错误。
+   */
+  timeout: 30 * 1000
 });
 
 store.watch(
