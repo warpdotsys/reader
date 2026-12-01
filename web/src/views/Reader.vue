@@ -82,6 +82,16 @@
         <span class="rbar-dot" v-if="currentBookBookmarkCount > 0" aria-hidden="true"></span>
       </button>
 
+      <!--
+        右上角原来是 [切换书籍][书源] [书签][更多] 四个同尺寸图标，只有一条分隔线，
+        读起来是 2│2 —— 但「更多」跟「书签」不是一类：
+          切换书籍 / 书源  → 换掉正在读的东西
+          书签             → 这本书的标记（有书签时会亮）
+          更多             → 其它一切（9 项，自己已经分了 4 组）
+        补一条分隔线变成 2│1│1。
+        第一次插错了地方 —— 插进了 el-popover 的插槽里，渲染出来 sepCount 还是 1。
+      -->
+      <span class="rbar-sep" aria-hidden="true"></span>
       <el-popover
         placement="bottom-end"
         :width="200"
