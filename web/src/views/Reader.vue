@@ -4261,6 +4261,7 @@ export default {
       return list;
     },
     getContentMatchParagraph(text, distance, minDistance) {
+      if (typeof text !== "string" || !text.trim()) return null;
       distance = distance || 0.7;
       // 正则过滤标点符号后，近似匹配每一段内容
       let paragraphList = text
@@ -4368,7 +4369,26 @@ export default {
           return;
         }
       }
-      this.showContentMatchParagraph(bookmark.bookText);
+      /*
+       * 书签缺 bookText 时不要崩。
+       *
+       * bookmark.bookText 是「加书签时选中的那几段文字」，用来在当前章节里
+       * 定位到具体段落的。但它可能为空（例如从别处导入的书签、或早期版本
+       * 存下的数据）。原来这里直接
+       *     this.showContentMatchParagraph(bookmark.bookText)
+       * 而 getContentMatchParagraph 第一行就是 text.replace(...) ——
+       * 传入 undefined 直接抛
+       *     TypeError: Cannot read properties of undefined (reading 'replace')
+       * 点了书签什么都没发生，只有控制台一条红字。
+       *
+       * 没有可匹配文字时，退回按章节号跳 —— 至少能到对的章。
+       */
+      const matchText = (bookmark.bookText || "").trim();
+      if (!matchText) {
+        this.gotoChapter(bookmark.chapterIndex, bookmark.chapterPos);
+        return;
+      }
+      this.showContentMatchParagraph(matchText);
     },
     readOriginal() {
       /* 原来这个方法**只有 PDF 分支**：普通文本章节点「查看原文」

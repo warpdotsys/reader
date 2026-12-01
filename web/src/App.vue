@@ -892,10 +892,20 @@ export default {
       );
     },
     loadReplaceRules(refresh) {
-      return cacheFirstRequest(
+      /*
+       * 用 networkFirstRequest 而不是 cacheFirstRequest。
+       *
+       * cacheFirstRequest 命中缓存就直接返回、**永远不打网络**。对「书源列表」
+       * 这种只在导入时变的大数据可以接受，但书签和替换规则是**用户随时会改**的
+       * 小数据：在另一台设备上加了一条，这边永远看不到。
+       *
+       * 实测踩到：接口加了一条书签，页面上书签列表一直是 0 条，点无可点。
+       *
+       * networkFirst 会先打网络、失败才退回缓存 —— 离线仍然能用，在线时是新的。
+       */
+      return networkFirstRequest(
         () => Axios.get(this.api + "/getReplaceRules"),
-        "replaceRule@" + this.currentUserName,
-        refresh
+        "replaceRule@" + this.currentUserName
       ).then(
         res => {
           if (res.data.isSuccess) {
@@ -910,10 +920,20 @@ export default {
       );
     },
     loadBookmarks(refresh) {
-      return cacheFirstRequest(
+      /*
+       * 用 networkFirstRequest 而不是 cacheFirstRequest。
+       *
+       * cacheFirstRequest 命中缓存就直接返回、**永远不打网络**。对「书源列表」
+       * 这种只在导入时变的大数据可以接受，但书签和替换规则是**用户随时会改**的
+       * 小数据：在另一台设备上加了一条，这边永远看不到。
+       *
+       * 实测踩到：接口加了一条书签，页面上书签列表一直是 0 条，点无可点。
+       *
+       * networkFirst 会先打网络、失败才退回缓存 —— 离线仍然能用，在线时是新的。
+       */
+      return networkFirstRequest(
         () => Axios.get(this.api + "/getBookmarks"),
-        "bookmark@" + this.currentUserName,
-        refresh
+        "bookmark@" + this.currentUserName
       ).then(
         res => {
           if (res.data.isSuccess) {
