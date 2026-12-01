@@ -1071,9 +1071,18 @@ export default {
     initEditor() {
       const editor = this.$refs.editorRef;
       if (!editor) {
+        /*
+         * 这里原来**没有 return**：排了一次重试之后继续往下跑，
+         * 拿 editor=undefined 去建 CodeJar，必抛异常，而下面那个 catch 是空的 ——
+         * 于是「编辑器没初始化成功」这件事被完全吞掉。
+         *
+         * 后果：用户打开编辑对话框，看到的是一块**不能编辑的静态文本**，
+         * 点保存只会得到「书源链接不能为空」，完全不知道是编辑器坏了。
+         */
         setTimeout(() => {
           this.initEditor();
         }, 10);
+        return;
       }
       try {
         this.jar = CodeJar(editor, Prism.highlightElement, { tab: "\t" });
@@ -1087,7 +1096,9 @@ export default {
           this.editorContent = code;
         });
       } catch (e) {
-        //
+        // 编辑器初始化失败要让人知道，不能静默 —— 否则用户面对一块不能编辑的文本
+        console.error("[editor] 初始化失败：", e);
+        this.$message.error("编辑器没加载起来，这个对话框现在不能改内容。可以关掉重开一次");
       }
     },
     closeEditor() {
@@ -1098,8 +1109,25 @@ export default {
       this.callback = null;
     },
     saveEditor() {
+      /*
+       * 保存时必须以**界面上显示的文本**为准，不能用缓存的 this.editorContent。
+       *
+       * CodeJar 的 onUpdate 在两种情况下会漏：初始化竞态、以及「选中一段再整体替换」
+       * 这类一次性修改。一旦漏掉，this.editorContent 就停在旧内容上 ——
+       * 用户看到的和发出去的完全是两份东西，改的会被静默丢弃。
+       *
+       * 实测：界面上显示 `{"bookSourceUrl":"https://no.invalid/e2e",…}`（124 字），
+       * 而 this.editorContent 还是 806 字的旧模板；直接保存会把旧模板发出去。
+       */
+      const editor = this.$refs.editorRef;
+      const live = editor && typeof editor.innerText === "string"
+        ? editor.innerText
+        : this.editorContent;
+      if (editor && typeof editor.innerText === "string") {
+        this.editorContent = live;   // 顺手把模型校准回界面
+      }
       if (this.callback) {
-        this.callback(this.editorContent, () => {
+        this.callback(live, () => {
           this.closeEditor();
         });
       }
