@@ -5111,19 +5111,6 @@ export default {
   white-space: nowrap;
 }
 
-/*
- * 表格里的文字按钮太高。
- *
- * Element 的 .el-button 是 `padding: 12px 20px`（size=medium 的默认值）；
- * `el-button--text` 只把**横向** padding 清零，纵向 12px 还在 ——
- * 于是每个文字按钮都是 40px 高（14 行高 + 24 纵向 padding + 2 边框）。
- * 实测：书源表格每行 65px，容器 257px，一屏只有 3 行。
- *
- * 只收表格里的纵向 padding，不碰表格外的按钮。
- */
->>> .el-table .el-button--text {
-  padding: 4px 0;
-}
 
 .source-book-none {
   color: var(--c-text-tertiary);

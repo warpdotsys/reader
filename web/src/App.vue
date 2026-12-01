@@ -1979,6 +1979,23 @@ body .el-dialog {
 /* 用 .el-dialog.el-dialog 是为了压过 Element 自己的 `border-radius: 2px`
    —— 同优先级时它后加载，单写 .el-dialog 会被它盖掉（实测过：header 生效、
    本体仍是 2px）。 */
+/*
+ * 表格里的文字按钮太高 —— 这条必须放在**全局**（非 scoped）样式里。
+ *
+ * Element 的 .el-button 是 `padding: 12px 20px`（size=medium 默认值）；
+ * `el-button--text` 只把**横向** padding 清零，纵向 12px 还在 ——
+ * 于是每个文字按钮 40px 高（14 行高 + 24 纵向 padding + 2 边框）。
+ * 实测：书源表格每行 65px、容器 257px、一屏只有 3 行；收掉之后每行 49px、一屏 5 行。
+ *
+ * 第一版写在 Index.vue 的 scoped 样式里（`>>> .el-table ...`）——
+ * 验证时发现 ReplaceRule 的表格**没受影响**（按钮仍 40px、行仍 65~71px）：
+ * 它是 App.vue 直接挂的，不在 Index 的 scoped 树里。
+ * 全局规则就得放全局。
+ */
+.el-table .el-button--text {
+  padding: 4px 0;
+}
+
 .el-dialog.el-dialog {
   box-shadow: var(--shadow-lg);
   /* 浮窗（.popper-component）已经是 12px，对话框还是 2px，
