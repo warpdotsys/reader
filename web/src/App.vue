@@ -486,6 +486,70 @@ export default {
      * 遮罩 `.v-modal` 却在 body 下，所以用 inert 挑兄弟节点很容易挑错。
      * 这里直接做键盘层面的陷阱：有打开的模态框时，Tab 只在框内循环。
      */
+    /*
+     * ===== 背景 inert =====
+     *
+     * modern-web-guidance 的 dialog 指南指出：原生 <dialog> 由浏览器提供
+     * 「inert page」—— 背景对**指针、键盘和读屏虚拟光标**全部失效。
+     *
+     * 我原来只有一个 Tab 陷阱：Tab / Shift+Tab 会被拦住，但**读屏的虚拟光标
+     * 仍然能走到背景去**，鼠标也能点背景（虽然被 .v-modal 挡住了视觉）。
+     *
+     * 这里补上真正的 inert。结构实测是：
+     *
+     *     #app > .index-wrapper > [nav.nav-rail, main.stage, .el-dialog__wrapper × N]
+     *
+     * 所以只要把「可见的那个 wrapper」的兄弟节点标记为 inert 即可，
+     * 不用去猜 #app 下面哪一支含对话框。
+     *
+     * inert 支持 Chrome 102+ / Safari 15.5+ / Firefox 112+。
+     * 不支持的浏览器上这整段是空操作 —— Tab 陷阱那条仍然在下面兜底。
+     */
+    const INERT_OK = typeof HTMLElement !== "undefined" && "inert" in HTMLElement.prototype;
+    let inertedEls = [];
+
+    const clearInert = () => {
+      inertedEls.forEach(el => {
+        try { el.inert = false; } catch (e) { /* 老浏览器 */ }
+        el.removeAttribute("inert");
+      });
+      inertedEls = [];
+    };
+
+    const syncInert = () => {
+      if (!INERT_OK) return;
+      const wraps = Array.from(
+        document.querySelectorAll(".el-dialog__wrapper, .el-message-box__wrapper")
+      ).filter(w => w.style.display !== "none" && w.getClientRects().length > 0);
+      if (!wraps.length) {
+        clearInert();
+        return;
+      }
+      const top = wraps[wraps.length - 1];
+      const parent = top.parentElement;
+      if (!parent) { clearInert(); return; }
+      const want = Array.from(parent.children).filter(
+        c => c !== top && !c.contains(top) && !c.classList.contains("v-modal")
+      );
+      // 只在集合变化时改动，避免每次 mutation 都重排
+      const same =
+        want.length === inertedEls.length && want.every((c, i) => c === inertedEls[i]);
+      if (same) return;
+      clearInert();
+      want.forEach(c => {
+        try { c.inert = true; } catch (e) { /* 忽略 */ }
+        c.setAttribute("inert", "");
+        inertedEls.push(c);
+      });
+    };
+
+    if (INERT_OK) {
+      const mo = new MutationObserver(() => syncInert());
+      mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class"] });
+      this.__inertObserver = mo;
+      Vue.nextTick(syncInert);
+    }
+
     document.addEventListener(
       "keydown",
       e => {
