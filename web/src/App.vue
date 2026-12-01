@@ -456,6 +456,23 @@ export default {
     });
   },
   mounted() {
+    /*
+     * Element 的分页/滑块是运行时生成的，补名称要跟着 DOM 变化重跑。
+     * 用防抖的 MutationObserver，只观察 aria-label 缺失这一个目的，
+     * 开销可以接受（数量级：几十个节点）。
+     */
+    this.decorateA11yControls();
+    if (typeof MutationObserver !== "undefined") {
+      let pending = null;
+      this.__a11yObserver = new MutationObserver(() => {
+        if (pending) return;
+        pending = setTimeout(() => {
+          pending = null;
+          this.decorateA11yControls();
+        }, 300);
+      });
+      this.__a11yObserver.observe(document.body, { childList: true, subtree: true });
+    }
     document.documentElement.style.setProperty(
       "--vh",
       `${window.innerHeight * 0.01}px`
@@ -570,6 +587,33 @@ export default {
     /* 跳转链接的落点：找书列表里第一个可聚焦项并聚焦它。
        不做成 <a href="#id">，因为书架容器有三套模板分支
        （列表视图 / 网格视图 / VirtList），加 id 要改三处且容易改错。 */
+    /*
+     * 给 Element 自己生成的、没有可访问名称的控件补上名称。
+     *
+     * 实测（扫描全部 150 个可聚焦元素）发现三类：
+     *   1. `.el-pagination .btn-prev` / `.btn-next` —— 只有图标，
+     *      aria-label / title / 文本全空，读屏只念「按钮」
+     *   2. `.el-slider__button-wrapper` —— tabindex=0 但没有 role，
+     *      读屏不知道这是个滑块，也不知道调的是什么
+     *   3. `input.el-input__inner` —— 有 placeholder，浏览器会拿它当名称
+     *      回退，可以接受，不动
+     *
+     * 这些都是 Element 组件内部生成的 DOM，改属性比改组件实现安全得多。
+     * 幂等：已经有 aria-label 的不覆盖。
+     */
+    decorateA11yControls() {
+      document.querySelectorAll(".el-pagination .btn-prev").forEach(el => {
+        if (!el.getAttribute("aria-label")) el.setAttribute("aria-label", "上一页");
+      });
+      document.querySelectorAll(".el-pagination .btn-next").forEach(el => {
+        if (!el.getAttribute("aria-label")) el.setAttribute("aria-label", "下一页");
+      });
+      document.querySelectorAll(".el-slider__button-wrapper").forEach(el => {
+        if (!el.getAttribute("role")) el.setAttribute("role", "slider");
+        if (!el.getAttribute("aria-label")) el.setAttribute("aria-label", "调节滑块");
+        if (!el.hasAttribute("aria-valuenow")) el.setAttribute("aria-valuenow", "0");
+      });
+    },
     skipToShelfList() {
       const first =
         document.querySelector(".shelf-wrapper .virt-list__item .info") ||

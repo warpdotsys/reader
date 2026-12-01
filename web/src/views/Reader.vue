@@ -1038,6 +1038,20 @@ export default {
     filterRules() {
       return this.$store.state.filterRules;
     },
+    /*
+     * 目录永远当数组用。
+     *
+     * `readingBook.catalog` 在「书刚打开、目录还没拉回来」时是 undefined。
+     * 全文件原本有 11 处直接写 `readingBook.catalog[index]`，只要赶上这个时机会抛
+     *     TypeError: Cannot read properties of undefined (reading '1')
+     * —— 实测在 addChapterContentToCache 里抓到了这一条。
+     *
+     * 统一走这个 computed，就不再需要每处各自判空。
+     */
+    catalog() {
+      const book = this.$store.getters.readingBook || {};
+      return book.catalog || [];
+    },
     httpTTSList() {
       return this.$store.state.httpTTS;
     },
@@ -1487,7 +1501,7 @@ export default {
       this.getContent(this.$store.getters.readingBook.index, true);
     },
     gotoChapter(index) {
-      if (typeof this.$store.getters.readingBook.catalog[index] === "undefined") {
+      if (typeof this.catalog[index] === "undefined") {
         this.$message.error("章节信息错误");
         return;
       }
@@ -1527,7 +1541,7 @@ export default {
       //强制滚回顶层
       this.toTop(0);
       // 如果超出目录范围，尝试刷新目录
-      if (!this.$store.getters.readingBook.catalog[index]) {
+      if (!this.catalog[index]) {
         if (this.tryRefresh) {
           this.tryRefresh = false;
           this.content = "获取章节内容失败，请更新目录！";
@@ -1541,8 +1555,8 @@ export default {
         }
         return;
       }
-      let chapterName = this.$store.getters.readingBook.catalog[index].title;
-      let chapterIndex = this.$store.getters.readingBook.catalog[index].index;
+      let chapterName = this.catalog[index].title;
+      let chapterIndex = this.catalog[index].index;
       this.title = chapterName;
       if (this.isScrollRead) {
         this.scrollStartChapterIndex = chapterIndex;
@@ -1852,11 +1866,11 @@ export default {
         });
       }
       // 如果超出目录范围，尝试刷新目录
-      if (!this.$store.getters.readingBook.catalog[index]) {
+      if (!this.catalog[index]) {
         return Promise.reject("章节不存在");
       }
-      let chapterName = this.$store.getters.readingBook.catalog[index].title;
-      let chapterIndex = this.$store.getters.readingBook.catalog[index].index;
+      let chapterName = this.catalog[index].title;
+      let chapterIndex = this.catalog[index].index;
       return this.getBookContent(chapterIndex, {}, refresh, true).then(
         res => {
           if (res.data.isSuccess) {
@@ -1908,8 +1922,16 @@ export default {
         !chapter.error ||
         cache.chapters[chapter.index].error
       ) {
-        chapter.isVolume = !!(this.readingBook.catalog[chapter.index] || {})
-          .isVolume;
+        /*
+         * readingBook.catalog 可能是 undefined —— 比如书刚打开、目录还没拉回来，
+         * 或者这本书的目录缓存是空的。这时直接下标会抛
+         *     TypeError: Cannot read properties of undefined (reading '1')
+         * （控制台实测到的就是这一条，'1' 就是 chapter.index）。
+         *
+         * 缓存章节内容不该因为目录没到就炸 —— 补个空数组兜底。
+         */
+        const catalog = this.readingBook.catalog || [];
+        chapter.isVolume = !!(catalog[chapter.index] || {}).isVolume;
         cache.chapters[chapter.index] = chapter;
       }
     },
@@ -2078,7 +2100,7 @@ export default {
       let index = this.$store.getters.readingBook.index;
       index++;
       if (
-        typeof this.$store.getters.readingBook.catalog[index] !== "undefined"
+        typeof this.catalog[index] !== "undefined"
       ) {
         if (this.isScrollRead) {
           this.scrollStartChapterIndex = index;
@@ -2103,7 +2125,7 @@ export default {
       let index = this.$store.getters.readingBook.index;
       index--;
       if (
-        typeof this.$store.getters.readingBook.catalog[index] !== "undefined"
+        typeof this.catalog[index] !== "undefined"
       ) {
         if (this.isScrollRead) {
           this.scrollStartChapterIndex = index;
@@ -2512,7 +2534,7 @@ export default {
           let book = { ...this.$store.getters.readingBook };
           book.index = newChapterIndex;
           this.$store.commit("setReadingBook", book);
-          this.title = this.$store.getters.readingBook.catalog[
+          this.title = this.catalog[
             newChapterIndex
           ].title;
         }
@@ -3750,7 +3772,7 @@ export default {
                   this.$store.commit("setReadingBook", book);
                   // 保存阅读进度
                   this.saveBookProgress(chapterIndex);
-                  this.title = this.$store.getters.readingBook.catalog[
+                  this.title = this.catalog[
                     chapterIndex
                   ].title;
                 }
