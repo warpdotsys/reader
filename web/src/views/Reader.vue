@@ -4224,7 +4224,21 @@ export default {
     },
     stopAutoReading() {
       if (this.autoReadingTimer) {
+        /*
+         * 这里原来写的是 clearInterval —— 而 autoReadingTimer 全部来自
+         * setTimeout（autoRead / autoReadByPixel 里都是 setTimeout）。
+         *
+         * 浏览器里 setTimeout 和 setInterval 共用同一个 ID 池，所以
+         * clearInterval 恰好也能清掉 timeout，实测确实停得住
+         * （停后连续 3 秒 scrollTop 保持 130 不动）。
+         *
+         * 但语义是错的：换个运行时、或者将来有人把某处改成真正的
+         * setInterval，这一行就会静默失效 —— 表现是「点了停止，页面还在自己滚」。
+         * 两种都清，不依赖 ID 池这个实现细节。
+         */
+        clearTimeout(this.autoReadingTimer);
         clearInterval(this.autoReadingTimer);
+        this.autoReadingTimer = null;
       }
       this.autoReading = false;
       const current = this.getCurrentParagraph();
