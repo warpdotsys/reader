@@ -105,7 +105,19 @@ class AnalyzeRule(
     @JvmOverloads
     fun setContent(content: Any?, baseUrl: String? = null): AnalyzeRule {
         if (content == null) {
-            throw AssertionError("内容不可空（Content cannot be null）")
+            /*
+             * 原来抛的是 AssertionError —— **Error，不是 Exception**。
+             *
+             * 而调用方（BookController.searchBookWithSource 等）写的是
+             * `catch (e: Exception)`，接不住 Error，于是这个异常会一路冒到
+             * 协程作用域把**整批搜索**取消。
+             *
+             * 实测：一个书源返回空内容，全源搜索（429 个源）直接归零、无任何提示。
+             *
+             * 抛普通异常，调用方的 catch 就能接住，按「这个源坏了」处理，
+             * 其余源照常搜。
+             */
+            throw IllegalArgumentException("内容不可空（Content cannot be null）")
         }
         this.content = content
         isJSON = content.toString().isJson()

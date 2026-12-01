@@ -1327,14 +1327,27 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                         }
                     }
                 }
-            } catch (e: Exception) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                /*
+                 * 这里必须接 Throwable，不能只接 Exception。
+                 *
+                 * 书源能跑 JS（见 SafeScriptEngine），一段写坏的规则可以抛
+                 * StackOverflowError / OutOfMemoryError / 各种 LinkageError ——
+                 * 那些都是 Error，`catch (e: Exception)` 一律漏掉，
+                 * 冒到协程作用域就把**整批搜索**取消。
+                 *
+                 * 单个源坏掉只该影响它自己。CancellationException 要原样抛回去，
+                 * 那是正常的取消信号。
+                 */
                 val info: MutableMap<String, Any> = mutableMapOf(
                     "sourceUrl" to (bookSource.bookSourceUrl ?: ""),
                     "time" to System.currentTimeMillis(),
                     "error" to e.toString()
                 )
                 addInvalidBookSource(bookSource.bookSourceUrl ?: "", info, userNameSpace)
-                e.printStackTrace()
+                logger.warn("书源搜索失败 {}：{}", bookSource.bookSourceUrl, e.toString())
             }
         }
         return resultList
