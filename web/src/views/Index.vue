@@ -490,7 +490,35 @@
           <el-input-number v-model="checkBookSourceConfig.concurrent" :min="3" :max="15" :step="1" size="small"></el-input-number>
         </div>
         <div class="source-group-wrapper">
-          <el-tabs class="booksource-group-tabs" v-model="showSourceGroup" stretch><el-tab-pane v-for="name in bookSourceShowGroup" :key="'sourceGroupTab-' + name" :name="name"><span slot="label" :title="name">{{ shortSourceGroupLabel(name) }}</span></el-tab-pane></el-tabs>
+          <!--
+              原来是 172 个 tab 排成一行：
+                平均每个 78px，总宽 13352px（容器的 14 倍），
+                overflow-x: hidden，只能用左右两个小箭头一格格点。
+                而 172 个分组里有 93 个只有 1 个书源 —— 一半以上的 tab
+                点进去是空的。
+              换成可搜索的下拉，同一个 showSourceGroup 变量，
+              下面的筛选逻辑一行都不用改。
+            -->
+            <div class="booksource-group-bar">
+              <el-select
+                v-model="showSourceGroup"
+                class="booksource-group-select"
+                size="small"
+                filterable
+                clearable
+                :title="'按分组筛选（共 ' + bookSourceShowGroup.length + ' 组）'"
+                placeholder="按分组筛选"
+                @clear="showSourceGroup = '全部'"
+              >
+                <el-option
+                  v-for="name in bookSourceShowGroup"
+                  :key="'sourceGroupTab-' + name"
+                  :label="name"
+                  :value="name"
+                />
+              </el-select>
+              <span class="booksource-group-hint">{{ bookSourceShowGroup.length }} 组</span>
+            </div>
         </div>
         <el-table :data="bookSourceShowResultPageList" :height="dialogContentHeight - 42 - 42 - (isShowFailureBookSource ? 32 : 0)" @selection-change="manageSourceSelection = $event" :key="isShowFailureBookSource">
           <el-table-column type="selection" width="25" :fixed="$store.state.miniInterface" :selectable="isBookSourceSelectable"></el-table-column>
@@ -5019,6 +5047,25 @@ export default {
 
    实测：「探索书源」的 border-top 变成 `0px none`，和「书源管理」粘成一整块，
    下面「导入书源」起又都有分割线 —— 视觉上就是中间那条线凭空消失了。 */
+/* 书源管理的分组筛选条（原来是一行 172 个 tab） */
+.booksource-group-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0 10px;
+}
+
+.booksource-group-select {
+  width: 260px;
+  flex: 0 0 auto;
+}
+
+.booksource-group-hint {
+  font-size: 12px;
+  color: var(--c-text-tertiary);
+  flex: 0 0 auto;
+}
+
 .el-popover__reference-wrapper > .row:first-child {
   border-top: 1px solid var(--c-border-soft);
 }
