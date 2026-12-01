@@ -597,7 +597,17 @@ export default {
      * 所以这里只升级运行时生成的那一个。
      */
     const upgradeClickableBlocks = () => {
-      const sel = ".el-notification__closeBtn, .el-message__closeBtn";
+      /*
+       * 第 123 轮扫「cursor:pointer 但键盘到不了」时，阅读设置里最后剩下 4 个
+       * 都指向 el-color-picker。这一轮验清楚了：
+       *
+       *   .el-color-picker__trigger   DIV   tabindex=null
+       *   选择器自己的 input          w=0（隐藏的，拿不到焦点）
+       *   input.focus() 之后          activeElement 仍然是 BODY
+       *
+       * 也就是**真的点不到**，不是误报。
+       */
+      const sel = ".el-notification__closeBtn, .el-message__closeBtn, .el-color-picker__trigger";
       Array.from(document.querySelectorAll(sel)).forEach(el => {
         if (el.dataset.kbdReady === "1") {
           return;
@@ -610,7 +620,10 @@ export default {
           el.setAttribute("role", "button");
         }
         if (!el.getAttribute("aria-label")) {
-          el.setAttribute("aria-label", "关闭");
+          el.setAttribute(
+            "aria-label",
+            el.classList.contains("el-color-picker__trigger") ? "选择颜色" : "关闭"
+          );
         }
         el.addEventListener("keydown", e => {
           if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
