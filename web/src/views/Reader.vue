@@ -71,9 +71,15 @@
         </button>
       </el-popover>
 
+      <!-- 分隔：左边是「换本书 / 换个源」（改变在读什么），右边是「标记 / 更多」（对当前这本的操作） -->
+      <span class="rbar-sep" aria-hidden="true"></span>
+
       <button class="rbar-btn" type="button" @click="showBookmarkDialog"
-        title="书签" aria-label="书签">
+        :class="{ 'has-marks': currentBookBookmarkCount > 0 }"
+        :title="currentBookBookmarkCount > 0 ? ('书签 · 这本有 ' + currentBookBookmarkCount + ' 个') : '书签'"
+        :aria-label="currentBookBookmarkCount > 0 ? ('书签，这本有 ' + currentBookBookmarkCount + ' 个') : '书签'">
         <i class="el-icon-collection-tag" aria-hidden="true"></i>
+        <span class="rbar-dot" v-if="currentBookBookmarkCount > 0" aria-hidden="true"></span>
       </button>
 
       <el-popover
@@ -956,6 +962,16 @@ export default {
       } else {
         return this.windowSize.width + "px";
       }
+    },
+    /* 这本书有多少个书签 —— 顶栏的「书签」按钮据此显示状态点。 */
+    currentBookBookmarkCount() {
+      const book = this.$store.getters.readingBook;
+      const url = book && book.bookUrl;
+      if (!url) {
+        return 0;
+      }
+      return (this.$store.state.bookmarks || []).filter(b => b.bookUrl === url)
+        .length;
     },
     readWidthConfig() {
       /*
@@ -5506,7 +5522,33 @@ export default {
   );
 }
 
+/* 顶栏右侧的一条细分隔线：把「改变在读什么」和「对当前这本的操作」分开。
+   原来 4 个图标等权重平铺，切换书籍（很少用）和书签（常用）看起来一样重要。 */
+.rbar-sep {
+  flex: 0 0 auto;
+  width: 1px;
+  height: 18px;
+  margin: 0 6px;
+  background: var(--c-border-soft);
+}
+
+/* 这本有书签时，图标变主色并在右上角点一个小点 */
+.rbar-btn.has-marks {
+  color: var(--c-primary);
+}
+
+.rbar-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--c-primary);
+}
+
 .rbar-btn {
+  position: relative;
   flex: 0 0 auto;
   width: 34px;
   height: 34px;
