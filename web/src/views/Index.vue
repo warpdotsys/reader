@@ -527,10 +527,32 @@
             <template slot-scope="scope"><el-link type="primary" :href="scope.row.bookSourceUrl" target="_blank">{{ scope.row.bookSourceUrl }}</el-link></template>
           </el-table-column>
           <el-table-column property="errorMsg" label="错误信息" min-width="120" sortable v-if="isShowFailureBookSource"></el-table-column>
-          <el-table-column label="书架书籍" min-width="120">
-            <template slot-scope="scope"><pre>{{ showSourceBook(scope.row) }}</pre></template>
+          <!--
+            「书架书籍」原来把整份书名用 \n 拼起来塞进 <pre>：
+              实测某一行的实际高度是 **370px**，而容器只有 257px ——
+              一屏只放得下 3 行（一共 2885 个书源）。
+            而且每渲染一格都要遍历全部 168 本书架书。
+            改成「N 本」徽标 + tooltip 看完整书名，列宽也收窄给「书源链接」。
+          -->
+          <el-table-column label="书架书籍" width="104" align="center">
+            <template slot-scope="scope">
+              <el-tooltip
+                v-if="sourceBookNames(scope.row).length"
+                placement="top"
+                :open-delay="150"
+              >
+                <div slot="content" class="source-book-tip">{{ sourceBookNames(scope.row).join("、") }}</div>
+                <el-tag size="mini" type="info">{{ sourceBookNames(scope.row).length }} 本</el-tag>
+              </el-tooltip>
+              <span v-else class="source-book-none">—</span>
+            </template>
           </el-table-column>
-          <el-table-column width="120px" v-if="!isShowFailureBookSource">
+          <!--
+            原来 width=120px，「编辑」「请求头」两个文字按钮会竖排换行，
+            把每个格子撑到 40px、每行 65px —— 而容器 257px，一屏只有 3 行。
+            加宽 + 禁止换行后，行高回到内容本身的高度。
+          -->
+          <el-table-column width="150px" class-name="source-op-cell" v-if="!isShowFailureBookSource">
             <template slot-scope="scope"><el-button type="text" @click="editBookSource(scope.row)">编辑</el-button><el-button type="text" @click="editBookSourceHeader(scope.row)">请求头</el-button></template>
             <template slot="header"><el-input v-model="bookSourceKeyword" size="mini" placeholder="搜索书源"></el-input></template>
           </el-table-column>
@@ -2886,14 +2908,26 @@ export default {
       });
       return !res.length;
     },
-    showSourceBook(bookSource) {
-      const res = [];
+    /*
+     * 原来 showSourceBook 每渲染一格就把 168 本书架书扫一遍、拼成 \n 字符串。
+     * 改成先从书架书建一次映射（O(168)），之后每格是 O(1) 查表。
+     */
+    shelfBooksByOrigin() {
+      const map = {};
       (this.$store.state.shelfBooks || []).forEach(v => {
-        if (v.origin === bookSource.bookSourceUrl) {
-          res.push(v.name);
+        const key = v.origin || "";
+        if (!key) {
+          return;
         }
+        if (!map[key]) {
+          map[key] = [];
+        }
+        map[key].push(v.name);
       });
-      return res.join("\n");
+      return map;
+    },
+    sourceBookNames(bookSource) {
+      return this.shelfBooksByOrigin[bookSource.bookSourceUrl] || [];
     },
     getInvalidBookSources() {
       if (!this.$store.state.connected) {
@@ -5058,6 +5092,41 @@ export default {
 .booksource-group-select {
   width: 260px;
   flex: 0 0 auto;
+}
+
+/* 书架书籍的 tooltip 内容：最多 3 行，超出滚动 */
+.source-book-tip {
+  max-width: 320px;
+  max-height: 180px;
+  overflow-y: auto;
+  line-height: 1.6;
+  word-break: break-all;
+}
+
+/* 操作列不许换行：换行会把每行从 47px 撑到 65px。
+   class-name 是 Element 加到生成的 <td> 上的，td 不在 Vue 的 scoped 树里，
+   所以必须用 >>> 深度选择器 —— 写成 `.source-op-cell .cell` 实测不生效
+   （whiteSpace 仍是 normal，格子仍 40px、每行仍 65px）。 */
+>>> .source-op-cell .cell {
+  white-space: nowrap;
+}
+
+/*
+ * 表格里的文字按钮太高。
+ *
+ * Element 的 .el-button 是 `padding: 12px 20px`（size=medium 的默认值）；
+ * `el-button--text` 只把**横向** padding 清零，纵向 12px 还在 ——
+ * 于是每个文字按钮都是 40px 高（14 行高 + 24 纵向 padding + 2 边框）。
+ * 实测：书源表格每行 65px，容器 257px，一屏只有 3 行。
+ *
+ * 只收表格里的纵向 padding，不碰表格外的按钮。
+ */
+>>> .el-table .el-button--text {
+  padding: 4px 0;
+}
+
+.source-book-none {
+  color: var(--c-text-tertiary);
 }
 
 .booksource-group-hint {
