@@ -58,8 +58,18 @@
     >
       <div class="code-editor language-json" ref="editorRef"></div>
       <div slot="footer" class="dialog-footer">
-        <el-button size="medium" @click="closeEditor">取 消</el-button>
-        <el-button size="medium" type="primary" @click="saveEditor"
+        <!--
+          只有传了 callback 才有「保存」的意义。
+          「生成授权」那个入口（ActiveLicense.vue）只传了标题和内容，是纯展示 ——
+          原来照样渲染「保存」按钮，点下去什么都不发生（saveEditor 里
+          `if (this.callback)` 直接跳过）。那种按钮比没有更糟：用户会反复点。
+        -->
+        <el-button size="medium" @click="closeEditor">{{ callback ? "取 消" : "关 闭" }}</el-button>
+        <el-button
+          v-if="callback"
+          size="medium"
+          type="primary"
+          @click="saveEditor"
           >保 存</el-button
         >
       </div>
@@ -257,6 +267,14 @@ export default {
       showEditor: false,
       editorTitle: "编辑器",
       editorContent: "",
+      /*
+       * 必须声明在 data 里。
+       *
+       * 原来是 `this.callback = callback` 直接挂上去 —— Vue 2 里这样赋值**不是响应式的**，
+       * 模板里的 `v-if="callback"` 永远不会更新（按钮该藏的时候藏不掉）。
+       * 赋值本身能读到（saveEditor 里判断没问题），但视图不会跟着变。
+       */
+      callback: null,
 
       showReplaceRuleDialog: false,
 
