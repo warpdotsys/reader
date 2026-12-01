@@ -527,6 +527,9 @@ export default {
     line-height: 26px;
     color: var(--c-primary);
     cursor: pointer;
+    /* 同 ReadSettings：标题栏这一排操作原来没有任何横向留白，词和词贴在一起 */
+    margin-left: 14px;
+    padding: 2px 0;
 
     .booksource-group-select {
       width: 140px;

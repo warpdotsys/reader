@@ -2652,11 +2652,20 @@ export default {
             });
             this.showImportSourceDialog = true;
             this.isImportRssSource = !!isRssSource;
+          } else if (sourceList && !Array.isArray(sourceList)) {
+            /* 单个书源对象是导出单条时最常见的形态，不是「文件损坏」 */
+            this.$message.error(
+              "这个文件里是单个" + sourceTypeName + "，不是列表。用「新增」手工加，或者把它包在 [ ] 里再导入"
+            );
+          } else if (Array.isArray(sourceList) && sourceList.length === 0) {
+            this.$message.error("这个文件里没有任何" + sourceTypeName + "（空列表）");
           } else {
-            this.$message.error(sourceTypeName + "文件错误");
+            this.$message.error(sourceTypeName + "文件格式不对：里面应该是一个数组");
           }
         } catch (error) {
-          this.$message.error(sourceTypeName + "文件错误");
+          this.$message.error(
+            sourceTypeName + "文件不是合法 JSON，没法读。检查一下是不是复制时被截断了"
+          );
         }
       };
       reader.onerror = () => {
@@ -2711,7 +2720,14 @@ export default {
         );
       };
       reader.readAsText(rawFile);
-      this.$refs.fileRef.value = null;
+      /*
+       * 读文件是异步的，这期间用户可能已经切走了「我的」面板 ——
+       * 那时 fileRef 会被卸载，`this.$refs.fileRef.value = null` 抛 TypeError。
+       * 清空选择只是为了下次选同一个文件还能触发 change，不该为此炸掉。
+       */
+      if (this.$refs.fileRef) {
+        this.$refs.fileRef.value = null;
+      }
     },
     async showRemoteBookSourceSubDialog() {
       eventBus.$emit("showRemoteBookSourceSubDialog");

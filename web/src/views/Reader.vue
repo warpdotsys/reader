@@ -941,11 +941,24 @@ export default {
       }
     },
     readWidthConfig() {
-      var width = this.$store.getters.config.readWidth;
-      while (width > this.$store.state.windowSize.width - 140) {
-        width -= 20;
-      }
-      return width;
+      /*
+       * 原来固定预留 140px（每边 70px），再用 -20 一路往下减。
+       *
+       * 实测（视口 771，配置 readWidth=800）：
+       *     上限 771-140 = 631
+       *     800 → 780 → … → 620  ← 第一个 ≤631 的值
+       *     正文宽 = 620-130(padding) = 490px
+       *     622/771 = 80.7%，两侧各空 75px
+       *
+       * 窄屏上这 140px 是 18% 的屏幕，而且 -20 的步进还会再浪费最多 19px。
+       *
+       * 改成：窄屏只留 48px（每边 24px），并且直接取可用宽度，不再步进。
+       * 宽屏维持原来的 140px，不动。
+       */
+      const avail = this.$store.state.windowSize.width;
+      const reserve = avail < 900 ? 48 : 140;
+      const limit = Math.max(320, avail - reserve);
+      return Math.min(this.$store.getters.config.readWidth, limit);
     },
     popperWidth() {
       if (!this.$store.state.miniInterface) {

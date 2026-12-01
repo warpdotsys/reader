@@ -1120,6 +1120,14 @@ export default {
       font-size: 14px;
       color: var(--c-primary);
       cursor: pointer;
+      /*
+       * 原来没有 margin 也没有 padding。
+       * 实测四个按钮的 x 是 578 / 662 / 690 / 718 —— 「取消自动同步」「保存」
+       * 「同步」「重置」四个词紧贴排成一串，右边还几乎顶到面板边缘（766/771）。
+       * 28px 正好装两个汉字，一个像素都不剩。
+       */
+      margin-left: 14px;
+      padding: 2px 0;
     }
   }
 
