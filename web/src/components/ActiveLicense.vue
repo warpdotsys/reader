@@ -11,6 +11,7 @@ import { merge as __merge } from '@/utils/merge'
 import { regeneratorRuntime } from '@/utils/regenerator'
 import { asyncToGenerator } from '@/utils/async'
 import eventBus from '@/plugins/eventBus'
+import Axios from "@/plugins/axios"
 import { mapGetters } from "vuex"
 import { getCache, setCache } from '@/plugins/cache'
 
@@ -59,6 +60,30 @@ export default {
                   return o
           }
       },
+      /*
+       * 这个组件的脚本是**贴进来的 babel 编译产物**，里面引用了两个
+       * 打包时被内联掉的 helper：jt（读文件）和 Lt（写文件）。
+       * 源码里从来没有它们的定义 —— 所以 loadList 一跑就抛
+       *     ReferenceError: jt is not defined
+       * 密钥列表永远加载不出来（实测：对话框打开是「暂无数据」，0 行）。
+       *
+       * 按项目里其他地方（FileManager.editFile / RemoteBookSourceSub）
+       * 的同一套接口补回来：
+       *     GET  /file/get  { path, home }  → data 是文件内容
+       *     POST /file/save { path, content, home }
+       */
+      jt: function(path, home) {
+          return Axios.get("/file/get", { params: { path: path, home: home } })
+              .then(function(res) {
+                  return res.data && res.data.isSuccess ? res.data.data : null;
+              }, function() { return null; });
+      },
+      Lt: function(path, content, home) {
+          return Axios.post("/file/save", { path: path, content: content, home: home })
+              .then(function(res) {
+                  return !!(res.data && res.data.isSuccess);
+              }, function() { return false; });
+      },
       cancel: function() {
           this.$emit("setShow", !1)
       },
@@ -69,7 +94,7 @@ export default {
               return regeneratorRuntime.wrap((function(t) {
                   while (1) switch (t.prev = t.next) {
                       case 0:
-                          return t.next = 2, jt(e.filePath, "__STORAGE__");
+                          return t.next = 2, e.jt(e.filePath, "__STORAGE__");
                       case 2:
                           if (o = t.sent, o) try {
                               n = JSON.parse(o), Array.isArray(n) && (e.list = n)
@@ -196,7 +221,7 @@ export default {
               return regeneratorRuntime.wrap((function(n) {
                   while (1) switch (n.prev = n.next) {
                       case 0:
-                          return n.next = 2, Lt(o.filePath, JSON.stringify(e), "__STORAGE__");
+                          return n.next = 2, o.Lt(o.filePath, JSON.stringify(e), "__STORAGE__");
                       case 2:
                           r = n.sent, r && (o.localSelection = [], t || o.$message.success("操作成功"), o.loadList());
                       case 4:
