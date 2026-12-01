@@ -77,6 +77,9 @@
           <div class="source-title">
             <div class="source-name">
               {{ searchBook.originName }}
+              <!-- 有些用户会有几十个同名的书源（实测 28 条里 21 条都叫
+                   「旭日小说（优+）」），光看名字根本选不出来。重名时补一个域名。 -->
+              <span class="source-host" v-if="isDuplicatedOrigin(searchBook.originName)">{{ hostOf(searchBook.origin) }}</span>
             </div>
             <div class="source-time">
               {{ searchBook.time ? "⏱ " + searchBook.time + "ms" : "" }}
@@ -114,6 +117,14 @@ export default {
   },
   props: ["visible"],
   computed: {
+    /* 同名书源出现次数 —— 用来决定要不要补域名 */
+    originNameCount() {
+      return (this.showBookSourceList || []).reduce((m, x) => {
+        const k = x.originName || "";
+        m[k] = (m[k] || 0) + 1;
+        return m;
+      }, {});
+    },
     theme() {
       return this.$store.getters.config.theme;
     },
@@ -136,11 +147,36 @@ export default {
       return this.$store.getters.readingBook || {};
     },
     showBookSourceList() {
-      return this.isSearching && this.searchKeyword
-        ? this.bookSource.filter(t =>
-            (t.latestChapterTitle || "").includes(this.searchKeyword)
-          )
-        : this.bookSource;
+      const base =
+        this.isSearching && this.searchKeyword
+          ? this.bookSource.filter(t =>
+              (t.latestChapterTitle || "").includes(this.searchKeyword)
+            )
+          : this.bookSource;
+      /*
+       * 按「来源 + 书名 + 作者」去重。
+       *
+       * 有些书源对同一本书会返回几十个不同的 bookUrl（实测 m.xuribook.com
+       * 一本书返回 21 条，书名、作者、来源全一样，只有 URL 和最新章节不同）。
+       * 换源面板于是列出 28 条、其中 21 条长得完全一样 —— 用户没法选，
+       * 排序和「选中的是哪条」也都失去意义。
+       *
+       * 同一个源里的同一本书，留一条就够了。
+       */
+      const seen = new Set();
+      const out = [];
+      for (const item of base || []) {
+        const key =
+          (item.origin || "") +
+          "|" +
+          (item.name || "") +
+          "|" +
+          (item.author || "");
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(item);
+      }
+      return out;
     }
   },
   mounted() {},
@@ -157,6 +193,17 @@ export default {
     }
   },
   methods: {
+    isDuplicatedOrigin(name) {
+      return (this.originNameCount[name] || 0) > 1;
+    },
+    hostOf(url) {
+      if (!url) return "";
+      try {
+        return new URL(url).host;
+      } catch (e) {
+        return String(url).replace(/^https?:\/\//, "").split(/[/#?]/)[0];
+      }
+    },
     isSelected(searchBook) {
       return searchBook.bookUrl == this.$store.getters.readingBook.bookUrl;
     },
@@ -447,7 +494,14 @@ export default {
     }
 
     .source-list {
-      .source-item {
+      .source-host {
+      margin-left: 6px;
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--c-text-tertiary);
+    }
+
+    .source-item {
         width: 100%;
         cursor: pointer;
         display: flex;
