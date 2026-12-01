@@ -420,6 +420,21 @@ const VirtList = defineComponent({
             style: [
               listStyle,
               {
+               /*
+                 * minHeight 和 paddingTop 原来是**相加**的：
+                 * 实测 457 章的目录，滚到底时
+                 *     minHeight   = 13710  (457 × minSize 30)
+                 *     paddingTop  = 13380
+                 *     inner 高度  = 27090  ← 正好两者之和
+                 * 于是列表底部多出 13483px 的空白，滚动条比例也是错的。
+                 *
+                 * 试过把 minHeight 改成 `totalSize - virtualSize` ——
+                 * 会让列表直接塌成 0 项，不可用，已还原。
+                 *
+                 * 正确做法是让 padding 算进高度里面：border-box。
+                 * minHeight 仍是整表高度，paddingTop 只是在其中留出位置。
+                 */
+                boxSizing: "border-box",
                 [sizeProp]: totalSize + "px",
                 [padProp]: reactiveData.virtualSize + "px"
               }
