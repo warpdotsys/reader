@@ -279,8 +279,10 @@ export default {
 
 <style scoped>
 .float-left { float:left }
-.license-item { font-size:14px;padding:10px 5px }
-.license-item .license-name { display:inline-block;width:65px;margin-right:5px;font-weight:700 }
+.license-item { font-size:14px;padding:10px 5px;color:var(--c-text) }
+/* 标签用次要色、值用主文字色 —— 原来整项染成同一个颜色，标签和值长得一模一样，
+   扫读时分不出哪个是字段名哪个是内容。 */
+.license-item .license-name { display:inline-block;width:65px;margin-right:5px;font-weight:600;color:var(--c-text-tertiary) }
+.license-item .license-value { color:var(--c-text) }
 .license-item .span-btn { display:inline-block;cursor:pointer;font-size:15px;margin-left:10px }
-.night-theme .license-item { color:var(--c-text-tertiary) }
 </style>
