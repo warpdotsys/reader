@@ -475,6 +475,60 @@ export default {
   },
   mounted() {
     /*
+     * 焦点陷阱。
+     *
+     * Element 的对话框声明了 `aria-modal="true"`，但**没有任何焦点陷阱**：
+     * 实测打开「书源管理」后从 body 开始按 12 次真实 Tab，焦点落在
+     *     .title-btn「书海」
+     * —— 已经在对话框外面了（页面上还有 36 个可聚焦元素在对话框外）。
+     *
+     * 对话框挂在 `#app > .index-wrapper > .el-dialog__wrapper` 里，
+     * 遮罩 `.v-modal` 却在 body 下，所以用 inert 挑兄弟节点很容易挑错。
+     * 这里直接做键盘层面的陷阱：有打开的模态框时，Tab 只在框内循环。
+     */
+    document.addEventListener(
+      "keydown",
+      e => {
+        if (e.key !== "Tab") {
+          return;
+        }
+        const wraps = Array.from(
+          document.querySelectorAll(
+            ".el-dialog__wrapper, .el-message-box__wrapper, .el-drawer__wrapper"
+          )
+        ).filter(w => getComputedStyle(w).display !== "none");
+        if (!wraps.length) {
+          return;
+        }
+        const wrap = wraps[wraps.length - 1];
+        const focusables = Array.from(
+          wrap.querySelectorAll(
+            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter(el => el.getClientRects().length > 0);
+        if (!focusables.length) {
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement;
+        if (!wrap.contains(active)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+          return;
+        }
+        if (e.shiftKey && active === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && active === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      },
+      true
+    );
+
+    /*
      * Element 的分页/滑块是运行时生成的，补名称要跟着 DOM 变化重跑。
      * 用防抖的 MutationObserver，只观察 aria-label 缺失这一个目的，
      * 开销可以接受（数量级：几十个节点）。
