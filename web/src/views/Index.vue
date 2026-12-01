@@ -74,29 +74,29 @@
               <div class="group-card">
                 <div class="row row-input">
                   <span class="row-ic"><i class="el-icon-search"></i></span>
-                  <input class="row-field" v-model="search" placeholder="输入书名或作者，回车搜索" @keyup.enter="searchBook(1)" />
+                  <input class="row-field" v-model="search" aria-label="搜索书名或作者" placeholder="输入书名或作者，回车搜索" @keyup.enter="searchBook(1)" />
                   <button class="row-btn" type="button" @click="searchBook(1)">搜索</button>
                 </div>
                 <div class="row">
                   <span class="row-ic"><i class="el-icon-set-up"></i></span>
                   <span class="row-main"><span class="row-title">搜索方式</span></span>
-                  <el-select size="small" v-model="searchConfig.searchType" class="row-select" filterable placeholder="请选择"><el-option v-for="(item, index) in searchTypeList" :key="'st-' + index" :label="item.name" :value="item.value"></el-option></el-select>
+                  <el-select size="small" v-model="searchConfig.searchType" class="row-select" filterable aria-label="搜索方式" placeholder="请选择"><el-option v-for="(item, index) in searchTypeList" :key="'st-' + index" :label="item.name" :value="item.value"></el-option></el-select>
                 </div>
                 <div class="row" v-show="searchConfig.searchType !== 'single'">
                   <span class="row-ic"><i class="el-icon-s-operation"></i></span>
                   <span class="row-main"><span class="row-title">并发线程</span></span>
-                  <el-select size="small" v-model="searchConfig.concurrentCount" class="row-select" filterable placeholder="请选择"><el-option v-for="(item, index) in concurrentList" :key="'cc-' + index" :label="item + ' 线程'" :value="item"></el-option></el-select>
+                  <el-select size="small" v-model="searchConfig.concurrentCount" class="row-select" filterable aria-label="并发线程数" placeholder="请选择"><el-option v-for="(item, index) in concurrentList" :key="'cc-' + index" :label="item + ' 线程'" :value="item"></el-option></el-select>
                 </div>
                 <div class="row" v-show="searchConfig.searchType !== 'single'">
                   <span class="row-ic"><i class="el-icon-folder-opened"></i></span>
                   <span class="row-main"><span class="row-title">书源分组</span></span>
-                  <el-select size="small" v-model="searchConfig.bookSourceGroup" class="row-select" filterable placeholder="全部分组"><el-option v-for="(item, index) in bookSourceGroupList" :key="'sg-' + index" :label="item.name + ' (' + item.count + ')'" :value="item.value"></el-option></el-select>
+                  <el-select size="small" v-model="searchConfig.bookSourceGroup" class="row-select" filterable aria-label="书源分组" placeholder="全部分组"><el-option v-for="(item, index) in bookSourceGroupList" :key="'sg-' + index" :label="item.name + ' (' + item.count + ')'" :value="item.value"></el-option></el-select>
                 </div>
                 <div class="row" v-show="searchConfig.searchType === 'single'">
                   <span class="row-ic"><i class="el-icon-collection"></i></span>
                   <span class="row-main"><span class="row-title">指定书源</span></span>
-                  <VirtualSelect v-if="shelfConfig.virtualOptimize === 'yes'" :data-list="bookSourceList" v-model="searchConfig.bookSourceUrl" />
-                  <el-select v-else size="small" v-model="searchConfig.bookSourceUrl" class="row-select" filterable placeholder="请选择"><el-option v-for="(item, index) in bookSourceList" :key="'sc-' + index" :label="item.bookSourceName" :value="item.bookSourceUrl"></el-option></el-select>
+                  <VirtualSelect v-if="shelfConfig.virtualOptimize === 'yes'" label="选择书源" :data-list="bookSourceList" v-model="searchConfig.bookSourceUrl" />
+                  <el-select v-else size="small" v-model="searchConfig.bookSourceUrl" class="row-select" filterable aria-label="选择书源" placeholder="请选择"><el-option v-for="(item, index) in bookSourceList" :key="'sc-' + index" :label="item.bookSourceName" :value="item.bookSourceUrl"></el-option></el-select>
                 </div>
                 <button
                   class="row row-act"
@@ -1046,6 +1046,13 @@ const VirtualSelect = {
     width: { type: Number, default: 250 },
     size: { type: String, default: "small" },
     placeholder: { type: String, default: "请选择" },
+    /*
+     * 可访问名称。这个组件渲染出来的东西看起来像个输入框，
+     * 实际是个 el-popover 触发器，而内部的 <input> 只有 placeholder
+     * （内容是「📚 梧桐中文」这类当前值）。
+     * accessibility 指南第 475 条：placeholder 不能当主标签。
+     */
+    label: { type: String, default: "" },
     dataList: { type: Array, default: () => [] },
     value: { type: [String, Number], default: "" }
   },
@@ -1146,6 +1153,7 @@ const VirtualSelect = {
         </template>
       </VirtList>
       <el-input
+        :aria-label="label || placeholder"
         slot="reference"
         :size="size"
         :placeholder="tip"

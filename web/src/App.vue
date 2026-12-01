@@ -547,8 +547,80 @@ export default {
       const mo = new MutationObserver(() => syncInert());
       mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class"] });
       this.__inertObserver = mo;
-      Vue.nextTick(syncInert);
+      /*
+       * 这里原来是 `Vue.nextTick(syncInert)` —— **App.vue 没有 import Vue**，
+       * 于是 mounted() 在这一行抛 ReferenceError，
+       * 后面整段（焦点陷阱、控件升级器、el-select 名称转发）全部被跳过。
+       *
+       * 实测：styles 全对、但 __selectLabelObserver 从来没挂上，
+       * 三个 el-select 的可访问名称一直是空的。
+       *
+       * 用实例自己的 $nextTick。
+       */
+      this.$nextTick(syncInert);
     }
+
+    /*
+     * ===== el-select 的可访问名称 =====
+     *
+     * Element 的 el-select 会把 aria-label 落在**外层 <div class="el-select">** 上，
+     * 而真正可聚焦、真正被读屏当成 combobox 的是内部那个
+     * <input class="el-input__inner" readonly>。
+     *
+     * 给一个没有 role 的 div 加 aria-label 是**无效的** —— ARIA 规定
+     * role 为 generic 的元素不暴露 aria-label。实测：三个 el-select 外层
+     * 都有 aria-label、内层 input 全是 null，读屏一个都念不出来。
+     *
+     * accessibility 指南第 473 条（Mandatory）：
+     *   Provide a label for all form controls.
+     * 第 475 条：
+     *   Don't use placeholders as primary labels.
+     *
+     * 这里把外层的 aria-label 搬到内部 input 上。用 MutationObserver 覆盖
+     * 动态渲染出来的下拉框。
+     */
+    const syncSelectLabels = () => {
+      /* ① el-select：名字在外层 div 上 */
+      const selects = document.querySelectorAll(".el-select[aria-label]");
+      for (let i = 0; i < selects.length; i++) {
+        const outer = selects[i];
+        const label = outer.getAttribute("aria-label");
+        if (!label) continue;
+        const inp = outer.querySelector("input.el-input__inner");
+        if (inp && inp.getAttribute("aria-label") !== label) {
+          inp.setAttribute("aria-label", label);
+        }
+      }
+      /*
+       * ② 普通 el-input：`aria-label` 能进组件实例的 $attrs（实测拿得到
+       *    "选择书源"），但 Element 那个 `v-bind="$attrs"` 在某些路径上
+       *    没把它落到内部 <input> 上。
+       *
+       *    这里从实例的 $attrs 读出来，直接写进内部 input。
+       *    覆盖 VirtualSelect 那种「看起来是输入框、实际是 popover 触发器」
+       *    的控件 —— 它内部只有 placeholder（内容是「📚 梧桐中文」这种当前值），
+       *    按指南第 475 条不能当标签。
+       */
+      const inputs = document.querySelectorAll(".el-input");
+      for (let i = 0; i < inputs.length; i++) {
+        const wrap = inputs[i];
+        const vm = wrap.__vue__;
+        const label = vm && vm.$attrs ? vm.$attrs["aria-label"] : null;
+        if (!label) continue;
+        const inp = wrap.querySelector("input.el-input__inner, textarea.el-textarea__inner");
+        if (inp && inp.getAttribute("aria-label") !== label) {
+          inp.setAttribute("aria-label", label);
+        }
+      }
+    };
+    syncSelectLabels();
+    this.__selectLabelObserver = new MutationObserver(syncSelectLabels);
+    this.__selectLabelObserver.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["aria-label"]
+    });
 
     document.addEventListener(
       "keydown",
