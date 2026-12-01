@@ -1789,9 +1789,9 @@ body .el-message {
 }
 
 /* 原则 11：提示即将运动的元素，让合成器提前分层 */
-#app .el-dialog,
-#app .el-message,
-body .el-select-dropdown {
+.el-dialog,
+.el-message,
+.el-select-dropdown {
   will-change: transform, opacity;
 }
 
@@ -1802,29 +1802,35 @@ body .el-dialog {
 }
 
 /* 原则 14：降透明度与高对比度下把材质做实 */
+/* 注意：这两段原来都带 `#app` 前缀，而 .el-message（toast）是 append-to-body、
+   挂在 body 下的 —— `#app .el-message` 永远不匹配。结果就是：
+   用户在系统里开了「降低透明度」或「提高对比度」，别的界面都变实了，
+   **唯独提示条还留着毛玻璃**。去掉前缀让它们真的生效。
+   （.el-message / .el-select-dropdown / .el-dropdown-menu / .el-popover
+     都是 Element 的专属类名，去掉 #app 不会误伤别处。） */
 @media (prefers-reduced-transparency: reduce) {
   .v-modal,
-  #app .el-message,
-  #app .el-select-dropdown,
-  #app .el-dropdown-menu,
-  #app .el-popover {
+  .el-message,
+  .el-select-dropdown,
+  .el-dropdown-menu,
+  .el-popover {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
-  #app .el-message,
-  #app .el-select-dropdown,
-  #app .el-dropdown-menu,
-  #app .el-popover {
+  .el-message,
+  .el-select-dropdown,
+  .el-dropdown-menu,
+  .el-popover {
     background: var(--c-bg-elevated);
     border-color: var(--c-border);
   }
 }
 
 @media (prefers-contrast: more) {
-  #app .el-message,
-  #app .el-select-dropdown,
-  #app .el-dropdown-menu,
-  #app .el-popover {
+  .el-message,
+  .el-select-dropdown,
+  .el-dropdown-menu,
+  .el-popover {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     background: var(--c-bg);
@@ -1904,13 +1910,17 @@ body .el-dialog {
 /* 与页面完全平铺，看不出「浮在上面」。                                */
 /* 阅读器的设置面板（791x498 的 popover）尤其明显。                    */
 /* ------------------------------------------------------------------ */
-#app .el-popover,
-#app .el-dropdown-menu,
-body .el-select-dropdown {
+/* 原来这三条前缀不统一：#app .el-popover / #app .el-dropdown-menu / body .el-select-dropdown。
+   同一个「给浮层加阴影」的意图，写法却三种。统一去掉前缀 —— 这几个都是
+   Element 专属类名，不会误伤；而且 Element 可能把其中任何一个 append-to-body
+   挂到 body 下，带 #app 就漏。 */
+.el-popover,
+.el-dropdown-menu,
+.el-select-dropdown {
   box-shadow: var(--shadow-md);
 }
 
-body .el-dialog {
+.el-dialog {
   box-shadow: var(--shadow-lg);
 }
 
