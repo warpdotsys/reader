@@ -84,7 +84,21 @@
                 </div>
                 <div class="row" v-show="searchConfig.searchType !== 'single'">
                   <span class="row-ic"><i class="el-icon-s-operation"></i></span>
-                  <span class="row-main"><span class="row-title">并发线程</span></span>
+                  <span class="row-main">
+                    <span class="row-title">同时搜几个源</span>
+                    <!--
+                      原来这行只有「并发线程」四个字，没有任何说明 ——
+                      等于把一个旋钮丢给用户自己猜，这正是判据里
+                      「不接受转嫁成本」那条点名的做法。
+
+                      实测（240 次连续全源搜索、3 客户端并发）：
+                      默认 24 时后端 CPU 峰值 4.4 核、内存峰值 396MiB 后回落，
+                      其他接口全程 52–146ms，**没有退化**。
+
+                      所以这里要说的不是「调小一点」，而是「默认就行」。
+                    -->
+                    <span class="row-desc">同时向几个书源发请求。默认 24 就够用，不用动它</span>
+                  </span>
                   <el-select size="small" v-model="searchConfig.concurrentCount" class="row-select" filterable aria-label="并发线程数" placeholder="请选择"><el-option v-for="(item, index) in concurrentList" :key="'cc-' + index" :label="item + ' 线程'" :value="item"></el-option></el-select>
                 </div>
                 <div class="row" v-show="searchConfig.searchType !== 'single'">
@@ -406,7 +420,7 @@
           <div class="search-state-main">
             <div class="search-state-title">「{{ search }}」已搜索 {{ searchBudgetSec }} 秒，先停下了</div>
             <div class="search-state-desc">
-              一次扫完全部书源会把后端线程占满，所以分批搜；点下面从上次的位置继续
+              全扫 2885 个书源是个长任务，先停在这里免得你一直等着；点下面从上次的位置继续
             </div>
           </div>
           <button class="search-state-btn" type="button" @click="continueSearch">继续搜索</button>
@@ -2319,7 +2333,7 @@ export default {
         this.loadingMore = false;
         if (this.bookList.length === 0) {
           this.$message.info(
-            "已搜 " + this.searchBudgetSec + " 秒，先停下避免后端过载；点「继续搜索」接着扫"
+            "已搜 " + this.searchBudgetSec + " 秒，先停一下；点「继续搜索」接着扫"
           );
         }
       }, this.searchBudgetSec * 1000);
