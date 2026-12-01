@@ -1339,24 +1339,86 @@ export default {
             var index = book.index || 0;
             this.getContent(index);
           } else {
+            const friendly = this.readableCatalogError(res.data.errorMsg);
             if (init) {
+              /*
+               * 原来这里直接把后端的 errorMsg 贴进正文：
+               *
+               *     获取章节目录失败！
+               *     java.lang.Exception: 保存文件失败: /storage/data/...
+               *
+               * 三件事一件都没回答：什么失败了（一句 Java 异常）、
+               * 能不能重试（没说）、入口在哪（没有）。而且 error 一旦置 true，
+               * 整个阅读页就死了，只能退回书架重进。
+               */
               this.title = "";
-              this.originalContent = "获取章节目录失败！\n" + res.data.errorMsg;
-              this.content = "获取章节目录失败！\n" + res.data.errorMsg;
+              this.originalContent = friendly.title + "\n" + friendly.detail;
+              this.content = this.originalContent;
               this.error = true;
               this.show = true;
               this.$emit("showContent");
             }
-            this.loading.close();
+            /* 给一个能点的重试入口 —— 不自动消失，点一下就重新拉目录 */
+            /* 不要在这里自己加「（点这条通知重试）」—— $retryableError
+               在传了 retry 回调时会自己补上，写了就重复两遍。 */
+            this.$retryableError(
+              friendly.title,
+              friendly.detail,
+              () => {
+                this.error = false;
+                this.loadCatalog(true, true);
+              }
+            );
+            if (this.loading) this.loading.close();
           }
         },
         error => {
-          this.loading.close();
-          this.$message.error(
-            "获取书籍目录列表 " + errText(error)
+          if (this.loading) this.loading.close();
+          const friendly = this.readableCatalogError(errText(error));
+          this.$retryableError(
+            friendly.title,
+            friendly.detail,
+            () => this.loadCatalog(true, true)
           );
         }
       );
+    },
+    /* 把后端抛上来的目录错误翻成人话。
+       典型输入：
+         java.lang.Exception: 保存文件失败: /storage/data/xxx/yyy.json
+         java.lang.Exception: 保存文件超时: /storage/data/xxx/yyy.json
+       这两种都是服务端的存储问题，跟用户的操作无关，说清楚就行，
+       不要把绝对路径糊到用户脸上。 */
+    readableCatalogError(raw) {
+      const msg = String(raw || "");
+      if (/保存文件失败/.test(msg)) {
+        return {
+          title: "目录加载失败",
+          detail: "服务器保存目录文件时出错，可能是磁盘或挂载临时故障。稍后重试通常就好了。"
+        };
+      }
+      if (/保存文件超时/.test(msg)) {
+        return {
+          title: "目录加载失败",
+          detail: "服务器写目录文件超时了。稍后重试。"
+        };
+      }
+      if (/未配置书源/.test(msg)) {
+        return {
+          title: "这本书没有可用的书源",
+          detail: "在「书源」里给这本书换一个源，或者回书架重新选择来源。"
+        };
+      }
+      if (/超时|timeout/i.test(msg)) {
+        return {
+          title: "目录加载超时",
+          detail: "书源响应太慢。可以直接重试，或者换一个书源。"
+        };
+      }
+      return {
+        title: "目录加载失败",
+        detail: msg ? msg.slice(0, 120) : "未知原因。可以重试一次。"
+      };
     },
     getCatalog(refresh) {
       const params = {
