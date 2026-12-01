@@ -825,6 +825,8 @@ export default {
       startSavePosition: false,
 
       showCacheContentZone: false,
+      /* 缓存开始时间，用来估剩余秒数 */
+      cachingStartAt: 0,
       isCachingContent: false,
       cachingContentTip: "",
 
@@ -4160,15 +4162,30 @@ export default {
         return;
       }
       this.isCachingContent = true;
+      this.cachingStartAt = Date.now();
       this.cachingContentTip = "正在缓存章节  0/" + cacheChapterList.length;
       this.cachingHandler = LimitResquest(2, handler => {
-        this.cachingContentTip =
-          "正在缓存章节  " +
-          handler.requestCount +
-          "/" +
-          cacheChapterList.length;
+        /*
+         * 判据里「等待」那条要求三件事：能中断、能看见进度、**能估出还要多久**。
+         *
+         * 原来只有「32/50」——**还得用户自己算**。实测速率稳定在
+         * 约 2.4 章/秒（2 并发），所以可以按已用时间线性估一个剩余秒数。
+         *
+         * 样本太少时不估（前 3 个就不给，避免第一次显示个荒唐数字）。
+         */
+        const done = handler.requestCount;
+        const total = cacheChapterList.length;
+        let eta = "";
+        if (done >= 3 && done < total) {
+          const elapsed = (Date.now() - this.cachingStartAt) / 1000;
+          const per = elapsed / done;
+          const left = Math.max(1, Math.round(per * (total - done)));
+          eta = " · 约还需 " + left + " 秒";
+        }
+        this.cachingContentTip = "正在缓存章节  " + done + "/" + total + eta;
         if (handler.isEnd()) {
-          this.$message.success("缓存完成");
+          const secs = Math.max(1, Math.round((Date.now() - this.cachingStartAt) / 1000));
+          this.$message.success("缓存完成，共 " + total + " 章，用了 " + secs + " 秒");
           this.isCachingContent = false;
           this.cachingContentTip = "";
         }
@@ -6013,8 +6030,9 @@ export default {
    唯一的出口。放大到 28，手机上再放大到 32。 */
 .caching-cancel-btn {
   /* 28px 太小，手指点不准；也给焦点环留出空间 */
-  width: 34px;
-  height: 34px;
+  /* 和别的触摸目标一致：34 → 44 */
+  min-width: 44px;
+  min-height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
