@@ -15,6 +15,24 @@ object RssParserDefault {
     private val logger = KotlinLogging.logger {}
 
     private const val RSS_ITEM = "item"
+
+    /*
+     * Atom 支持。
+     *
+     * 原来这里只认 RSS 2.0 的那套标签（item / pubDate / description /
+     * content:encoded）。**Atom 一个都不认**：它的条目叫 entry，时间是
+     * published/updated，摘要是 summary，链接是 <link href="…"/> 的属性。
+     *
+     * 后果：任何 Atom 源（包括阮一峰这类最常见的个人博客）解析出来 0 条，
+     * 而且**没有任何提示** —— 用户只看到「空列表」，不知道是源的问题还是
+     * 解析不支持。实测 ruanyifeng.com/blog/atom.xml 就是 0 条。
+     */
+    private const val ATOM_ITEM = "entry"
+    private const val ATOM_ITEM_LINK_HREF = "href"
+    private const val ATOM_ITEM_PUBLISHED = "published"
+    private const val ATOM_ITEM_UPDATED = "updated"
+    private const val ATOM_ITEM_SUMMARY = "summary"
+    private const val ATOM_ITEM_CONTENT = "content"
     private const val RSS_ITEM_TITLE = "title"
     private const val RSS_ITEM_LINK = "link"
     private const val RSS_ITEM_CATEGORY = "category"
@@ -78,7 +96,10 @@ object RssParserDefault {
         var eventType = xmlPullParser.eventType
         while (eventType != XmlPullParser.END_DOCUMENT) {
             if (eventType == XmlPullParser.START_TAG) {
-                if (xmlPullParser.name.equals(RSS_ITEM, ignoreCase = true)) {
+                if (
+                    xmlPullParser.name.equals(RSS_ITEM, ignoreCase = true) ||
+                    xmlPullParser.name.equals(ATOM_ITEM, ignoreCase = true)
+                ) {
                     insideItem = true
                 } else if (xmlPullParser.name.equals(RSS_ITEM_TITLE, ignoreCase = true)) {
                     if (insideItem) {
@@ -86,7 +107,13 @@ object RssParserDefault {
                     }
                 } else if (xmlPullParser.name.equals(RSS_ITEM_LINK, ignoreCase = true)) {
                     if (insideItem) {
-                        currentArticle.link = xmlPullParser.nextText().trim()
+                        // Atom 的 <link> 没有文本内容，链接在 href 属性上
+                        val href = xmlPullParser.getAttributeValue(null, ATOM_ITEM_LINK_HREF)
+                        if (!href.isNullOrBlank()) {
+                            currentArticle.link = href.trim()
+                        } else {
+                            runCatching { currentArticle.link = xmlPullParser.nextText().trim() }
+                        }
                     }
                 } else if (xmlPullParser.name.equals(RSS_ITEM_THUMBNAIL, ignoreCase = true)) {
                     if (insideItem) {
@@ -100,7 +127,10 @@ object RssParserDefault {
                                 xmlPullParser.getAttributeValue(null, RSS_ITEM_URL)
                         }
                     }
-                } else if (xmlPullParser.name.equals(RSS_ITEM_DESCRIPTION, ignoreCase = true)) {
+                } else if (
+                    xmlPullParser.name.equals(RSS_ITEM_DESCRIPTION, ignoreCase = true) ||
+                    xmlPullParser.name.equals(ATOM_ITEM_SUMMARY, ignoreCase = true)
+                ) {
                     if (insideItem) {
                         val description = xmlPullParser.nextText()
                         currentArticle.description = description.trim()
@@ -108,7 +138,10 @@ object RssParserDefault {
                             currentArticle.image = getImageUrl(description)
                         }
                     }
-                } else if (xmlPullParser.name.equals(RSS_ITEM_CONTENT, ignoreCase = true)) {
+                } else if (
+                    xmlPullParser.name.equals(RSS_ITEM_CONTENT, ignoreCase = true) ||
+                    xmlPullParser.name.equals(ATOM_ITEM_CONTENT, ignoreCase = true)
+                ) {
                     if (insideItem) {
                         val content = xmlPullParser.nextText().trim()
                         currentArticle.content = content
@@ -116,7 +149,11 @@ object RssParserDefault {
                             currentArticle.image = getImageUrl(content)
                         }
                     }
-                } else if (xmlPullParser.name.equals(RSS_ITEM_PUB_DATE, ignoreCase = true)) {
+                } else if (
+                    xmlPullParser.name.equals(RSS_ITEM_PUB_DATE, ignoreCase = true) ||
+                    xmlPullParser.name.equals(ATOM_ITEM_PUBLISHED, ignoreCase = true) ||
+                    xmlPullParser.name.equals(ATOM_ITEM_UPDATED, ignoreCase = true)
+                ) {
                     if (insideItem) {
                         if (xmlPullParser.next() == XmlPullParser.TEXT) {
                             currentArticle.pubDate = xmlPullParser.text.trim()
@@ -127,8 +164,12 @@ object RssParserDefault {
                 ) {
                     currentArticle.pubDate = xmlPullParser.nextText()
                 }
-            } else if (eventType == XmlPullParser.END_TAG &&
-                xmlPullParser.name.equals(RSS_ITEM, ignoreCase = true)
+            } else if (
+                eventType == XmlPullParser.END_TAG &&
+                (
+                    xmlPullParser.name.equals(RSS_ITEM, ignoreCase = true) ||
+                        xmlPullParser.name.equals(ATOM_ITEM, ignoreCase = true)
+                    )
             ) {
                 insideItem = false
                 currentArticle.origin = sourceUrl
@@ -149,6 +190,13 @@ object RssParserDefault {
             debugLog?.log(sourceUrl, "└${it.image}")
             debugLog?.log(sourceUrl, "┌获取文章链接")
             debugLog?.log(sourceUrl, "└${it.link}")
+        }
+        if (articleList.isEmpty()) {
+            logger.warn(
+                "RSS 默认解析得到 0 条：{}（既不是 RSS 2.0 的 item 也不是 Atom 的 entry，" +
+                    "或者这个源需要用自定义规则）",
+                sourceUrl
+            )
         }
         return Pair(articleList, "")
     }
