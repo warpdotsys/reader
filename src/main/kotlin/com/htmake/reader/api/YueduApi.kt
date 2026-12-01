@@ -611,13 +611,59 @@ open class YueduApi : RestVerticle() {
             .publishEvent(SpringEvent(this, "START_ERROR", "应用启动失败，请检查" + port + "端口是否被占用"))
     }
 
+    /**
+     * 把异常翻译成用户能读的一句话。
+     *
+     * 这里是**所有接口所有未捕获异常**的出口，原来一律 `error.toString()`，
+     * 用户看到的是
+     *     java.net.ConnectException: Failed to connect to /1.2.3.4:80
+     *     java.lang.NullPointerException: null cannot be cast to …
+     * —— 既不知道发生了什么，也不知道能不能重试。
+     *
+     * 判据里「失败」那一条要求回答三件事：什么失败了、能不能重试、入口在哪。
+     * 原始异常只在日志里保留（logger.error 已经把完整栈打下去了）。
+     */
+    private fun humanError(error: Throwable): String {
+        val e = error
+        return when (e) {
+            is java.net.UnknownHostException ->
+                "找不到对方网站（域名解析失败）。可以点重试，或换一个书源"
+            is java.net.ConnectException ->
+                "连不上对方网站。可以点重试，或换一个书源"
+            is java.net.SocketTimeoutException, is java.util.concurrent.TimeoutException ->
+                "对方网站响应太慢，超时了。可以点重试，或换一个书源"
+            is java.net.SocketException ->
+                "连接被对方断开了。可以点重试"
+            is javax.net.ssl.SSLException ->
+                "HTTPS 证书校验失败，这个源暂时用不了"
+            is java.io.IOException ->
+                "读取数据时出错了。可以点重试"
+            is NoSuchElementException, is IndexOutOfBoundsException ->
+                "要的数据不在这里（可能是书源规则变了）"
+            is IllegalArgumentException, is IllegalStateException -> {
+                // 这两类常被业务代码用来表达「参数不对」——message 通常就是人话
+                val m = e.message?.takeIf { it.isNotBlank() && !it.startsWith("java.") }
+                m ?: "请求参数不对，可以检查后重试"
+            }
+            is NullPointerException ->
+                "服务器处理这个请求时碰到了一个空值（数据不完整）"
+            is AssertionError ->
+                "数据不完整，这一步做不了"
+            else -> {
+                val cls = e.javaClass.simpleName
+                "服务器处理这个请求时出错了（$cls）。可以点重试"
+            }
+        }
+    }
+
     override fun onHandlerError(ctx: RoutingContext, error: Exception) {
         val returnData = ReturnData()
         logger.error("onHandlerError: ", error)
+        val human = humanError(error)
         if (!ctx.response().headWritten()) {
-            ctx.success(returnData.setErrorMsg(error.toString()))
+            ctx.success(returnData.setErrorMsg(human))
         } else {
-            ctx.response().end(error.toString())
+            ctx.response().end(human)
         }
     }
 
