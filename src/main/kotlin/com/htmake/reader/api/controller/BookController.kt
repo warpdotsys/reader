@@ -444,17 +444,43 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                 bookSource = getBookSourceString(context)
             }
             if (bookSource.isNullOrEmpty()) {
-                return returnData.setErrorMsg("未配置书源")
+                /* 书不在书架、缓存也 miss、请求又没带书源 —— 和 getBookContent 同一类，
+                   用户看到「未配置书源」会以为自己漏配了。 */
+                return returnData.setErrorMsg(
+                    "这本书不在你的书架里，也没有可用的书源信息。" +
+                        "可以先在书架里重新搜一次，或者换一本。"
+                )
             }
-            bookInfo = WebBook(bookSource, appConfig.debugLog, userNameSpace = userNameSpace)
-                .getBookInfo(bookUrl)
+            /* 原来没有 try：源站不可达时 ConnectException 会冒到全局处理器 */
+            bookInfo = try {
+                WebBook(bookSource, appConfig.debugLog, userNameSpace = userNameSpace)
+                    .getBookInfo(bookUrl)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                logger.warn("刷新目录时取书籍信息失败 {}：{}", bookUrl, e.toString())
+                return returnData.setErrorMsg(
+                    "这本书的信息没取回来。可以点重试，或者先把它加入书架再打开"
+                )
+            }
             bookInfo = mergeBookCacheInfo(bookInfo)
             saveBookInfoCache(arrayListOf<Book>(bookInfo))
         } else {
             bookSource = getBookSourceString(context, bookInfo.origin)
         }
         if (!bookInfo.isLocalBook() && bookSource.isNullOrEmpty()) {
-            return returnData.setErrorMsg("未配置书源")
+            /*
+             * 走到这里说明：书在书架里，但它记录的书源（origin）已经找不到了
+             * —— 用户删过书源、或者导入了别人的书架数据。
+             * 这跟「没配书源」完全是两回事。
+             */
+            val originName = bookInfo.originName.ifEmpty { bookInfo.origin }
+            return returnData.setErrorMsg(
+                if (originName.isEmpty())
+                    "这本书没有记录来源书源，刷新不了目录。可以给它换一个书源再试。"
+                else
+                    "这本书用的书源「$originName」已经找不到了。给它换一个书源，或者把那个书源重新导入。"
+            )
         }
         bookInfo.setRootDir(getWorkDir())
         bookInfo.setUserNameSpace(userNameSpace)
