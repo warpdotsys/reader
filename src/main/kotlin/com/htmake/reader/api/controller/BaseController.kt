@@ -7,6 +7,7 @@ import com.htmake.reader.utils.SpringContextUtils
 import com.htmake.reader.utils.asJsonObject
 import com.htmake.reader.utils.genEncryptedPassword
 import com.htmake.reader.utils.getStorage
+import com.htmake.reader.utils.getStorageFile
 import com.htmake.reader.utils.getWorkDir
 import com.htmake.reader.utils.saveStorage
 import com.htmake.reader.utils.toDataClass
@@ -464,6 +465,50 @@ open class BaseController(override val coroutineContext: CoroutineContext) : Cor
      * 做法：先用 canonicalFile 把 `..` 和符号链接全部解析掉，再比较前缀。
      * 越界返回 null，调用方必须当成「参数错误」处理，不要继续往下走。
      */
+    /**
+     * 挑出**真正**该书源表文件。
+     *
+     * 原来各处都是「用户文件存在就用，不存在才回退 default」：
+     *
+     *     var bookSourceFile = getStorageFile("data", userNameSpace, "bookSource")
+     *     if (!bookSourceFile.exists()) bookSourceFile = getStorageFile("data", "default", "bookSource")
+     *
+     * 实测踩到：用户目录下那份 `bookSource.json` 只有 414 字节、内容是**一本书的
+     * 候选源列表**（SearchBook[]，没有 bookSourceUrl 字段）。文件存在，于是永远
+     * 不回退；而 `getBookSourceMap` 那边有正确回退、拿到 429 条。两边对不上，
+     * 结果 searchBookMultiSSE 读到第 7 个索引就解析为空，把 `maxSize` 定在那里
+     * —— **全源搜索 0.1 秒返回 0 本**，看起来像「搜不出东西」。
+     *
+     * 判据改成「内容对不对」：第一个元素带 bookSourceUrl 才算书源表。
+     */
+    protected fun resolveBookSourceFile(userNameSpace: String): File? {
+        val userFile = getStorageFile("data", userNameSpace, "bookSource")
+        val defaultFile = getStorageFile("data", "default", "bookSource")
+        if (userFile.exists() && isBookSourceTable(userFile)) return userFile
+        if (defaultFile.exists()) return defaultFile
+        return if (userFile.exists()) userFile else null
+    }
+
+    /** 只读第一个对象，判断这是不是书源表。大文件也只是一次极小读取。 */
+    private fun isBookSourceTable(file: File): Boolean {
+        return try {
+            com.fasterxml.jackson.databind.ObjectMapper().factory.createParser(file).use { parser ->
+                if (parser.nextToken() != com.fasterxml.jackson.core.JsonToken.START_ARRAY) {
+                    return false
+                }
+                while (parser.nextToken() != com.fasterxml.jackson.core.JsonToken.END_ARRAY) {
+                    if (parser.currentToken() == com.fasterxml.jackson.core.JsonToken.START_OBJECT) {
+                        val node = parser.readValueAsTree<com.fasterxml.jackson.databind.JsonNode>()
+                        return node.get("bookSourceUrl") != null
+                    }
+                }
+                false
+            }
+        } catch (e: Throwable) {
+            false
+        }
+    }
+
     protected fun resolveUnder(rootDir: File, relative: String): File? {
         return try {
             val root = rootDir.canonicalFile

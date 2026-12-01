@@ -857,10 +857,8 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         val book = Book()
         book.name = key
         var maxSize = urlMap.size
-        var bookSourceFile = getStorageFile("data", userNameSpace, "bookSource")
-        if (!bookSourceFile.exists()) {
-            bookSourceFile = getStorageFile("data", "default", "bookSource")
-        }
+        val bookSourceFile = resolveBookSourceFile(userNameSpace)
+            ?: return returnData.setErrorMsg("没有可用的书源")
         limitConcurrent(
             concurrentCount, lastIndex + 1, urlMap.size,
             { index ->
@@ -982,9 +980,11 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         val book = Book()
         book.name = key
         var maxSize = urlMap.size
-        var bookSourceFile = getStorageFile("data", userNameSpace, "bookSource")
-        if (!bookSourceFile.exists()) {
-            bookSourceFile = getStorageFile("data", "default", "bookSource")
+        val bookSourceFile = resolveBookSourceFile(userNameSpace)
+        if (bookSourceFile == null) {
+            response.write("event: error\n")
+            response.end("data: " + jsonEncode(returnData.setErrorMsg("没有可用的书源"), false) + "\n\n")
+            return
         }
         /* 改成流式：每搜完一个书源就立刻 write 一条 SSE，不再攒成一批。
            原来按批交出（一批 concurrentCount 个要等最慢的那个，最多 8 轮），

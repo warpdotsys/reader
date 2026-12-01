@@ -459,17 +459,27 @@ class BookSourceController(coroutineContext: CoroutineContext) : BaseController(
     }
 
     fun getBookSourceMap(userNameSpace: String): Map<String, Int> {
-        val content = if (getStorageFile("data", userNameSpace, "bookSource").exists()) {
-            getUserStorage(userNameSpace, "bookSourceMap")
+        /*
+         * 这里的判据必须和读文件的地方一致，否则「map 里的索引」和
+         * 「文件里的条目」对不上。
+         *
+         * 实测：用户目录下的 bookSource.json 只有 1 条（内容还是一本书的候选源，
+         * 不是书源表），而缓存下来的 bookSourceMap 有 429 条。搜索按 map 的
+         * 尺寸遍历、却按索引去那个 1 条的文件里取 —— 取到第 7 个就空了，
+         * 全源搜索 0.1 秒返回 0 本。
+         *
+         * 统一走 resolveBookSourceFile：只认「内容确实是书源表」的文件。
+         */
+        val sourceFile = resolveBookSourceFile(userNameSpace)
+        val ns = if (sourceFile != null && sourceFile == getStorageFile("data", userNameSpace, "bookSource")) {
+            userNameSpace
         } else {
-            getUserStorage("default", "bookSourceMap")
+            "default"
         }
+        val content = getUserStorage(ns, "bookSourceMap")
         if (!content.isNullOrEmpty()) {
             return asJsonObject(content)?.map as MutableMap<String, Int>
         }
-        if (getStorageFile("data", userNameSpace, "bookSource").exists()) {
-            return generateBookSourceMap(userNameSpace)
-        }
-        return generateBookSourceMap("default")
+        return generateBookSourceMap(ns)
     }
 }
