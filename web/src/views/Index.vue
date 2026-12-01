@@ -728,7 +728,31 @@ const BookList = {
     <div class="wrapper">
       <div class="book" v-for="book in bookList" :key="bookKey(book)" :style="showNavigation ? { minWidth: '360px !important' } : {}">
         <div class="cover-img" tabindex="0" role="button" :aria-label="'查看《' + book.name + '》的详情'" @click.stop="$emit('showBookInfoDialog', book)" @keydown.enter.prevent.stop="$emit('showBookInfoDialog', book)" @keydown.space.prevent.stop="$emit('showBookInfoDialog', book)">
-          <el-image ref="bookCoverList" class="cover" :src="getCover(getBookCoverUrl(book), true)" fit="cover" lazy><div slot="error" class="cover-fallback"><span class="cf-title">{{ book.name }}</span></div></el-image>
+          <!--
+            去掉 lazy：书卡在 VirtList 里，一次只渲染十来张，
+            懒加载没有意义；而实测有 3 张卡卡在 Element 的加载中占位
+            （loading 一直 true、连 <img> 都没创建），显示成纯黑空盒：
+
+                山林野汉（前215回）      src = img/noCover.jpeg（文件是好的）
+                乡村 河边 少年 父子 脚   src = img/noCover.jpeg
+                绝色国师                src = //localhost:8950/assets/covers/3d9aa14909925b4a.jpg（404）
+
+            slot="error" 的兜底只在「加载失败」时出现，
+            卡在「加载中」的话它永远不触发。
+          -->
+          <!--
+            书名兜底改成「垫在图片下面」，不再依赖 Element 的 error 插槽。
+
+            实测 9 张卡里 3 张永久卡在 loading:true（连 <img> 都没创建，
+            所以 load/error 都不触发），el-image 只显示一个纯黑空盒：
+                山林野汉（前215回） / 乡村 河边 少年 父子 脚 / 绝色国师
+            去掉 lazy 也没用。
+
+            现在：书名永远在下面，图片加载出来就盖住它。
+            无论 el-image 卡在哪个状态，用户至少能看到是哪本书。
+          -->
+          <div class="cover-fallback behind"><span class="cf-title">{{ book.name }}</span></div>
+          <el-image ref="bookCoverList" class="cover" :src="getCover(getBookCoverUrl(book), true)" fit="cover"></el-image>
         </div>
         <div class="info" tabindex="0" role="button" :aria-label="'阅读《' + book.name + '》'" @click.stop="$emit('toDetail', book)" @keydown.enter.prevent.stop="$emit('toDetail', book)" @keydown.space.prevent.stop="$emit('toDetail', book)">
           <div class="book-operation">
@@ -827,17 +851,20 @@ const BookVirtualList = {
             @keydown.enter.prevent.stop="$emit('showBookInfoDialog', itemData)"
             @keydown.space.prevent.stop="$emit('showBookInfoDialog', itemData)"
           >
+            <!--
+              书名垫在下面，不依赖 el-image 的 error 插槽。
+              实测 9 张卡里 3 张永久卡在 loading:true（连 <img> 都建不出来，
+              load/error 都不触发），只显示一个纯黑空盒；去掉 lazy 也没用。
+            -->
+            <div class="cover-fallback behind">
+              <span class="cf-title">{{ itemData.name }}</span>
+            </div>
             <el-image
               ref="bookCoverList"
               class="cover"
               :src="getCover(getBookCoverUrl(itemData), true)"
               fit="cover"
-              lazy
-            >
-              <div slot="error" class="cover-fallback">
-                <span class="cf-title">{{ itemData.name }}</span>
-              </div>
-            </el-image>
+            ></el-image>
           </div>
           <div class="info" tabindex="0" role="button" :aria-label="'阅读《' + itemData.name + '》'" @click.stop="$emit('toDetail', itemData)" @keydown.enter.prevent.stop="$emit('toDetail', itemData)" @keydown.space.prevent.stop="$emit('toDetail', itemData)">
             <div class="book-operation">
@@ -958,17 +985,15 @@ const BookColumn = {
         @click="$emit('toDetail', book)"
       >
         <div class="cover-img" @click="handleCoverClick(book, $event)">
+          <div class="cover-fallback behind">
+            <span class="cf-title">{{ book.name }}</span>
+          </div>
           <el-image
             ref="bookCoverList"
             class="cover"
             :src="getCover(getBookCoverUrl(book), true)"
             fit="cover"
-            lazy
-          >
-            <div slot="error" class="cover-fallback">
-              <span class="cf-title">{{ book.name }}</span>
-            </div>
-          </el-image>
+          ></el-image>
         </div>
         <div class="name"> {{ book.name }} </div>
         <div class="author" v-if="book.author">{{ book.author }}</div>

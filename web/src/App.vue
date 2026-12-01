@@ -2528,6 +2528,36 @@ body .lang {
 /* 现在改成用书名本身当封面：竖排宋体 + 烫金效果 + 书脊受光 + 细噪点。 */
 /* 目的一是好看，二是信息密度 —— 至少还能读出这是哪本书。              */
 /* ------------------------------------------------------------------ */
+/*
+ * 书名垫在封面下面：图片加载出来就盖住它。
+ *
+ * 起因：书架 9 张卡里有 3 张永久卡在 el-image 的 loading:true
+ * —— `v-if="loading"` 显示占位、<img> 在 v-else 里，于是 <img> 永不创建、
+ * load/error 永不触发，死锁成一个纯黑空盒。去掉 lazy 也没用。
+ * `slot="error"` 的兜底在这种情况下永远不出现。
+ *
+ * 改成不依赖 el-image 内部状态：书名永远在下面。
+ */
+.cover-img {
+  position: relative;
+  overflow: hidden;
+}
+
+.cover-img .cover-fallback.behind {
+  z-index: 0;
+}
+
+.cover-img .el-image.cover {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+}
+
+/* Element 的加载中占位是个不透明块，会挡住下面的书名 */
+.cover-img .el-image__placeholder {
+  background: transparent;
+}
+
 .cover-fallback {
   position: absolute;
   inset: 0;
