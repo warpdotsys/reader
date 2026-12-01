@@ -1298,12 +1298,28 @@ export default {
   methods: {
     init(refresh) {
       const readingBook = this.$store.getters.readingBook || {};
-      if (readingBook.bookUrl) {
+      const bookUrl =
+        this.$route && this.$route.query && this.$route.query.bookUrl;
+      /*
+       * 原来这里是：
+       *     if (readingBook.bookUrl) { this.initBook(refresh); return; }
+       * 也就是**只要 store 里还有上一本书，路由里的 bookUrl 就被完全忽略**。
+       *
+       * 实测：路由带着一个不存在的 bookUrl 打开阅读页，
+       * 界面上照样显示上一本书的正文（3262 字），没有任何提示 ——
+       * 下面那个「缓存信息丢失，请在书架选择书籍」的分支永远走不到。
+       *
+       * 对用户就是：点了一个指向 X 的链接，看到的是 Y 的书。
+       *
+       * 改成「路由里有 bookUrl 且和当前这本不同，就以路由为准」。
+       */
+      if (
+        readingBook.bookUrl &&
+        (!bookUrl || bookUrl === readingBook.bookUrl)
+      ) {
         this.initBook(refresh);
         return;
       }
-      const bookUrl =
-        this.$route && this.$route.query && this.$route.query.bookUrl;
       if (bookUrl) {
         if (
           !(this.$store.getters.shelfBooks || []).length &&
@@ -1320,9 +1336,11 @@ export default {
         return;
       }
       {
-        this.$message.error("缓存信息丢失,请在书架选择书籍！");
+        const tip = "这本书的缓存信息丢失了。\n\n它可能已经被删除，或者换了存储位置 —— 重试不会变好。\n\n点左上角「返回书架」，或者用右上角「切换书籍」换一本。";
+        this.$message.error(tip);
         this.title = "";
-        this.content = "缓存信息丢失,请在书架选择书籍！";
+        this.originalContent = tip;
+        this.content = tip;
         this.error = true;
         this.show = true;
       }
@@ -1334,10 +1352,23 @@ export default {
         book => book.bookUrl === bookUrl
       );
       if (!shelfBook) {
-        this.$message.error("缓存信息丢失,请在书架选择书籍！");
+        /*
+         * 这一段原来写的是：
+         *     this.originalContent = "";
+         *     this.content = "缓存信息丢失,请在书架选择书籍！";
+         * 但 originalContent 有一个 watcher 会重算 content
+         * （`this.content = this.filterContent(this.originalContent)`），
+         * 于是刚写进去的提示被覆盖成空 —— 实测 readerError=true、readerShow=true
+         * 而 readerContent 是 ""，界面上是一整页空白，一句提示都没有。
+         *
+         * 和下面目录失败的分支（1474 行附近）保持一致：先设 originalContent，
+         * 再同步 content。
+         */
+        const tip = "这本书的缓存信息丢失了。\n\n它可能已经被删除，或者换了存储位置 —— 重试不会变好。\n\n点左上角「返回书架」，或者用右上角「切换书籍」换一本。";
+        this.$message.error(tip);
         this.title = "";
-        this.originalContent = "";
-        this.content = "缓存信息丢失,请在书架选择书籍！";
+        this.originalContent = tip;
+        this.content = tip;
         this.error = true;
         this.show = true;
         return;
