@@ -1,5 +1,5 @@
 import Axios from "axios";
-import { Message, MessageBox } from "element-ui";
+import { Message, MessageBox, Notification } from "element-ui";
 import { errorTypeList } from "./config";
 import store from "./vuex";
 
@@ -151,7 +151,38 @@ export const request = async ({
           }
         }
         if (!options.silent) {
-          errorMsg && Message.error({ message: errorMsg, duration: 2000 });
+          /*
+           * 失败提示要回答三件事：什么失败了、能不能重试、重试入口在哪。
+           *
+           * 原来这里只 `Message.error(errorMsg)` —— 只有第一件。用户看到
+           * 「保存失败」这种话，没有任何可点的东西，只能自己猜是不是该
+           * 再点一次。
+           *
+           * 现在：
+           *   - GET（幂等）→ 弹可点击重试的通知，点一下就地重发
+           *   - POST 等非幂等 → **不给重试入口**。盲目重发可能把一个
+           *     已经部分成功的写入再做一遍（比如重复加书、重复扣次数），
+           *     那种风险比「不能让用户一点就重试」更大。仍按原来的短提示。
+           */
+          if (errorMsg) {
+            const idempotent = String(method).toLowerCase() === "get";
+            if (idempotent) {
+              // 同一时刻只留一条（关旧弹新），45 秒收起，点一下就地重发
+              Notification.closeAll();
+              Notification({
+                title: "请求失败",
+                message: String(errorMsg) + "（点这条通知重试）",
+                type: "error",
+                duration: 45000,
+                onClick: () => {
+                  Notification.closeAll();
+                  request({ url, method, params: { ...params }, data, headers, options, alert });
+                }
+              });
+            } else {
+              Message.error({ message: errorMsg, duration: 2000 });
+            }
+          }
         }
         break;
     }
