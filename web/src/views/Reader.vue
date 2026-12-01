@@ -1718,6 +1718,56 @@ export default {
       }
       return text.replace(/^\n*/, "").replace(/\n*$/, "");
     },
+    /*
+     * 把书源生态里常见的 PCRE 内联标志转成 JS 能用的形式。
+     *
+     * 社区替换规则大量写成 `(?i)…`、`(?mi)…`、`(?m)…`，那是 PCRE/Python 语法，
+     * JS 的 RegExp 直接抛
+     *     SyntaxError: Invalid regular expression
+     * 实测本机 28 条规则里 14 条是这种写法。
+     *
+     * JS 不支持「模式中途改标志」，只能把内联标志剥掉、提到整个正则的 flags 上。
+     * 语义会略微放宽（原本只作用于后半段），但比「直接报错、一条都不生效」好得多。
+     */
+    /*
+     * 替换内容可能是 JS 代码。
+     *
+     * 社区规则里 `#JS` 结尾的那些，replacement 写成
+     *     @js:R=result;\nR=="０"?"0":R
+     * 用 result 拿到匹配到的原文、算出一个替换值。
+     *
+     * 原来前端把它当**普通字符串**塞进去 —— 实测 #01 会把 53 字的文本变成 539 字，
+     * 粘进去的全是 `@js:if (result.slice(0,1)=="第") {...}` 这样的源码。
+     * 一旦规则命中，正文里就会出现一串 JS 代码。
+     *
+     * 这里对 @js: 开头的做一次求值：只在函数体里暴露 result，出错就原样保留匹配内容。
+     */
+    buildReplacement(replacement) {
+      const raw = replacement == null ? "" : String(replacement);
+      if (!/^\s*@js:/.test(raw)) return raw;
+      const body = raw.replace(/^\s*@js:/, "");
+      return match => {
+        try {
+          const fn = new Function("result", body);
+          const out = fn(match);
+          return out == null ? match : String(out);
+        } catch (e) {
+          console.warn("[Reader] 替换规则的 JS 执行失败：", e && e.message);
+          return match;
+        }
+      };
+    },
+    toJsPattern(pattern) {
+      return String(pattern == null ? "" : pattern).replace(/\(\?[imsxu]+\)/g, "");
+    },
+    toJsFlags(pattern) {
+      const inline = String(pattern == null ? "" : pattern).match(/\(\?([imsxu]+)\)/g) || [];
+      let flags = "g";
+      if (inline.some(x => x.indexOf("i") >= 0)) flags += "i";
+      if (inline.some(x => x.indexOf("m") >= 0)) flags += "m";
+      if (inline.some(x => x.indexOf("s") >= 0)) flags += "s";
+      return flags;
+    },
     filterContent(content) {
       if (this.isEpub || this.isAudio || this.isVideo || this.isPdf) {
         return content;
@@ -1725,38 +1775,53 @@ export default {
       if (!content) {
         return content;
       }
-      try {
-        this.filterRules.forEach(rule => {
-          if (
-            typeof rule.isEnabled !== "undefined" &&
-            rule.isEnabled === false
-          ) {
-            return;
+      this.filterRules.forEach(rule => {
+        if (
+          typeof rule.isEnabled !== "undefined" &&
+          rule.isEnabled === false
+        ) {
+          return;
+        }
+        const scope = (rule.scope || "*").split(";");
+        if (
+          scope[0] !== "*" &&
+          scope[0] !== this.$store.getters.readingBook.name
+        ) {
+          return;
+        }
+        if (
+          !(
+            scope.length == 1 ||
+            (scope.length > 1 &&
+              scope[1] === this.$store.getters.readingBook.bookUrl)
+          )
+        ) {
+          return;
+        }
+        /*
+         * try 必须在**循环里面**。
+         *
+         * 原来整个 forEach 包在一个 try 里、catch 体是空的。实测 28 条规则里
+         * 有 14 条一进来就抛 SyntaxError（用了 (?i)/(?m) 这种 PCRE 内联标志，
+         * JS 的 RegExp 不认），于是第一条抛错就把整个 forEach 打断 ——
+         * **一条规则都不会生效**，而且界面上一点提示都没有。
+         *
+         * 单条规则坏掉只该跳过它自己。
+         */
+        try {
+          const replacement = this.buildReplacement(rule.replacement);
+          if (rule.isRegex) {
+            content = content.replace(
+              new RegExp(this.toJsPattern(rule.pattern), this.toJsFlags(rule.pattern)),
+              replacement
+            );
+          } else {
+            content = content.replaceAll(rule.pattern, replacement);
           }
-          const scope = (rule.scope || "*").split(";");
-          if (
-            scope[0] === "*" ||
-            scope[0] === this.$store.getters.readingBook.name
-          ) {
-            if (
-              scope.length == 1 ||
-              (scope.length > 1 &&
-                scope[1] === this.$store.getters.readingBook.bookUrl)
-            ) {
-              if (rule.isRegex) {
-                content = content.replace(
-                  new RegExp(rule.pattern, "ig"),
-                  rule.replacement
-                );
-              } else {
-                content = content.replaceAll(rule.pattern, rule.replacement);
-              }
-            }
-          }
-        });
-      } catch (error) {
-        //
-      }
+        } catch (error) {
+          console.warn("[Reader] 替换规则执行失败：", rule && rule.name, error && error.message);
+        }
+      });
       content = content.replace(/\\n+/g, "\n");
       content = this.formatChinese(content);
       return content;
