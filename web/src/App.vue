@@ -856,8 +856,32 @@ export default {
         refresh
       ).then(
         res => {
-          if (res.data.isSuccess) {
-            this.$store.commit("setHttpTTS", res.data.data || []);
+          if (!res.data.isSuccess) return;
+          const list = res.data.data || [];
+          this.$store.commit("setHttpTTS", list);
+          /*
+           * 选中的 HttpTTS 条目已经被删掉时，回退到浏览器朗读。
+           *
+           * 否则朗读方式会一直停在 httpTTS 上、voiceName 指向一个不存在的条目 ——
+           * 每次打开都会在后台触发一次朗读失败，用户看到的是一条永远弹不完的
+           * 「朗读失败 / 格式不支持，或后端返回了空音频」，而且完全不知道
+           * 是自己删条目留下的。
+           */
+          const cfg = this.$store.state.speechVoiceConfig || {};
+          if (cfg.ttsType === "httpTTS") {
+            const exists = list.some(x => x.name === cfg.voiceName);
+            if (!exists) {
+              const fallback = (this.$store.state.speechVoiceConfig &&
+                (window.speechSynthesis && window.speechSynthesis.getVoices
+                  ? (window.speechSynthesis.getVoices()[0] || {}).name
+                  : "")) || "";
+              this.$store.commit("setSpeechVoiceConfig", {
+                ...cfg,
+                ttsType: "local",
+                voiceName: fallback || cfg.voiceName
+              });
+              this.$message.info("原来选的朗读接口已被删除，已切回浏览器朗读");
+            }
           }
         },
         error => {
