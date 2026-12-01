@@ -632,6 +632,42 @@ export default {
      * 这里把外层的 aria-label 搬到内部 input 上。用 MutationObserver 覆盖
      * 动态渲染出来的下拉框。
      */
+    /*
+     * ===== Element 自带的英文 aria-label =====
+     *
+     * 实测全站 30 处英文标签：
+     *   `Close`   × 23   （.el-dialog__headerbtn）
+     *   `dialog`  × 7    （.el-dialog 本身）
+     *
+     * 两个都来自 Element 内建：
+     *
+     * ① 关闭按钮读屏念「Close」—— 一页中文里蹦出一个英文词。
+     *
+     * ② 更严重的是 `aria-label="dialog"`：对话框的可访问名称应该是**它的标题**
+     *    （「搜索正文」「导入本地书籍」），而不是「dialog」这个类别词。
+     *    读屏进到对话框只会念「dialog」，用户不知道打开的是哪一个。
+     */
+    const syncDialogLabels = () => {
+      const closers = document.querySelectorAll('.el-dialog__headerbtn[aria-label="Close"]');
+      for (let i = 0; i < closers.length; i++) {
+        closers[i].setAttribute("aria-label", "关闭");
+      }
+      const dialogs = document.querySelectorAll('.el-dialog[aria-label="dialog"]');
+      for (let i = 0; i < dialogs.length; i++) {
+        const d = dialogs[i];
+        if (!d.id) d.id = "el-dialog-" + i;
+        const t = d.querySelector(".el-dialog__title");
+        if (t && !t.id) t.id = d.id + "-title";
+        if (t) {
+          /* 用 aria-labelledby 指向可见标题：比复制一份字符串更好维护 */
+          d.removeAttribute("aria-label");
+          d.setAttribute("aria-labelledby", t.id);
+        } else {
+          d.setAttribute("aria-label", "对话框");
+        }
+      }
+    };
+
     const syncSelectLabels = () => {
       /* ① el-select：名字在外层 div 上 */
       const selects = document.querySelectorAll(".el-select[aria-label]");
@@ -667,7 +703,11 @@ export default {
       }
     };
     syncSelectLabels();
-    this.__selectLabelObserver = new MutationObserver(syncSelectLabels);
+    syncDialogLabels();
+    this.__selectLabelObserver = new MutationObserver(() => {
+      syncSelectLabels();
+      syncDialogLabels();
+    });
     this.__selectLabelObserver.observe(document.body, {
       childList: true,
       subtree: true,

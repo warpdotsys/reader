@@ -18,6 +18,7 @@
         <span class="title-input">
           <el-input
             size="mini"
+            aria-label="搜索书籍内容"
             placeholder="搜索书籍内容"
             v-model="keyword"
             class="search-input"
