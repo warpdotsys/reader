@@ -2,6 +2,7 @@ package io.legado.app.model.rss
 
 import io.legado.app.data.entities.RssArticle
 import io.legado.app.model.DebugLog
+import mu.KotlinLogging
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
 import org.xmlpull.v1.XmlPullParserFactory
@@ -10,6 +11,8 @@ import java.io.StringReader
 import java.util.regex.Pattern
 
 object RssParserDefault {
+
+    private val logger = KotlinLogging.logger {}
 
     private const val RSS_ITEM = "item"
     private const val RSS_ITEM_TITLE = "title"
@@ -33,15 +36,43 @@ object RssParserDefault {
     ): Pair<List<RssArticle>, String> {
         val articleList = ArrayList<RssArticle>()
         var currentArticle = RssArticle()
-        val factory = XmlPullParserFactory.newInstance(
-            """
-        org.kxml2.io.KXmlParser
-        org.kxml2.io.KXmlSerializer
-               """,
-            Thread.currentThread().contextClassLoader.javaClass
-        )
-        factory.isNamespaceAware = false
-        val xmlPullParser = factory.newPullParser()
+        /*
+         * 不用 XmlPullParserFactory。
+         *
+         * 原来写的是：
+         *   XmlPullParserFactory.newInstance("org.kxml2.io.KXmlParser ...", context)
+         *   factory.newPullParser()
+         *
+         * 在这个 Spring Boot fat jar 里，工厂内部那句
+         * `Class.forName(name, true, context.getClassLoader())` 一个都加载不到，
+         * 于是 newPullParser() 抛：
+         *   XmlPullParserException: No valid parser classes found in parameter
+         *   classNames to newInstance() that contained 'org.kxml2.io.KXmlParser ...'
+         *
+         * 结果 **RSS 订阅完全不能用**，任何 feed 都解析失败。
+         *
+         * kxml2 是本项目内置源码（src/main/java/org/kxml2），Kotlin 编译期看不到
+         * 它（只能靠反射），所以这里依次尝试几个 ClassLoader，把失败原因打到日志里，
+         * 哪个能加载就用哪个。
+         */
+        val xmlPullParser: XmlPullParser = run {
+            val loaders = listOfNotNull(
+                RssParserDefault::class.java.classLoader,
+                Thread.currentThread().contextClassLoader,
+                XmlPullParser::class.java.classLoader
+            ).distinct()
+            for (cl in loaders) {
+                try {
+                    val cls = Class.forName("org.kxml2.io.KXmlParser", true, cl)
+                    return@run cls.getDeclaredConstructor().newInstance() as XmlPullParser
+                } catch (e: Throwable) {
+                    logger.warn("加载 KXmlParser 失败（classLoader={}）：{}", cl, e.toString())
+                }
+            }
+            throw IllegalStateException(
+                "无法加载 XML 解析器 org.kxml2.io.KXmlParser，RSS 订阅不可用"
+            )
+        }
         xmlPullParser.setInput(StringReader(xml))
         var insideItem = false
         var eventType = xmlPullParser.eventType
