@@ -745,6 +745,8 @@ export default {
       showReadBar: false,
       localVoiceList: [],
       speechSpeaking: false,
+      /* 连续保存进度失败次数；满 3 次提示一次，成功后清零 */
+      progressSaveFailCount: 0,
       showSpeechConfig: true,
       ttsTypeList: [
         { name: "浏览器", value: "local" },
@@ -1923,6 +1925,19 @@ export default {
         });
       });
     },
+    /*
+     * 保存阅读进度。
+     *
+     * 翻页时不该弹提示（太吵），所以保留 silent + catch。但**不能连失败都不算**：
+     * 原来这里是
+     *     Axios.post(..., { silent: true }).catch(() => {});
+     * 服务端返回 HTTP 200 + `{"isSuccess":false,"errorMsg":"未配置书源"}`
+     * 也被当成成功 —— 实测就是这条，阅读进度整整一段时间一次都没存进服务端，
+     * 用户毫无察觉，关掉再开永远回到老位置。
+     *
+     * 现在的规则：连续失败满 3 次才提示一次，成功后清零。
+     * 偶发一次网络抖动不会打扰人，持续失败一定会被看见。
+     */
     saveBookProgress(index) {
       return Axios.post(
         this.api + "/saveBookProgress",
@@ -1933,7 +1948,33 @@ export default {
         {
           silent: true
         }
-      ).catch(() => {});
+      )
+        .then(res => {
+          if (res && res.data && res.data.isSuccess) {
+            this.progressSaveFailCount = 0;
+            return res;
+          }
+          this.noteProgressSaveFailure(
+            (res && res.data && res.data.errorMsg) || "服务端没有确认保存"
+          );
+        })
+        .catch(error => {
+          this.noteProgressSaveFailure(error);
+        });
+    },
+    noteProgressSaveFailure(reason) {
+      this.progressSaveFailCount = (this.progressSaveFailCount || 0) + 1;
+      if (this.progressSaveFailCount !== 3) return; // 只在第 3 次提示一次，之后不再刷
+      this.$retryableError(
+        "阅读进度存不上",
+        "已经连续 3 次没保存成功，关掉再开会回到老位置",
+        () => {
+          this.progressSaveFailCount = 0;
+          this.saveBookProgress();
+        }
+      );
+      // 原始原因留给排查，不在界面上给用户看 Java 异常
+      console.warn("[Reader] 保存进度失败：", reason);
     },
     toTop(interval) {
       /* 原实现非简洁模式走 jump(this.$refs.top)，而 $refs.top 是旧的
