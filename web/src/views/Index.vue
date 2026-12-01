@@ -3224,11 +3224,48 @@ export default {
     showFileManagerDialog(home, title) {
       eventBus.$emit("showFileManagerDialog", home, title);
     },
-    downloadBackupFile() {
-      const url = buildURL(this.api + "/user/downloadBackupFile", {
-        accessToken: this.$store.state.token
-      });
-      window.open(url, "__blank");
+    /*
+     * 下载整份备份。
+     *
+     * 原来是 window.open(带 accessToken 的 URL) —— 两个问题：
+     *
+     * 1) 那个 URL 会成为新标签页的地址，进而进**浏览器历史和下载记录**，
+     *    token 明文躺在里面。而这个项目所有接口的凭据都走 query，
+     *    等于每次导出都往用户机器上多写一份凭据。
+     * 2) window.open 失败是完全静默的：被弹窗拦截、后端 500、网络断，
+     *    用户都只看到「点了没反应」，没有任何提示，也没法重试。
+     *
+     * 改成 fetch + Blob 下载：
+     *   - token 只在请求里，不出现在任何用户可见/可存的 URL 中
+     *   - 失败能捕获，走可重试通知
+     */
+    async downloadBackupFile() {
+      // 注意：本项目的 $message 是 Object.assign 出来的**对象**，不是函数，
+      // 不能写 this.$message({...})（那会抛 "$message is not a function"）。
+      this.$message.info("正在打包备份…", 3000);
+      try {
+        const res = await Axios.get(this.api + "/user/downloadBackupFile", {
+          responseType: "blob",
+          timeout: 120 * 1000
+        });
+        const disposition = (res.headers && res.headers["content-disposition"]) || "";
+        const matched = /filename=([^;]+)/.exec(disposition);
+        const fileName = matched
+          ? decodeURIComponent(matched[1].replace(/"/g, "").trim())
+          : "reader-backup.zip";
+        const blob = new Blob([res.data], { type: "application/zip" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        this.$message.success("备份已开始下载");
+      } catch (error) {
+        this.$retryableError("导出备份失败", error, () => this.downloadBackupFile());
+      }
     },
     showBookmarkDialog() {
       eventBus.$emit("showBookmarkDialog");
