@@ -220,13 +220,38 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                 bookSource = getBookSourceString(context)
             }
             if (bookSource.isNullOrEmpty()) {
-                return returnData.setErrorMsg("未配置书源")
+                /*
+                 * 和 getBookContent 里那条一样的问题：书不在书架、缓存也 miss、
+                 * 请求又没带书源时，这里给的是「未配置书源」——
+                 * 但用户的 2885 个书源配得好好的，问题只是这本书查不到。
+                 */
+                return returnData.setErrorMsg(
+                    "这本书不在你的书架里，也没有可用的书源信息。" +
+                        "可以先在书架里重新搜一次，或者换一本。"
+                )
             }
-            bookInfo = WebBook(
-                bookSource,
-                appConfig.debugLog,
-                userNameSpace = userNameSpace
-            ).getBookInfo(bookUrl)
+            /*
+             * **这里原来没有 try** —— 而 getBookContent 里同一个操作（调
+             * WebBook(...).getBookInfo）是包了 try 的。同一件事两处写法不一致。
+             *
+             * 后果：源站不可达时，java.net.ConnectException / SocketTimeoutException
+             * 会一路冒到全局处理器，当成 errorMsg 原样给用户看。
+             */
+            bookInfo = try {
+                WebBook(
+                    bookSource,
+                    appConfig.debugLog,
+                    userNameSpace = userNameSpace
+                ).getBookInfo(bookUrl)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                /* 和 getBookContent 里那条一致的写法：记日志 + 一句能读的话 */
+                logger.warn("获取书籍信息失败 {}：{}", bookUrl, e.toString())
+                return returnData.setErrorMsg(
+                    "这本书的信息没取回来。可以点重试，或者先把它加入书架再打开"
+                )
+            }
             bookInfo = mergeBookCacheInfo(bookInfo)
         }
         saveBookInfoCache(arrayListOf(bookInfo!!))
