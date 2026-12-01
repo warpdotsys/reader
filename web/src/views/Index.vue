@@ -382,6 +382,16 @@
           </div>
           <button class="search-state-btn" type="button" @click="stopSearch">停止</button>
         </template>
+        <template v-else-if="searchPaused">
+          <i class="el-icon-video-pause search-state-ic"></i>
+          <div class="search-state-main">
+            <div class="search-state-title">「{{ search }}」已搜索 {{ searchBudgetSec }} 秒，先停下了</div>
+            <div class="search-state-desc">
+              一次扫完全部书源会把后端线程占满，所以分批搜；点下面从上次的位置继续
+            </div>
+          </div>
+          <button class="search-state-btn" type="button" @click="continueSearch">继续搜索</button>
+        </template>
         <template v-else>
           <i class="el-icon-search search-state-ic"></i>
           <div class="search-state-main">
@@ -1570,6 +1580,20 @@ export default {
       searchPage: 1,
       refreshLoading: false,
       searchLastIndex: -1,
+      /* 单次搜索的时间预算（秒）—— 只做安全网，不掐断正常搜索。
+         实测后端扫完 427 个源约 70 秒，而且**只在扫完时推一条 SSE**，
+         所以预算设短了会导致「停了但什么都没搜到」。180 秒远大于正常
+         耗时，只有后端真的卡死时才会触发。
+         真正的修复应该在后端：给 HttpHelper 的 OkHttpClient 加
+         callTimeout —— 它现在只有 connect/write/read = 15s，而卡住的
+         位置是 TLS 握手的 SSLSocketInputRecord.read，readTimeout 管不到
+         握手阶段，「TCP 连得上但握手不回应」的死书源会永久占住线程。
+         实测并发 24/8/4 三种设置下，完整搜一次都会让 4396 的 API 全挂
+         （静态文件仍可访问，说明是阻塞线程池被占满，不是整个进程挂）。 */
+      searchBudgetSec: 180,
+      searchBudgetTimer: null,
+      searchPaused: false,
+      searchEventSource: null,
       showBookEditButton: false,
       popExploreVisible: false,
       loadingMore: false,
@@ -1904,6 +1928,7 @@ export default {
         // 重新搜索
         this.searchLastIndex = -1;
         this.searchBookSourceListMap = {};
+        this.searchPaused = false;
       }
       /* 搜索结果渲染在 .shelf-wrapper 里，而它只在 navSection === 'shelf'
          时可见。从「搜索」面板发起搜索时 navSection 还是 'search'，
@@ -2001,6 +2026,45 @@ export default {
       }
       this.searchEventSource = null;
       this.loadingMore = false;
+      this.clearSearchBudget();
+    },
+    clearSearchBudget() {
+      if (this.searchBudgetTimer) {
+        clearTimeout(this.searchBudgetTimer);
+        this.searchBudgetTimer = null;
+      }
+    },
+    /* 后端对书源的出站请求只有 connect/write/read = 15s，没有 callTimeout；
+       而卡住的位置是 TLS 握手的 SSLSocketInputRecord.read —— readTimeout
+       管不到握手阶段。于是「TCP 连得上但握手不回应」的死书源会永久占住
+       后端线程。实测并发 24 搜一次 429 个源，线程池在 60 秒内被占满，
+       连 getBookshelf 都超时。
+       前端改不了后端的 OkHttp，能做的是给每次搜索一个时间预算：跑满就停，
+       已经扫到的结果保留，点「继续搜索」从 lastIndex 接着扫。
+       这样用户仍然能搜全部书源，只是分成几段，后端不会被一次性打穿。 */
+    startSearchBudget() {
+      this.clearSearchBudget();
+      this.searchPaused = false;
+      this.searchBudgetTimer = setTimeout(() => {
+        this.searchBudgetTimer = null;
+        if (!this.loadingMore) return;
+        this.searchPaused = true;
+        this.stopSearch();
+        this.loadingMore = false;
+        if (this.bookList.length === 0) {
+          this.$message.info(
+            "已搜 " + this.searchBudgetSec + " 秒，先停下避免后端过载；点「继续搜索」接着扫"
+          );
+        }
+      }, this.searchBudgetSec * 1000);
+    },
+    continueSearch() {
+      if (this.loadingMore) return;
+      this.searchPaused = false;
+      this.isSearchResult = true;
+      this.isExploreResult = false;
+      this.navSection = "shelf";
+      this.searchBookByEventStream(this.searchPage || 1);
     },
     searchBookByEventStream(page) {
       const tryClose = () => {
@@ -2048,8 +2112,10 @@ export default {
       this.searchEventSource = new EventSource(url, {
         withCredentials: true
       });
+      this.startSearchBudget();
       this.searchEventSource.addEventListener("error", e => {
         this.loadingMore = false;
+        this.clearSearchBudget();
         tryClose();
         try {
           if (e.data) {
@@ -2065,6 +2131,7 @@ export default {
       let oldSearchResultLength = this.searchResult.length;
       this.searchEventSource.addEventListener("end", e => {
         this.loadingMore = false;
+        this.clearSearchBudget();
         tryClose();
         try {
           let isEnd = false;
