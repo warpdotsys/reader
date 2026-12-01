@@ -1992,6 +1992,20 @@ body .el-dialog {
  * 它是 App.vue 直接挂的，不在 Index 的 scoped 树里。
  * 全局规则就得放全局。
  */
+/*
+ * 链接颜色：Element 的 `el-link--primary` 用的是它自己的 #409EFF，
+ * 白天模式白底上实测 **2.78:1** —— 远低于 4.5。项目其实已经定义了
+ * `--c-link: #185798`，只是从来没接到 el-link 上。
+ * 实测书源表格里有 25 个这样的链接（书源链接列 + 书名列）。
+ */
+.el-link.el-link--primary,
+.el-link.el-link--primary .el-link--inner,
+.el-link.el-link--primary:hover,
+.el-link.el-link--primary .el-link--inner:hover {
+  color: var(--c-link);
+  border-color: var(--c-link);
+}
+
 .el-table .el-button--text {
   padding: 4px 0;
 }
