@@ -191,6 +191,24 @@ export default {
           .bookSourceName || "未知书源"
       );
     },
+    /*
+     * 把一段来自第三方的文本转成可以安全放进 v-html 的 HTML 片段。
+     *
+     * kind 和 intro 都是从**任意书源**抓来的字符串（全站 429 个源，
+     * 任何一个被投毒或被中间人改过都算）。直接拼进模板字符串再 v-html，
+     * 等于允许书源在应用源里执行任意 JS —— 而 token 就在
+     * localStorage.api_token 里，一条 <img onerror> 就能把它发出去。
+     *
+     * 这两个字段本来就不含格式，纯转义即可。
+     */
+    escapeHtml(value) {
+      return String(value == null ? "" : value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    },
     renderBookKind(value) {
       if (!value) {
         return "";
@@ -199,7 +217,7 @@ export default {
       return kindList
         .filter(v => v)
         .map(v => {
-          return `<span>${v}</span>`;
+          return `<span>${this.escapeHtml(v)}</span>`;
         })
         .join("");
     },
@@ -207,9 +225,8 @@ export default {
       const intro = (book.intro || "暂无简介").split("\n");
       return intro
         .map(v => {
-          return `<p>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;${v.replace(
-            /^\s+/g,
-            ""
+          return `<p>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;${this.escapeHtml(
+            v.replace(/^\s+/g, "")
           )}</p>`;
         })
         .join("");
