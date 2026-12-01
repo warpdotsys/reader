@@ -161,20 +161,48 @@ abstract class RestVerticle : CoroutineVerticle() {
             it.next()
         }
         router.route().globalHandler(BodyHandler.create())
-        router.route().globalHandler(LoggerHandler.create(LoggerFormat.DEFAULT))
-        router.route("/reader3/*").globalHandler { it: RoutingContext ->
-            val rawMethod = it.request().method().name()
-            logger.info(
-                "{} {}",
-                rawMethod,
-                URLDecoder.decode(it.request().absoluteURI(), "UTF-8")
-            )
-            if (rawMethod != "PUT" && (it.fileUploads() == null || it.fileUploads().isEmpty()) &&
-                it.bodyAsString != null && it.bodyAsString.length > 0 &&
-                it.bodyAsString.length < 1000
-            ) {
-                logger.info("Request body: {}", it.bodyAsString)
+        /*
+         * 访问日志自己写，不用 LoggerHandler.create(LoggerFormat.DEFAULT)。
+         *
+         * DEFAULT 格式打的是**完整 URI，包含 query string**，而这个项目所有接口
+         * 的凭据都走 query：
+         *     /reader3/getBookshelf?accessToken=transwarp:b0594a5a...
+         *     /reader3/getUserList?accessToken=...&secureKey=**管理密码**
+         * 于是每个请求都把 accessToken 明文写进日志，调用管理接口时把管理密码
+         * 也写进去。日志会被 docker logs、备份、排障导出带走，等于凭据到处留副本。
+         *
+         * 这里改成只记 method + path（path() 天然不含 query）+ 状态码 + 耗时。
+         */
+        router.route().handler { ctx ->
+            val startedAt = System.currentTimeMillis()
+            val method = ctx.request().method().name()
+            val path = ctx.request().path()
+            ctx.response().endHandler {
+                val cost = System.currentTimeMillis() - startedAt
+                logger.info(
+                    "{} {} {} {}ms",
+                    method, path, ctx.response().statusCode, cost
+                )
             }
+            ctx.next()
+        }
+        router.route("/reader3/*").globalHandler { it: RoutingContext ->
+            /*
+             * 这里原来干了两件危险的事：
+             *
+             * 1) `URLDecoder.decode(request().absoluteURI())` —— absoluteURI 带
+             *    query string，而这个项目所有接口的凭据都走 query：
+             *        ?accessToken=transwarp:b0594a5a...
+             *        ?accessToken=...&secureKey=**管理密码**
+             *    等于每个请求都把凭据明文写进日志。
+             *
+             * 2) `logger.info("Request body: {}", it.bodyAsString)` —— 明文打印
+             *    请求体，而登录和建用户传的就是 {"username":..., "password":...}。
+             *    **密码直接落盘。**
+             *
+             * 日志会进 docker logs、备份、排障导出，凭据在里面留无数副本。
+             * 现在这里什么都不记，访问日志由上面那段只记 method + path。
+             */
             it.next()
         }
         router.get("/health").globalHandler {
