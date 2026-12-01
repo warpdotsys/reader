@@ -1,4 +1,4 @@
-import { defineComponent, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
+import { defineComponent, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
 
 // 虚拟滚动列表
 //
@@ -200,11 +200,75 @@ const VirtList = defineComponent({
       };
     };
 
+    /*
+     * start 原来只在 onMounted 里读一次。但很多场景是「组件先挂载、
+     * 数据后到」——比如阅读器的目录面板，挂载时目录还在请求中，
+     * start 算出来是 0，于是 3099 章的书打开目录永远停在第一章。
+     *
+     * 改成：数据到位的那一刻，如果指定了 start 且还没定位过，就定位一次。
+     * 用 startApplied 保证只做一次 —— 后面用户自己滚、或者切换正倒序，
+     * 都不会被强行拉回去。
+     */
+    let startApplied = false;
+    /*
+     * start 本身也可能是「后到」的：目录面板挂载时 readingBook.index 还是 0，
+     * 等书的信息到位后 start 才变成真正的章节号。只监听 list.length 抓不到
+     * 这种变化，所以再单独盯一下 start。
+     */
+    /*
+     * 注意顺序：必须先 updateRange() 把内层撑到全量高度（minHeight），
+     * 再设 scrollTop。否则内层高度还是 0，scrollTop 会被浏览器夹到 0，
+     * 看起来就像「定位没生效」。
+     */
+    const applyStart = val => {
+      nextTick(() => {
+        const client = clientRefEl.value;
+        /*
+         * 容器还没显示出来（clientHeight 为 0）时不要标记「已定位」。
+         * 典型场景：阅读器的目录面板挂在 el-popover 里，组件先挂载、
+         * 面板此时是隐藏的 —— 这时候设 scrollTop 会被浏览器夹成 0，
+         * 而一旦标记了 startApplied，就再也不会重试，用户永远停在第 1 章。
+         *
+         * 现在改成：没显示就什么都不做，等下一次 start / list 变化再试；
+         * 真正显示了才标记。
+         */
+        if (!client || !client.clientHeight) {
+          return;
+        }
+        startApplied = true;
+        updateRange();
+        nextTick(() => {
+          scrollToIndex(val);
+          /*
+           * 再往上退一行。getOffset 用的是「估算尺寸」（sizesMap 还没填完时
+           * 一律按 minSize 算），定位会略微超过目标，实测当前章会正好卡在
+           * 可视区上沿上方 9px。退一行既保证它完整可见，也给它上面留一点上下文。
+           */
+          nextTick(() => {
+            const el = clientRefEl.value;
+            if (el) {
+              el.scrollTop = Math.max(0, el.scrollTop - props.minSize);
+            }
+          });
+        });
+      });
+    };
+    watch(
+      () => props.start,
+      val => {
+        if (val && props.list.length && !startApplied) {
+          applyStart(val);
+        }
+      }
+    );
     watch(
       () => props.list.length,
       () => {
         if (props.list.length <= 0) {
           reset();
+          startApplied = false;
+        } else if (props.start && !startApplied) {
+          applyStart(props.start);
         } else {
           updateRange();
         }
@@ -218,7 +282,17 @@ const VirtList = defineComponent({
         client.addEventListener("scroll", updateRange);
       }
       if (typeof ResizeObserver !== "undefined") {
-        resizeObserver = new ResizeObserver(() => updateRange());
+        /*
+         * 容器从隐藏变为可见（高度 0 → 300）时，补一次 start 定位。
+         * 目录面板挂在 el-popover 里，挂载时是隐藏的，applyStart 会主动跳过；
+         * 等用户点开面板，这里就是唯一能知道「现在能滚了」的时点。
+         */
+        resizeObserver = new ResizeObserver(() => {
+          updateRange();
+          if (props.start && !startApplied && clientRefEl.value && clientRefEl.value.clientHeight) {
+            applyStart(props.start);
+          }
+        });
         if (client) {
           resizeObserver.observe(client);
         }

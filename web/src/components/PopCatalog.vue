@@ -49,7 +49,8 @@
       :class="{ night: $store.getters.isNight, day: !$store.getters.isNight, expand: expand }"
     >
       <div class="cata">
-        <VirtList :item-key="'index'" :list="cataList" :min-size="30" item-class="log">
+        <!-- start 让目录打开时就落在当前章，而不是永远从第 1 章开始 -->
+        <VirtList ref="cataVirt" :item-key="'index'" :list="cataList" :min-size="30" item-class="log" :start="startIndex">
           <template slot-scope="{ itemData: note, index }">
             <div :class="{ selected: isSelected(index) }" @click="gotoChapter(note)">
               <div
@@ -90,12 +91,34 @@ export default {
     };
   },
   props: ["visible"],
+  watch: {
+    /* `start` 只在 VirtList 挂载那一刻读一次，而这个面板是提前挂载的
+       （挂载时目录往往还没加载，start 算出来是 0），所以打开时要再定位一次。
+       不定位的话，3099 章的书打开目录永远停在第 1 章。 */
+    visible(isVisible) {
+      if (!isVisible) return;
+      this.$nextTick(() => {
+        const virt = this.$refs.cataVirt;
+        if (virt && typeof virt.scrollToIndex === "function" && this.cataList.length) {
+          virt.scrollToIndex(this.startIndex);
+        }
+      });
+    }
+  },
   computed: {
     book() {
       return this.$store.getters.readingBook;
     },
     index() {
       return this.$store.getters.readingBook.index;
+    },
+    /* cataList 正序时当前章就是 index；倒序时位置要翻过来。
+       虚拟列表只认「列表里的第几项」，所以这里给它换算好。 */
+    startIndex() {
+      const total = this.catalog.length;
+      const idx = Number(this.index) || 0;
+      if (!total) return 0;
+      return this.asc ? Math.min(idx, total - 1) : Math.max(total - 1 - idx, 0);
     },
     catalog() {
       return this.$store.getters.readingBook.catalog || [];
@@ -397,7 +420,21 @@ export default {
 
   .data-wrapper {
     height: 300px;
-    overflow: auto;
+    /*
+     * 滚动交给里面的 VirtList 自己。
+     *
+     * 原来这里是 overflow: auto，而 VirtList 的根节点是
+     * `width:100%; height:100%; overflow:auto` —— 它的父级 .cata 没有确定
+     * 高度，于是 height:100% 退化成 auto，VirtList 撑到 92970px（全量高度），
+     * 自己滚不动、也永远算不出可视范围，**把 3099 章一次性全渲染出来**。
+     *
+     * 实测：打开目录一次渲染 3099 条，DOM 从 1999 涨到 11281，
+     *       一个长任务 1714ms。
+     *
+     * 把滚动收回给 VirtList（外层 overflow:hidden + .cata 给满高度）之后，
+     * 它才真的在虚拟化。
+     */
+    overflow: hidden;
 
     &.expand {
       height: 85vh;
@@ -405,10 +442,9 @@ export default {
 
 
     .cata {
-      display: flex;
-      flex-direction: row;
-      flex-wrap: wrap;
-      justify-content: space-between;
+      height: 100%;
+      /* 里面只有一个 VirtList，display:flex 没有意义，还挡着 height:100% 生效 */
+      display: block;
 
       .cached {
         color: var(--c-text);
