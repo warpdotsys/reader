@@ -2391,7 +2391,9 @@ export default {
           let isEnd = false;
           if (e.data) {
             const result = JSON.parse(e.data);
-            if (result && result.lastIndex) {
+            /* lastIndex 可能是 0，不能写成 `if (result.lastIndex)` —— 0 是 falsy，
+               那样第一个包的进度永远不更新 */
+            if (result && typeof result.lastIndex === "number") {
               this.searchLastIndex = result.lastIndex;
             }
             if (result && result.isEnd) {
@@ -2420,7 +2422,9 @@ export default {
         try {
           if (e.data) {
             const result = JSON.parse(e.data);
-            if (result && result.lastIndex) {
+            /* lastIndex 可能是 0，不能写成 `if (result.lastIndex)` —— 0 是 falsy，
+               那样第一个包的进度永远不更新 */
+            if (result && typeof result.lastIndex === "number") {
               this.searchLastIndex = result.lastIndex;
             }
             if (result.data && result.data.length) {

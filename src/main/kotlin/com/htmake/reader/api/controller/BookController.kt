@@ -1034,6 +1034,8 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             requestJob?.cancel()
         }
         var resultList = arrayListOf<SearchBook>()
+        /* 进度包节流用：上次写包的时间 */
+        var lastProgressAt = 0L
         val book = Book()
         book.name = key
         var maxSize = urlMap.size
@@ -1078,12 +1080,34 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                 resultList.add(searchBook)
                 loopResult.add(searchBook)
             }
+            /*
+             * 只有「搜到东西」才写 chunk —— 空结果的源什么都不发。
+             *
+             * 后果：冷门词（几乎没结果）时，前端在第一次命中之前收不到任何包，
+             * `lastIndex` 不前进，界面上的「已扫描 N/总数」一直是 0。
+             * 实测搜一个查不到的词：**首块 7257ms**，用户盯着「正在搜索」7 秒。
+             *
+             * 这里加一个节流的进度包：每个源跑完都检查一次，但最多 400ms 写一条，
+             * 避免 2885 个源写 2885 个包。`data` 是空数组，前端已经能正确处理
+             * （只更新 lastIndex、不追加书）。
+             */
             if (loopResult.isNotEmpty()) {
                 response.write(
                     "data: " + jsonEncode(
                         mapOf("lastIndex" to lastIndex, "data" to loopResult), false
                     ) + "\n\n"
                 )
+                lastProgressAt = System.currentTimeMillis()
+            } else {
+                val now = System.currentTimeMillis()
+                if (now - lastProgressAt >= 400) {
+                    lastProgressAt = now
+                    response.write(
+                        "data: " + jsonEncode(
+                            mapOf("lastIndex" to lastIndex, "data" to emptyList<SearchBook>()), false
+                        ) + "\n\n"
+                    )
+                }
             }
         }
         response.write("event: end\n")
