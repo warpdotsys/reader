@@ -2396,15 +2396,73 @@ export default {
       });
     },
     searchBookManual() {
-      this.$prompt("请输入书籍链接", "提示", {
-        confirmButtonText: "确定",
+      /*
+       * 按钮上写的是「精确搜书 —— 只在这个书源里按书名精确匹配」，
+       * 但原来弹的是「请输入书籍链接」，还强制 http(s) 格式。
+       *
+       * 而下面紧挨着就有一个「手动加书 —— 自己填书名和目录地址」。
+       * 两个入口干同一件事，上面那个的文案完全是骗人的。
+       *
+       * 改成真的按书名搜：在这个书源里搜一遍，再把书名完全一致的挑出来。
+       */
+      if (!this.searchConfig.bookSourceUrl) {
+        this.$message.error("请先选择一个书源");
+        return;
+      }
+      this.$prompt("在这个书源里按书名精确匹配，输入书名：", "精确搜书", {
+        confirmButtonText: "搜索",
         cancelButtonText: "取消",
         inputValue: this.search,
-        inputPattern: /^(http|https):\/\/.+$/,
-        inputErrorMessage: "url 形式不正确"
+        inputValidator: v => !!(v && String(v).trim()) || "书名不能为空"
       })
-        .then(({ value }) => this.searchBookDirectly(value))
+        .then(({ value }) => {
+          const key = String(value).trim();
+          this.search = key;
+          this.searchConfig.searchType = "single";
+          this.searchBookExact(key);
+        })
         .catch(() => {});
+    },
+    searchBookExact(key) {
+      this.isSearchResult = true;
+      this.isExploreResult = false;
+      this.navSection = "shelf";
+      this.searchResult = [];
+      this.loadingMore = true;
+      Axios.post(
+        this.api + "/searchBook",
+        {
+          key: key,
+          bookSourceUrl: this.searchConfig.bookSourceUrl,
+          page: 1
+        },
+        { timeout: 30000 }
+      ).then(
+        res => {
+          this.loadingMore = false;
+          if (!res.data.isSuccess) {
+            return;
+          }
+          const list = res.data.data || [];
+          const exact = list.filter(v => (v.name || "").trim() === key);
+          if (exact.length) {
+            this.searchResult = exact;
+          } else if (list.length) {
+            this.searchResult = list;
+            this.$message.warning(
+              "没有书名完全一致的，下面是包含「" + key + "」的结果"
+            );
+          } else {
+            this.$message.error("这个书源里没有搜到「" + key + "」");
+          }
+        },
+        error => {
+          this.loadingMore = false;
+          this.$retryableError("精确搜书失败", error, () =>
+            this.searchBookExact(key)
+          );
+        }
+      );
     },
     searchBookDirectly(url) {
       this.isSearchResult = true;
@@ -4998,6 +5056,16 @@ export default {
 
 .row:first-child {
   border-top: 0;
+}
+
+/* Element 的 el-popover 会把触发它的元素单独包进
+   <span class="el-popover__reference-wrapper">，于是那一行成了
+   **另一个容器的第一个孩子**，被上面那条去边框规则命中。
+
+   实测：「探索书源」的 border-top 变成 `0px none`，和「书源管理」粘成一整块，
+   下面「导入书源」起又都有分割线 —— 视觉上就是中间那条线凭空消失了。 */
+.el-popover__reference-wrapper > .row:first-child {
+  border-top: 1px solid var(--c-border-soft);
 }
 
 .row-act {
