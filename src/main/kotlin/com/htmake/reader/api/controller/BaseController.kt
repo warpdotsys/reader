@@ -347,6 +347,7 @@ open class BaseController(override val coroutineContext: CoroutineContext) : Cor
                 } while (++coroutineCount < concurrentCount && lastIndex < endIndex)
             }
             val resultList = arrayListOf<Any?>()
+            var stallSince = System.currentTimeMillis()
             while (resultList.size <= 0) {
                 /*
                  * 没有任何待完成的 deferred 了，就不要再等。
@@ -365,6 +366,24 @@ open class BaseController(override val coroutineContext: CoroutineContext) : Cor
                 if (deferredList.isEmpty()) {
                     break
                 }
+                /*
+                 * 还有一个洞：只要有任何一个 deferred **永远不完成**（比如某本书
+                 * 的章节解析卡在网络上），这个内层循环就会一直转下去 —— 虽然
+                 * delay(10) 不烧 CPU，但调用方协程永不返回。getBookshelf 正是用
+                 * 这个函数遍历 169 本书，一本书卡住就等于整个书架打不开。
+                 *
+                 * 加一个停滞超时：30 秒没有任何新结果就放弃等待，取消剩余任务，
+                 * 把已经拿到的结果交出去。宁可少几本书，也不能让接口永远不返回。
+                 */
+                if (System.currentTimeMillis() - stallSince > 30_000) {
+                    logger.warn {
+                        "limitConcurrent 停滞 30 秒无新结果，放弃剩余 " +
+                            deferredList.size + " 个任务"
+                    }
+                    deferredList.forEach { it.cancel() }
+                    deferredList.clear()
+                    break
+                }
                 delay(10)
                 val stillDeferredList = arrayListOf<Deferred<Any?>>()
                 for (i in deferredList.indices) {
@@ -373,6 +392,7 @@ open class BaseController(override val coroutineContext: CoroutineContext) : Cor
                         if (deferred.isCompleted) {
                             resultCount++
                             resultList.add(deferred.getCompleted())
+                            stallSince = System.currentTimeMillis()
                             continue
                         }
                         if (!deferred.isCancelled) {
