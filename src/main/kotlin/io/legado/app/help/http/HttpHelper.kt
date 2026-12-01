@@ -31,6 +31,20 @@ val okHttpClient: OkHttpClient by lazy {
         .connectTimeout(15, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
+        /*
+         * 加 callTimeout —— 原来只有 connect/write/read 三个 15 秒。
+         *
+         * connectTimeout 只管 TCP 建连，readTimeout(SO_TIMEOUT) 管不到 TLS
+         * 握手阶段；于是「TCP 连得上、但 TLS 握手不回应」的死书源会让
+         * SSLSocketInputRecord.read 永久阻塞。实测一次全源搜索（429 个源）
+         * 之后，后端堆了 30+ 个卡在 SSL 握手的线程且永不归还，阻塞线程池
+         * 被占满，reader3 下的所有接口全部超时（静态文件仍可访问，说明事件循环还活着）。
+         *
+         * callTimeout 覆盖整个调用的全过程：DNS、TCP、TLS 握手、发请求、
+         * 读响应体。任何一段卡住都会在 20 秒时被中断，线程得以回收。
+         * 取 20 秒：略高于上面三个 15 秒，正常偏慢的源不会被误杀。
+         */
+        .callTimeout(20, TimeUnit.SECONDS)
         .sslSocketFactory(SSLHelper.unsafeSSLSocketFactory, SSLHelper.unsafeTrustManager)
         .retryOnConnectionFailure(true)
         .hostnameVerifier(SSLHelper.unsafeHostnameVerifier)

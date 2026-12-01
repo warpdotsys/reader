@@ -15,15 +15,52 @@ import io.vertx.ext.web.handler.LoggerHandler
 import io.vertx.ext.web.handler.SessionHandler
 import io.vertx.ext.web.sstore.LocalSessionStore
 import io.vertx.kotlin.coroutines.CoroutineVerticle
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.slf4j.MDCContext
 import mu.KLogger
 import mu.KotlinLogging
 import java.net.URLDecoder
+import java.util.concurrent.Executors
 
 private val logger: KLogger = KotlinLogging.logger { }
+
+/**
+ * API 请求处理专用的调度器。
+ *
+ * 原来所有 handler 都跑在 Dispatchers.IO 上，而 OkHttpUtils 里每个外呼
+ * （书源请求、封面抓取等）也跑在同一个 Dispatchers.IO 上 —— 那个池默认
+ * 只有 max(64, CPU) 个线程，且是**共享**的。
+ *
+ * 后果：一次全源搜索会同时在 IO 池里挂起几百个外呼协程，池被占满之后，
+ * 后续每一个 API 请求的 launch(Dispatchers.IO) 就只能无限排队。实测表现是
+ * 「静态文件仍返回 200，但 reader3 下所有接口全部超时；事件循环空闲、
+ * 没有任何 BLOCKED 线程」—— 不是线程死锁，是调度器被同类任务饿死。
+ *
+ * 给 handler 单独一个池，外呼再猛也饿不到 API。
+ */
+private val apiDispatcher = Executors.newFixedThreadPool(
+    64
+) { runnable ->
+    Thread(runnable, "api-handler").apply { isDaemon = true }
+}.asCoroutineDispatcher()
+
+/**
+ * handler 专用 scope。
+ *
+ * 之前 handler 是 `launch(...)` 直接挂在 CoroutineVerticle 自己的 scope 上。
+ * 结构化并发下，**任何一个子协程抛异常都会取消整个 scope** —— 搜索过程中
+ * 只要有一个异常逃出来，verticle 的 scope 就被 cancel，此后所有
+ * launch 都变成空操作：连接照样被接受、日志照样打印，但 handler 永远
+ * 不会被调度（实测 64 个 handler 线程全部 idle 在 LinkedBlockingQueue.take）。
+ *
+ * 用 SupervisorJob 隔离：单个请求失败只影响它自己。
+ */
+private val apiScope = CoroutineScope(SupervisorJob() + apiDispatcher)
 
 abstract class RestVerticle : CoroutineVerticle() {
 
@@ -213,7 +250,7 @@ abstract class RestVerticle : CoroutineVerticle() {
                 logger.info("客户端已断开链接，终止运行")
                 job?.cancel()
             }
-            job = launch(MDCContext() + Dispatchers.IO) {
+            job = apiScope.launch(MDCContext()) {
                 try {
                     ctx.success(fn(ctx))
                 } catch (e: Exception) {
@@ -230,7 +267,7 @@ abstract class RestVerticle : CoroutineVerticle() {
                 logger.info("客户端已断开链接，终止运行")
                 job?.cancel()
             }
-            job = launch(MDCContext() + Dispatchers.IO) {
+            job = apiScope.launch(MDCContext()) {
                 try {
                     fn(ctx)
                 } catch (e: Exception) {

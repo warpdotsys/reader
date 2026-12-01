@@ -291,6 +291,23 @@ open class BaseController(override val coroutineContext: CoroutineContext) : Cor
             }
             val resultList = arrayListOf<Any?>()
             while (resultList.size <= 0) {
+                /*
+                 * 没有任何待完成的 deferred 了，就不要再等。
+                 *
+                 * 原来这里没有出口：只有当某个 deferred **完成**时才会跳出。
+                 * 如果剩下的 deferred 全部被取消（比如上游协程被取消、或书源
+                 * 请求被中断），它们会被 continue 掉、不进 stillDeferredList，
+                 * 于是 deferredList 被清空、resultList 永远是 0 —— 这里就变成
+                 * 一个每 10 毫秒转一圈的死循环，调用方协程永久挂起。
+                 *
+                 * 实测后果：搜过一次书之后 getBookshelf 就再也不返回（它正是用
+                 * limitConcurrent 遍历书架），而 getSystemInfo / getBookSources
+                 * 这些不走这个函数的接口一切正常 —— 看起来像「后端挂了」，
+                 * 其实是这一个函数卡住了。
+                 */
+                if (deferredList.isEmpty()) {
+                    break
+                }
                 delay(10)
                 val stillDeferredList = arrayListOf<Deferred<Any?>>()
                 for (i in deferredList.indices) {
