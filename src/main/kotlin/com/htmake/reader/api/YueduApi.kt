@@ -640,6 +640,22 @@ open class YueduApi : RestVerticle() {
                 "读取数据时出错了。可以点重试"
             is NoSuchElementException, is IndexOutOfBoundsException ->
                 "要的数据不在这里（可能是书源规则变了）"
+            /*
+             * 数据文件本身坏了（JSON 解不开）。
+             *
+             * 这种情况**重试是没用的** —— 原来它会落到兜底分支说「可以点重试」，
+             * 用户会一直点，一辈子点不好。
+             *
+             * 实测：把 bookshelf.json 写成非法 JSON 之后，getBookshelf 返回
+             * 「服务器处理这个请求时出错了（DecodeException）。可以点重试」，
+             * 而书架上 168 本书全部打不开 —— 用户完全不知道该怎么办。
+             *
+             * 同目录下其实有 saveStorage 留下的 .backup.json（实测存在且完整），
+             * 那是恢复的入口，必须告诉他。
+             */
+            is io.vertx.core.json.DecodeException, is com.fasterxml.jackson.core.JsonParseException ->
+                "本地数据文件损坏了，重试不会好。可以先用同目录下的 .backup.json 恢复，" +
+                    "或者用对应的「恢复默认」按钮重置这一项"
             is IllegalArgumentException, is IllegalStateException -> {
                 // 这两类常被业务代码用来表达「参数不对」——message 通常就是人话
                 val m = e.message?.takeIf { it.isNotBlank() && !it.startsWith("java.") }
