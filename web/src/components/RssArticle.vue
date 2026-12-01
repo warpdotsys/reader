@@ -84,12 +84,37 @@ export default {
         "<body>" + String(raw == null ? "" : raw) + "</body>",
         "text/html"
       );
+      /*
+       * 真正危险、必须整棵删掉的标签。
+       *
+       * 其余「不在白名单但也没什么危害」的标签（abbr / small / mark / time …）
+       * 要**拆掉标签保留文字**，不能整棵删。
+       *
+       * 原来一律 el.remove()，实测：阮一峰那篇周刊里
+       *     <abbr title="Application Programming Interface">API</abbr>
+       * 里的「API」两个字直接从正文消失了。真实文章用到的标签里
+       * ABBR 正好不在白名单（其它 A/DIV/H2/H3/IMG/LI/P/STRONG/UL 都在）。
+       */
+      const DANGEROUS = new Set([
+        "SCRIPT","STYLE","IFRAME","FRAME","FRAMESET","OBJECT","EMBED","APPLET",
+        "FORM","INPUT","BUTTON","SELECT","TEXTAREA","OPTION","LABEL",
+        "LINK","META","BASE","SVG","MATH","TEMPLATE","NOSCRIPT"
+      ]);
       const walk = (node) => {
         const children = Array.from(node.children || []);
         for (const el of children) {
           const tag = el.tagName;
           if (!ALLOWED.has(tag)) {
-            el.remove();
+            if (DANGEROUS.has(tag)) {
+              el.remove();
+              continue;
+            }
+            // 无害但不在白名单：拆标签，保留子节点（连文字一起留着）
+            const parent = el.parentNode;
+            if (parent) {
+              while (el.firstChild) parent.insertBefore(el.firstChild, el);
+              parent.removeChild(el);
+            }
             continue;
           }
           for (const attr of Array.from(el.attributes)) {
@@ -119,20 +144,19 @@ export default {
     cancel() {
       this.$emit("setShow", false);
     },
+    /*
+     * 这个函数原来会用 `new Function(scriptText)()` **执行正文里的 <script>**。
+     *
+     * RSS 正文是第三方 feed 给的，执行它的脚本等于把 XSS 防护整个作废 ——
+     * 只要 sanitizeHtml 有任何一处漏掉（或者将来有人往白名单里加了个能带脚本
+     * 的标签），这里就会立刻把它跑起来。
+     *
+     * 实测 sanize 之后正文里确实一条 script 都不剩，所以它一直是空转的死代码；
+     * 但它没有任何正当用途，留着就是一颗定时炸弹。删除，保留方法名为空实现
+     * 以免还有别处引用报错。
+     */
     runScript() {
-      try {
-        const scriptList = this.$refs.rssArticleContentRef.querySelectorAll(
-          "script"
-        );
-        if (scriptList.length) {
-          for (let i = 0; i < scriptList.length; i++) {
-            const scriptText = scriptList[i].innerText;
-            new Function(scriptText)();
-          }
-        }
-      } catch (error) {
-        this.$message.error("执行脚本出错: " + error);
-      }
+      // 有意留空：不再执行 RSS 正文里的任何脚本。
     },
     rssArticleClickHandler(e) {
       if (

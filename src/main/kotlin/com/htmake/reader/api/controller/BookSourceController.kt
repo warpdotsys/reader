@@ -187,7 +187,7 @@ class BookSourceController(coroutineContext: CoroutineContext) : BaseController(
         checkAuth(context)
         var bookSourceUrl: String
         if (context.request().method() == HttpMethod.POST) {
-            bookSourceUrl = context.bodyAsJson.getString("bookSourceUrl")
+            bookSourceUrl = context.bodyAsJson.getString("bookSourceUrl") ?: ""
         } else {
             bookSourceUrl = context.queryParam("bookSourceUrl").firstOrNull() ?: ""
         }
@@ -313,7 +313,7 @@ class BookSourceController(coroutineContext: CoroutineContext) : BaseController(
         if (!checkManagerAuth(context)) {
             return returnData.setData("NEED_SECURE_KEY").setErrorMsg("请输入管理密码")
         }
-        val username = context.bodyAsJson.getString("username")
+        val username = context.bodyAsJson.getString("username") ?: ""
         val bookSourceList = asJsonArray(getUserStorage(username, "bookSource"))
             ?: return returnData.setErrorMsg("用户书源不存在")
         saveUserStorage("default", "bookSource", bookSourceList.list)

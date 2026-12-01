@@ -178,7 +178,7 @@ class LicenseController(coroutineContext: CoroutineContext) : BaseController(cor
         val returnData = ReturnData()
         var host: String
         if (context.request().method() == HttpMethod.POST) {
-            host = context.bodyAsJson.getString("host")
+            host = context.bodyAsJson.getString("host") ?: ""
         } else {
             host = context.queryParam("host").firstOrNull() ?: ""
         }
@@ -253,7 +253,7 @@ class LicenseController(coroutineContext: CoroutineContext) : BaseController(cor
         val returnData = ReturnData()
         var id: String
         if (context.request().method() == HttpMethod.POST) {
-            id = context.bodyAsJson.getString("id")
+            id = context.bodyAsJson.getString("id") ?: ""
         } else {
             id = context.queryParam("id").firstOrNull() ?: ""
         }

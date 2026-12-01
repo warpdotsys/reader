@@ -371,7 +371,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         }
         var bookUrl: String
         if (context.request().method() == HttpMethod.POST) {
-            bookUrl = context.bodyAsJson.getString("bookUrl")
+            bookUrl = context.bodyAsJson.getString("bookUrl") ?: ""
         } else {
             bookUrl = context.queryParam("bookUrl").firstOrNull() ?: ""
         }
@@ -764,7 +764,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         var page: Int
         var ruleFindUrl: String
         if (context.request().method() == HttpMethod.POST) {
-            ruleFindUrl = context.bodyAsJson.getString("ruleFindUrl")
+            ruleFindUrl = context.bodyAsJson.getString("ruleFindUrl") ?: ""
             page = context.bodyAsJson.getInteger("page", 1)
         } else {
             ruleFindUrl = context.queryParam("ruleFindUrl").firstOrNull() ?: ""
@@ -811,7 +811,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         var key: String
         var page: Int
         if (context.request().method() == HttpMethod.POST) {
-            key = context.bodyAsJson.getString("key")
+            key = context.bodyAsJson.getString("key") ?: ""
             page = context.bodyAsJson.getInteger("page", 1)
         } else {
             key = context.queryParam("key").firstOrNull() ?: ""
@@ -1073,7 +1073,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         val searchSize = Ref.IntRef()
         val bookSourceGroup = Ref.ObjectRef<String>()
         if (context.request().method() == HttpMethod.POST) {
-            bookUrl = context.bodyAsJson.getString("url")
+            bookUrl = context.bodyAsJson.getString("url") ?: ""
             lastIndex.element = context.bodyAsJson.getInteger("lastIndex", -1)
             searchSize.element = context.bodyAsJson.getInteger("searchSize", 5)
             bookSourceGroup.element = context.bodyAsJson.getString("bookSourceGroup", "")
@@ -1185,7 +1185,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         val bookSourceGroup = Ref.ObjectRef<String>()
         var refresh = 0
         if (context.request().method() == HttpMethod.POST) {
-            bookUrl = context.bodyAsJson.getString("url")
+            bookUrl = context.bodyAsJson.getString("url") ?: ""
             lastIndex.element = context.bodyAsJson.getInteger("lastIndex", -1)
             searchSize.element = context.bodyAsJson.getInteger("searchSize", 30)
             bookSourceGroup.element = context.bodyAsJson.getString("bookSourceGroup", "")
@@ -1387,7 +1387,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         var bookUrl: String
         var refresh = 0
         if (context.request().method() == HttpMethod.POST) {
-            bookUrl = context.bodyAsJson.getString("url")
+            bookUrl = context.bodyAsJson.getString("url") ?: ""
             refresh = context.bodyAsJson.getInteger("refresh", 0)
         } else {
             bookUrl = context.queryParam("url").firstOrNull() ?: ""
@@ -1469,7 +1469,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         }
         var url: String
         if (context.request().method() == HttpMethod.POST) {
-            url = context.bodyAsJson.getString("url")
+            url = context.bodyAsJson.getString("url") ?: ""
         } else {
             url = context.queryParam("url").firstOrNull() ?: ""
         }
@@ -1725,9 +1725,9 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         var newBookUrl: String
         var bookSourceUrl: String
         if (context.request().method() == HttpMethod.POST) {
-            bookUrl = context.bodyAsJson.getString("bookUrl")
-            newBookUrl = context.bodyAsJson.getString("newUrl")
-            bookSourceUrl = context.bodyAsJson.getString("bookSourceUrl")
+            bookUrl = context.bodyAsJson.getString("bookUrl") ?: ""
+            newBookUrl = context.bodyAsJson.getString("newUrl") ?: ""
+            bookSourceUrl = context.bodyAsJson.getString("bookSourceUrl") ?: ""
         } else {
             bookUrl = context.queryParam("bookUrl").firstOrNull() ?: ""
             newBookUrl = context.queryParam("newUrl").firstOrNull() ?: ""
@@ -1818,7 +1818,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         var bookUrl: String
         val pdfImageWidth = Ref.FloatRef()
         if (context.request().method() == HttpMethod.POST) {
-            bookUrl = context.bodyAsJson.getString("bookUrl")
+            bookUrl = context.bodyAsJson.getString("bookUrl") ?: ""
             pdfImageWidth.element = context.bodyAsJson.getFloat("pdfImageWidth", 0f)
         } else {
             bookUrl = context.queryParam("bookUrl").firstOrNull() ?: ""
@@ -1851,7 +1851,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         var bookUrl: String
         val groupId = Ref.LongRef()
         if (context.request().method() == HttpMethod.POST) {
-            bookUrl = context.bodyAsJson.getString("bookUrl")
+            bookUrl = context.bodyAsJson.getString("bookUrl") ?: ""
             groupId.element = context.bodyAsJson.getLong("groupId", 0)
         } else {
             bookUrl = context.queryParam("bookUrl").firstOrNull() ?: ""
