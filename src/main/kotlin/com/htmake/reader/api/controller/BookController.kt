@@ -2763,8 +2763,21 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                     successCount.element++
                     cachedChapterContentSet.element.add(chapterIndex)
                 } catch (e: Exception) {
-                    isEnd.element = true
+                    /*
+                     * 一章失败只记一笔，**不能**当成「停止」。
+                     *
+                     * 原来这里是 `isEnd.element = true` —— 而 isEnd 是「客户端断开、
+                     * 该停下来」的标志。两个语义混在一个变量上，后果是：
+                     *
+                     *   1. 只要有一章失败，末尾 `if (!isEnd.element)` 就不成立，
+                     *      前端永远收不到 `event: end` —— 缓存跑完了也不提示「完成」
+                     *   2. needContinue 改成每轮检查之后（本轮改动），一章失败会
+                     *      直接中断后面所有章节的缓存
+                     *
+                     * 失败就是失败：failedCount++，接着跑下一章。
+                     */
                     failedCount.element++
+                    logger.warn("缓存章节失败 index={}：{}", chapterIndex, e.toString())
                 }
             }
             chapterIndex
@@ -2778,6 +2791,17 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                     "failedCount" to failedCount.element
                 )
                 response.write("data: " + jsonEncode(result, false) + "\n\n")
+                /*
+                 * 必须 flush。
+                 *
+                 * 实测：这本书 3099 章、后端跑了 139 批、每批都 write 了一条进度，
+                 * 但客户端**一条都没收到** —— 全部堵到 response.end() 才一次性到达
+                 * （收到 3 行，时间戳都是 +25.73s）。
+                 *
+                 * 前端 `message` 监听本来是拿 cachedCount 更新缓存进度的，
+                 * 因为收不到，用户在整段缓存期间只看到一个「缓存中」的转圈，
+                 * 不知道走了多少、还要多久。
+                 */
                 logger.info("Loop: {} list.size: {} result: {}", loopCount, list.size, result)
                 true
             }

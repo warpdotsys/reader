@@ -414,6 +414,27 @@ open class BaseController(override val coroutineContext: CoroutineContext) : Cor
                     loopCount, coroutineCount, lastIndex, endIndex, costTime, deferredList.size
                 )
             }
+            /*
+             * 每一轮都要回调 needContinue —— 不能只在最后调一次。
+             *
+             * 原来这里只有末尾那一次调用。实测：缓存一本 3099 章的书，后端跑了
+             * 128 轮、每轮都有进度，但 needContinue 只在结束时被调用 **1 次**
+             * （日志里 `Loop: 128 list.size: 24 result: {cachedCount=3099…}`，
+             * 三个请求三条，都是一次性带着最终值）。
+             *
+             * 后果是调用方写的进度推送（cacheBookSSE 里那条 `data: {cachedCount}`
+             * 响应、前端 `message` 监听）永远不会中途触发 —— 用户在整个缓存期间
+             * 只看到一个转圈，不知道走了多少、还要多久。
+             *
+             * 返回值本来就叫 needContinue：false 表示调用方不想再继续了
+             * （客户端断开、结果够了）。既然给了这个信号，就该每轮都给。
+             */
+            if (!needContinue(resultList, loopCount)) {
+                // 调用方要求停止：取消还没跑完的，把已拿到的结果交出去
+                deferredList.forEach { it.cancel() }
+                deferredList.clear()
+                break
+            }
             if (lastIndex < endIndex - 1) {
                 continue
             }
@@ -424,7 +445,6 @@ open class BaseController(override val coroutineContext: CoroutineContext) : Cor
                 }
             }
             deferredList.clear()
-            needContinue(resultList, loopCount)
             break
         }
     }
