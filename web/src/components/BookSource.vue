@@ -65,12 +65,29 @@
         expand: expand
       }"
     >
-      <div class="source-list">
+      <!--
+        和「切换书籍」同一个病：.source-item 是裸 <div @click>，
+        tabindex / role 都是 null，内部也没有可聚焦元素 —— 实测 85 个
+        cursor:pointer 里 74 个 Tab 到不了。
+
+        同样按 listbox 做，不给每一条加 tabindex。
+      -->
+      <div
+        class="source-list"
+        role="listbox"
+        tabindex="0"
+        aria-label="换源"
+        :aria-activedescendant="kbdIndex >= 0 ? 'source-opt-' + kbdIndex : null"
+        @keydown="onSourceKeydown"
+      >
         <div
           class="source-item"
           v-for="(searchBook, index) in showBookSourceList"
-          :class="{ selected: isSelected(searchBook) }"
+          :class="{ selected: isSelected(searchBook), 'kbd-cursor': kbdIndex === index }"
           :key="index"
+          :id="'source-opt-' + index"
+          role="option"
+          :aria-selected="kbdIndex === index ? 'true' : 'false'"
           @click="changeBookSource(searchBook)"
           ref="source"
         >
@@ -112,7 +129,9 @@ export default {
       expand: false,
       loadingMore: false,
       isSearching: false,
-      searchKeyword: ""
+      searchKeyword: "",
+      /* 方向键虚拟光标（和「切换书籍」同一套做法） */
+      kbdIndex: -1
     };
   },
   props: ["visible"],
@@ -193,6 +212,31 @@ export default {
     }
   },
   methods: {
+    onSourceKeydown(e) {
+      const list = this.showBookSourceList || [];
+      if (!list.length) return;
+      const key = e.key;
+      if (!["ArrowDown", "ArrowUp", "Home", "End", "Enter", " ", "Spacebar"].includes(key)) return;
+      e.preventDefault();
+      if (key === "Home") { this.kbdIndex = 0; this.scrollSourceCursorIntoView(); return; }
+      if (key === "End") { this.kbdIndex = list.length - 1; this.scrollSourceCursorIntoView(); return; }
+      if (key === "Enter" || key === " " || key === "Spacebar") {
+        if (this.kbdIndex >= 0 && this.kbdIndex < list.length) {
+          this.changeBookSource(list[this.kbdIndex]);
+        }
+        return;
+      }
+      const step = key === "ArrowDown" ? 1 : -1;
+      const next = this.kbdIndex < 0 ? (step > 0 ? 0 : list.length - 1) : this.kbdIndex + step;
+      this.kbdIndex = Math.max(0, Math.min(list.length - 1, next));
+      this.scrollSourceCursorIntoView();
+    },
+    scrollSourceCursorIntoView() {
+      this.$nextTick(() => {
+        const el = this.$el && this.$el.querySelector(".kbd-cursor");
+        if (el && el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
+      });
+    },
     isDuplicatedOrigin(name) {
       return (this.originNameCount[name] || 0) > 1;
     },
@@ -627,5 +671,16 @@ export default {
       border-bottom: 1px solid var(--c-border-soft);
     }
   }
+}
+
+/* 方向键光标：和「正在用的那个源」（.selected）区分开 */
+.source-list:focus-visible {
+  outline: 2px solid var(--c-primary, #409eff);
+  outline-offset: -2px;
+}
+
+.source-list .source-item.kbd-cursor {
+  background: rgba(127, 127, 127, 0.18);
+  border-radius: 6px;
 }
 </style>
