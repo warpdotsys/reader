@@ -174,7 +174,7 @@ export default {
         fontWeight: this.$store.getters.config.fontWeight || undefined,
         color:
           this.$store.getters.config.fontColor ||
-          (this.$store.getters.isNight ? "#666" : "#262626"),
+          (this.$store.getters.isNight ? "#c0c0c0" : "#262626"),
         ...this.$store.getters.currentFontFamily,
         ...(this.$store.getters.config.contentCSS || {})
       };

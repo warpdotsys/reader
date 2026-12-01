@@ -197,6 +197,17 @@ export default new Vuex.Store({
       state.readingBook = {};
       removeCache(getCurrentUserName(state) + "@readingRecent");
     },
+    /* 一次性迁移：早期版本的内置黑夜主题把正文色写死成 #666666，
+       在 bodyColor #121212 上只有 3.3:1（低于正文 AA 的 4.5:1）。
+       这个值从来不是用户能"选"出来的——它就是出厂默认，所以看到它
+       就说明是旧数据，直接提到 #c0c0c0（约 9.2:1）。
+       用户自己调过的颜色不会被这条命中。 */
+    migrateNightFontColor(state, config) {
+      if (config && config.fontColor === "#666666" && config.themeType === "night") {
+        config.fontColor = "#c0c0c0";
+      }
+      return config;
+    },
     setConfig(state, config) {
       delete config.name;
       delete config.configDefaultType;
@@ -703,7 +714,11 @@ export default new Vuex.Store({
         // 获取配置
         const config = getCache("config");
         if (config && typeof config === "object") {
-          commit("setConfig", { ...settings.config, ...config });
+          const merged = { ...settings.config, ...config };
+          /* 旧数据的夜间正文色 #666666 在 #121212 上只有 3.3:1，
+             这里在落库前先迁移掉（只命中出厂默认值，不动用户自选色）。 */
+          commit("migrateNightFontColor", merged);
+          commit("setConfig", merged);
         }
       } catch (error) {
         //

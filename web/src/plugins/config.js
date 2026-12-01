@@ -72,7 +72,10 @@ const defaultNightConfig = {
   chineseFont: "简体",
   fontSize: 18,
   fontWeight: 400,
-  fontColor: "#666666",
+  /* 原来是 #666666，在 bodyColor #121212 上只有 3.3:1 —— 低于正文 AA 的
+     4.5:1，夜间读正文很吃力。提到 #c0c0c0（约 9.2:1），仍是柔和的灰白，
+     不会像纯白那样刺眼。 */
+  fontColor: "#c0c0c0",
   bodyColor: "#121212",
   contentColor: "#171717",
   popupColor: "#121212",
