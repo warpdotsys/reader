@@ -553,12 +553,11 @@ export default {
   activated() {
     this.init();
     window.addEventListener("keydown", this.keydownHandler);
-    if (this.title) {
-      document.title =
-        this.$store.getters.readingBook.name + " - " + this.title;
-    } else {
-      document.title = this.$store.getters.readingBook.name;
-    }
+    /* readingBook 可能是空的（全新用户、或者刚清过本地配置），
+       这时候 name 是 undefined，拼出来标题就是字符串 "undefined" ——
+       浏览器标签页上真的会显示「undefined」。兜一个默认名。 */
+    const bookName = this.$store.getters.readingBook.name || "阅读";
+    document.title = this.title ? bookName + " - " + this.title : bookName;
     this.formatTime();
     this.timer = setInterval(() => {
       this.formatTime();
@@ -624,11 +623,8 @@ export default {
       //
     },
     title(title) {
-      if (title) {
-        document.title = this.$store.getters.readingBook.name + " - " + title;
-      } else {
-        document.title = this.$store.getters.readingBook.name;
-      }
+      const bookName = this.$store.getters.readingBook.name || "阅读";
+      document.title = title ? bookName + " - " + title : bookName;
     },
     isSlideRead(val) {
       if (!val) {
