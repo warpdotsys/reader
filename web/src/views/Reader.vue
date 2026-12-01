@@ -2256,7 +2256,26 @@ export default {
       if (!this.show) {
         return;
       }
-      this.currentPage = Math.min(page, this.totalPages);
+      /*
+       * 页码要夹在 [1, totalPages] 之间，并且拒绝非有限值。
+       *
+       * 原来只有 `Math.min(page, this.totalPages)`：
+       *   - totalPages === 0（内容还没渲染时 scrollHeight 是 0，
+       *     Math.ceil(0 / pageHeight) 就是 0）→ currentPage 被压成 **0**，
+       *     之后 (0-1)*高度 算出来是负数，页面滚到顶上方；下次再算
+       *     Math.min(0, 8) 仍然是 0 —— **卡住出不来**，界面上显示「第0/0页」
+       *   - totalPages 不是数字时 → Math.min 得到 **NaN**，整个阅读位置就废了
+       *
+       * 实测：totalPages=0 时点 showPage(3) → currentPage 0；
+       *       totalPages=undefined → currentPage NaN。
+       */
+      const total = Number(this.totalPages);
+      if (!Number.isFinite(total) || total < 1) {
+        return; // 还没算好页面，不做移动，等下一次 computePages
+      }
+      const target = Number(page);
+      const safe = Number.isFinite(target) ? Math.round(target) : 1;
+      this.currentPage = Math.max(1, Math.min(safe, total));
       if (this.isSlideRead) {
         const moveX =
           -(this.windowSize.width - this.slideDistance) * (this.currentPage - 1) -
