@@ -580,7 +580,7 @@
       <div class="source-container table-container">
         <div class="check-form">
           <div class="book-cover">
-            <el-image class="cover" :src="getCover(getBookCoverUrl(importBookInfo), true)" :key="getBookCoverUrl(importBookInfo)" fit="cover"></el-image>
+            <el-image class="cover" alt="" :src="getCover(getBookCoverUrl(importBookInfo), true)" :key="getBookCoverUrl(importBookInfo)" fit="cover"></el-image>
           </div>
           <div class="book-info">
             <div>
@@ -758,7 +758,7 @@ const BookList = {
             无论 el-image 卡在哪个状态，用户至少能看到是哪本书。
           -->
           <div class="cover-fallback behind"><span class="cf-title">{{ book.name }}</span></div>
-          <el-image ref="bookCoverList" class="cover" :src="getCover(getBookCoverUrl(book), true)" fit="cover"></el-image>
+          <el-image ref="bookCoverList" class="cover" alt="" :src="getCover(getBookCoverUrl(book), true)" fit="cover"></el-image>
         </div>
         <div class="info" tabindex="0" role="button" :aria-label="'阅读《' + book.name + '》'" @click.stop="$emit('toDetail', book)" @keydown.enter.prevent.stop="$emit('toDetail', book)" @keydown.space.prevent.stop="$emit('toDetail', book)">
           <div class="book-operation">
@@ -868,6 +868,7 @@ const BookVirtualList = {
             <el-image
               ref="bookCoverList"
               class="cover"
+              alt=""
               :src="getCover(getBookCoverUrl(itemData), true)"
               fit="cover"
             ></el-image>
@@ -997,6 +998,7 @@ const BookColumn = {
           <el-image
             ref="bookCoverList"
             class="cover"
+            alt=""
             :src="getCover(getBookCoverUrl(book), true)"
             fit="cover"
           ></el-image>

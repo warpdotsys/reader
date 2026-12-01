@@ -34,7 +34,7 @@
             <img> 根本不创建，load/error 都不触发，只剩一个空盒子，
             slot="error" 的兜底也永远不出现。
           -->
-          <el-image class="book-cover" :src="cover" fit="cover">
+          <el-image class="book-cover" alt="" :src="cover" fit="cover">
             <img
               slot="error"
               class="el-image__inner"
