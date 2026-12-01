@@ -28,7 +28,13 @@
           class="book-cover-wrapper"
           @click="setCover(cover)"
         >
-          <el-image class="book-cover" :src="cover" fit="cover" lazy>
+          <!--
+            去掉 lazy：这个对话框是一个十来张的小网格，懒加载没有收益。
+            而书架那边实测过同一个坑 —— el-image 的 loading 卡在 true 时，
+            <img> 根本不创建，load/error 都不触发，只剩一个空盒子，
+            slot="error" 的兜底也永远不出现。
+          -->
+          <el-image class="book-cover" :src="cover" fit="cover">
             <img
               slot="error"
               class="el-image__inner"

@@ -574,7 +574,7 @@
       <div class="source-container table-container">
         <div class="check-form">
           <div class="book-cover">
-            <el-image class="cover" :src="getCover(getBookCoverUrl(importBookInfo), true)" :key="getBookCoverUrl(importBookInfo)" fit="cover" lazy></el-image>
+            <el-image class="cover" :src="getCover(getBookCoverUrl(importBookInfo), true)" :key="getBookCoverUrl(importBookInfo)" fit="cover"></el-image>
           </div>
           <div class="book-info">
             <div>
