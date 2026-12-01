@@ -47,7 +47,8 @@
               <p>{{ panelSubtitle }}</p>
             </div>
             <div class="panel-head-actions">
-              <span class="version-text" @click="updateForce">{{$store.state.version}}</span>
+              <span class="version-text" role="button" tabindex="0" @click="updateForce"
+                @keydown.enter.prevent="updateForce" @keydown.space.prevent="updateForce">{{$store.state.version}}</span>
               <button class="panel-back" type="button" @click="setNavSection('shelf')">返回书架</button>
             </div>
           </div>

@@ -582,6 +582,62 @@ export default {
     });
 
     /*
+     * 扫描器报了书架页 12 个「cursor:pointer 但键盘到不了」，逐个核实：
+     *
+     *   DIV.book × 11  → **假阳性**。书卡外层只是个容器，没有 @click；
+     *                    真正可点的是内部的 .cover-img / .info，两者
+     *                    早就带 tabindex="0" role="button" 了。
+     *                    我一开始也给它加了 tabindex，结果是一个**按了没反应
+     *                    的 Tab 停靠点** —— 实测按 Enter 什么都不发生、路由不变。
+     *                    已撤销。
+     *   .el-notification__closeBtn → **真的**。Element 的通知关闭按钮是 div，
+     *                    tabIndex=-1，键盘关不掉一条 45 秒才自己消失的提示。
+     *   SPAN.version-text → **真的**，@click="updateForce"，已在模板里改。
+     *
+     * 所以这里只升级运行时生成的那一个。
+     */
+    const upgradeClickableBlocks = () => {
+      const sel = ".el-notification__closeBtn, .el-message__closeBtn";
+      Array.from(document.querySelectorAll(sel)).forEach(el => {
+        if (el.dataset.kbdReady === "1") {
+          return;
+        }
+        el.dataset.kbdReady = "1";
+        if (!el.hasAttribute("tabindex")) {
+          el.setAttribute("tabindex", "0");
+        }
+        if (!el.getAttribute("role")) {
+          el.setAttribute("role", "button");
+        }
+        if (!el.getAttribute("aria-label")) {
+          el.setAttribute("aria-label", "关闭");
+        }
+        el.addEventListener("keydown", e => {
+          if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
+            e.preventDefault();
+            el.click();
+          }
+        });
+      });
+    };
+    this.$nextTick(upgradeClickableBlocks);
+    let upQueued = false;
+    this.clickableObserver = new MutationObserver(() => {
+      if (upQueued) {
+        return;
+      }
+      upQueued = true;
+      requestAnimationFrame(() => {
+        upQueued = false;
+        upgradeClickableBlocks();
+      });
+    });
+    this.clickableObserver.observe(document.body, {
+      childList: true,
+      subtree: true
+    });
+
+    /*
      * Element 的分页/滑块是运行时生成的，补名称要跟着 DOM 变化重跑。
      * 用防抖的 MutationObserver，只观察 aria-label 缺失这一个目的，
      * 开销可以接受（数量级：几十个节点）。
