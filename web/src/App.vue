@@ -529,6 +529,59 @@ export default {
     );
 
     /*
+     * 关掉对话框后焦点回到哪？
+     *
+     * 实测：在「是否保存章节内容?」弹框里按 Esc 关掉，activeElement 变成 `body`
+     * —— Element 不恢复焦点。键盘用户关掉一个框之后失去了位置，
+     * 得从页首重新 Tab 几十次才能回到刚才那个按钮。
+     *
+     * 这里记下「模态框出现时焦点在哪」，最后一个模态框关掉时还回去。
+     *
+     * 用 MutationObserver 而不是 setInterval：只在 DOM 真的变了才算一次，
+     * 并且用 rAF 合并同一帧内的多次变化。
+     */
+    let lastFocusedBeforeModal = null;
+    let modalOpen = false;
+    let focusCheckQueued = false;
+    const checkModalFocus = () => {
+      focusCheckQueued = false;
+      const anyOpen = Array.from(
+        document.querySelectorAll(
+          ".el-dialog__wrapper, .el-message-box__wrapper, .el-drawer__wrapper"
+        )
+      ).some(w => getComputedStyle(w).display !== "none");
+      if (anyOpen && !modalOpen) {
+        modalOpen = true;
+        lastFocusedBeforeModal = document.activeElement;
+      } else if (!anyOpen && modalOpen) {
+        modalOpen = false;
+        const target = lastFocusedBeforeModal;
+        lastFocusedBeforeModal = null;
+        if (
+          target &&
+          target !== document.body &&
+          typeof target.focus === "function" &&
+          document.contains(target)
+        ) {
+          target.focus();
+        }
+      }
+    };
+    const focusObserver = new MutationObserver(() => {
+      if (focusCheckQueued) {
+        return;
+      }
+      focusCheckQueued = true;
+      requestAnimationFrame(checkModalFocus);
+    });
+    focusObserver.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["style", "class"]
+    });
+
+    /*
      * Element 的分页/滑块是运行时生成的，补名称要跟着 DOM 变化重跑。
      * 用防抖的 MutationObserver，只观察 aria-label 缺失这一个目的，
      * 开销可以接受（数量级：几十个节点）。
