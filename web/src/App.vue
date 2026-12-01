@@ -1976,8 +1976,20 @@ body .el-dialog {
   box-shadow: var(--shadow-md);
 }
 
-.el-dialog {
+/* 用 .el-dialog.el-dialog 是为了压过 Element 自己的 `border-radius: 2px`
+   —— 同优先级时它后加载，单写 .el-dialog 会被它盖掉（实测过：header 生效、
+   本体仍是 2px）。 */
+.el-dialog.el-dialog {
   box-shadow: var(--shadow-lg);
+  /* 浮窗（.popper-component）已经是 12px，对话框还是 2px，
+     同一个产品里两种圆角语言。统一。 */
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.el-dialog__header {
+  /* 圆角要真的看得出来，头部不能是方的 */
+  border-radius: 12px 12px 0 0;
 }
 
 /* 卡片类也抬一档，与背景区分 */

@@ -50,7 +50,8 @@
         type="primary"
         size="medium"
         class="float-left"
-        :disabled="loading"
+        :disabled="loading || !searchResultList.length"
+        :title="searchResultList.length ? '' : '先输入关键词搜一次'"
         @click="searchBookContent(lastIndex)"
         >{{ loading ? "加载中" : "加载更多" }}</el-button
       >
