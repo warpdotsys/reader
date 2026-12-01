@@ -428,4 +428,32 @@ open class BaseController(override val coroutineContext: CoroutineContext) : Cor
             break
         }
     }
+    /**
+     * 把用户提供的相对路径解析到「某个根目录」下面，并保证结果**没有跑出根目录**。
+     *
+     * 为什么需要它：
+     *   原来有几处是这样建路径的 ——
+     *       if (!url.startsWith("/assets/" + userNameSpace + '/')) 拒绝
+     *       File(getWorkDir("storage$url"))
+     *   前缀检查只能挡住「不以自己命名空间开头」的串，挡不住
+     *       /assets/B/../A/别的用户的文件
+     *   ——前缀成立，但 `..` 把路径带出了自己的目录。实测确认可以跨用户
+     *   删除文件（deleteFile），也可以把别人的文件复制进自己的本地书再删掉
+     *   （saveBook 的本地书导入分支）。
+     *
+     * 做法：先用 canonicalFile 把 `..` 和符号链接全部解析掉，再比较前缀。
+     * 越界返回 null，调用方必须当成「参数错误」处理，不要继续往下走。
+     */
+    protected fun resolveUnder(rootDir: File, relative: String): File? {
+        return try {
+            val root = rootDir.canonicalFile
+            val target = File(root, relative.trimStart('/', '\\')).canonicalFile
+            val rootPath = root.path
+            if (target.path == rootPath || target.path.startsWith(rootPath + File.separator)) target else null
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+
 }

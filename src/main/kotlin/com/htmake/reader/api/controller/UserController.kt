@@ -544,10 +544,18 @@ class UserController(coroutineContext: CoroutineContext) : BaseController(corout
             return returnData.setErrorMsg("请输入文件链接")
         }
         val userNameSpace = getUserNameSpace(context)
-        if (!url.startsWith("/assets/" + userNameSpace + '/')) {
+        val assetsPrefix = "/assets/" + userNameSpace + "/"
+        if (!url.startsWith(assetsPrefix)) {
             return returnData.setErrorMsg("文件链接错误")
         }
-        val file = File(getWorkDir("storage$url"))
+        /*
+         * 光有前缀检查不够：`/assets/我/../别人/文件` 前缀成立，但 `..` 会跑出
+         * 自己的目录。实测用它删掉过别的用户命名空间下的文件。
+         * 这里把 `..` 解析掉之后必须仍然落在自己的 assets 目录内。
+         */
+        val assetsRoot = File(getWorkDir("storage", "assets", userNameSpace))
+        val file = resolveUnder(assetsRoot, url.removePrefix(assetsPrefix))
+            ?: return returnData.setErrorMsg("文件链接错误")
         logger.info("delete file: {}", file)
         file.deleteRecursively()
         return returnData.setData("")

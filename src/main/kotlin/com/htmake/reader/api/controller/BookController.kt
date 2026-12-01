@@ -1502,8 +1502,20 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         }
         if (book.isLocalBook()) {
             if (book.bookUrl.startsWith("/assets/") || book.bookUrl.startsWith("assets/")) {
-                val tempFile = File(getWorkDir("storage" + book.bookUrl))
-                if (!tempFile.exists()) {
+                /*
+                 * 同样不能只信任 bookUrl 的前缀。这里原来既不校验命名空间、
+                 * 也不解析 `..`，后果比 deleteFile 更重：下面会
+                 * `copyRecursively` 把目标文件复制进自己的本地书（＝读），
+                 * 再 `deleteRecursively` 把它删掉（＝删）。
+                 * 实测确认可以用 bookUrl = /assets/别人/../自己/x 读到别人的文件。
+                 */
+                val assetsRoot = File(getWorkDir("storage", "assets", userNameSpace))
+                val rel = book.bookUrl
+                    .removePrefix("/assets/" + userNameSpace + "/")
+                    .let { if (it == book.bookUrl) book.bookUrl.removePrefix("/assets/") else it }
+                    .let { if (it.startsWith(userNameSpace + "/")) it.removePrefix(userNameSpace + "/") else it }
+                val tempFile = resolveUnder(assetsRoot, rel)
+                if (tempFile == null || !tempFile.exists()) {
                     return Pair(book, "上传书籍不存在")
                 }
                 val relativeLocalFilePath = Paths.get(
