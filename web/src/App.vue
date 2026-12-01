@@ -2376,6 +2376,23 @@ body {
   -webkit-overflow-scrolling: touch;
 }
 
+/* el-notification（可重试的错误通知）
+   背景和正文都被主题接管了，唯独标题还是 Element 默认的 #303133 ——
+   夜间 #191a1b 背景上算出来只有 1.3:1，等于看不见。
+   通知是「出事了」才出现的，标题恰恰是最该一眼看到的那行。 */
+body .el-notification .el-notification__title {
+  color: var(--c-text);
+  font-weight: 600;
+}
+
+body .el-notification .el-notification__closeBtn {
+  color: var(--c-text-secondary);
+}
+
+body .el-notification .el-notification__closeBtn:hover {
+  color: var(--c-text);
+}
+
 /* 开关（el-switch）：关闭态原来是 inactive-color="#ff4949"，
    亮红色 —— 读起来像「出错了」，而不是「关着」。
    那几个 prop 已从组件里移除，这里给关闭态一个中性色。 */
