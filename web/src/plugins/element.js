@@ -83,9 +83,21 @@ Vue.prototype.$message = Object.assign({}, Message, {
     options.duration = duration || 1000;
     Message.info(options);
   },
+  /*
+   * 错误提示原来固定 2 秒。
+   *
+   * 但错误文案普遍是一整句中文（比如「加载书架失败 后端出错了（500），
+   * 可稍后重试」二十多个字），2 秒读不完就消失了 —— 用户只看到眼前闪了一下。
+   *
+   * 按长度给时长：2.5 秒打底 + 每个字 120ms，封顶 8 秒。
+   *   10 个字 → 3.7 秒
+   *   26 个字 → 5.6 秒
+   * 调用方显式传了 duration 的仍然以传入的为准。
+   */
   error(message, duration) {
     const options = typeof message === "string" ? { message } : message;
-    options.duration = duration || 2000;
+    const len = String(options.message || "").length;
+    options.duration = duration || Math.min(8000, 2500 + len * 120);
     Message.error(options);
   },
   success(message, duration) {
