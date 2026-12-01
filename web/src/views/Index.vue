@@ -1948,12 +1948,25 @@ export default {
         this.$message.error("请输入关键词进行搜索");
         return;
       }
-      if (
-        this.searchConfig.searchType === "single" &&
-        !this.searchConfig.bookSourceUrl
-      ) {
-        this.$message.error("请选择书源进行搜索");
-        return;
+      if (this.searchConfig.searchType === "single") {
+        if (!this.searchConfig.bookSourceUrl) {
+          this.$message.error("请选择书源进行搜索");
+          return;
+        }
+        /*
+         * 选中的书源可能已经被删掉了。原来只校验「非空」，于是删源之后
+         * 单一书源搜索会拿一个不存在的 URL 去搜，后端一个源都匹配不上，
+         * 静默返回 0 条 —— 用户只看到「本次未搜索到数据」，
+         * 完全想不到是自己删掉了那个源。
+         */
+        const stillExists = (this.bookSourceList || []).some(
+          v => v.bookSourceUrl === this.searchConfig.bookSourceUrl
+        );
+        if (!stillExists) {
+          this.searchConfig.bookSourceUrl = "";
+          this.$message.error("原来选的书源已被删除，请重新选择一个");
+          return;
+        }
       }
       if (page) {
         this.searchPage = page;
