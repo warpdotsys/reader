@@ -2147,8 +2147,19 @@ body .el-dialog {
 
 #app .el-tabs__item {
   padding: 0 14px;
+  /*
+   * 原来写死 height: 34px。实测 mini 布局下标签只有 54×34，
+   * 低于手机上常用的 44×44 点击区下限。
+   *
+   * 同一个手法（和书架顶栏那四个按钮一致）：min-height 撑到 44，
+   * 再用上下各 -5 的负 margin 把布局高度还原成 34 —— 视觉一行不差，
+   * 可点范围大了 10px。
+   */
+  min-height: 44px;
   height: 34px;
   line-height: 34px;
+  margin-top: -5px;
+  margin-bottom: -5px;
   font-size: var(--type-caption-size);
   letter-spacing: var(--type-caption-ls);
   color: var(--c-text-secondary);
