@@ -416,7 +416,7 @@
           <BookList v-if="isSearchResult || shelfConfig.viewCate === 'list'" ref="bookListComp" :book-list="bookList" :show-navigation="showNavigation" :is-search-result="isSearchResult" :show-book-edit-button="showBookEditButton" :show-source-count="!isShowSearchBookSourceListDesc" @showBookInfoDialog="showBookInfoDialog" @toDetail="toDetail" @deleteBook="deleteBook" @editBook="editBook" @addBookToShelf="addBookToShelf" @showSearchBookSourceList="showSearchBookSourceList" />
           <BookColumn v-else ref="bookListComp" :book-list="bookList" :show-navigation="showNavigation" :is-search-result="isSearchResult" :show-book-edit-button="showBookEditButton" @showBookInfoDialog="showBookInfoDialog" @toDetail="toDetail" @deleteBook="deleteBook" @editBook="editBook" @addBookToShelf="addBookToShelf" />
         </template>
-        <BookVirtualList v-else ref="bookListComp" :book-list="bookList" :show-navigation="showNavigation" :is-search-result="isSearchResult" :show-book-edit-button="showBookEditButton" :show-source-count="!isShowSearchBookSourceListDesc" @showBookInfoDialog="showBookInfoDialog" @toDetail="toDetail" @deleteBook="deleteBook" @editBook="editBook" @addBookToShelf="addBookToShelf" @showSearchBookSourceList="showSearchBookSourceList" />
+        <BookVirtualList v-else ref="bookListComp" :item-key-field="isSearchResult ? '__listKey' : 'bookUrl'" :book-list="bookList" :show-navigation="showNavigation" :is-search-result="isSearchResult" :show-book-edit-button="showBookEditButton" :show-source-count="!isShowSearchBookSourceListDesc" @showBookInfoDialog="showBookInfoDialog" @toDetail="toDetail" @deleteBook="deleteBook" @editBook="editBook" @addBookToShelf="addBookToShelf" @showSearchBookSourceList="showSearchBookSourceList" />
       </div>
     </div>
     <!-- 窄屏底部 tab 条：宽屏由 .nav-rail 承担同样的四个入口 -->
@@ -614,12 +614,19 @@ const BookList = {
     "bookList",
     "isSearchResult",
     "showBookEditButton",
-    "showSourceCount"
+    "showSourceCount",
+    "itemKeyField"
   ],
   computed: {
     ...mapGetters(["dialogSmallWidth", "dialogTop"])
   },
   methods: {
+    /* 书籍身份键：有些书源的多本书共用同一个搜索页 URL，只用 bookUrl
+       做 key 会触发 Vue 的 Duplicate keys。详见外层 Index 的同名方法。 */
+    bookKey(book) {
+      if (!book) return "";
+      return (book.bookUrl || "") + "|" + (book.name || "") + "|" + (book.author || "");
+    },
     getBookCoverUrl(book) {
       return book.customCoverUrl || book.coverUrl;
     },
@@ -647,7 +654,7 @@ const BookList = {
   },
   template: `
     <div class="wrapper">
-      <div class="book" v-for="book in bookList" :key="book.bookUrl" :style="showNavigation ? { minWidth: '360px !important' } : {}">
+      <div class="book" v-for="book in bookList" :key="bookKey(book)" :style="showNavigation ? { minWidth: '360px !important' } : {}">
         <div class="cover-img" tabindex="0" role="button" :aria-label="'查看《' + book.name + '》的详情'" @click.stop="$emit('showBookInfoDialog', book)" @keydown.enter.prevent.stop="$emit('showBookInfoDialog', book)" @keydown.space.prevent.stop="$emit('showBookInfoDialog', book)">
           <el-image ref="bookCoverList" class="cover" :src="getCover(getBookCoverUrl(book), true)" fit="cover" lazy><div slot="error" class="cover-fallback"><span class="cf-title">{{ book.name }}</span></div></el-image>
         </div>
@@ -691,12 +698,19 @@ const BookVirtualList = {
     "bookList",
     "isSearchResult",
     "showBookEditButton",
-    "showSourceCount"
+    "showSourceCount",
+    "itemKeyField"
   ],
   computed: {
     ...mapGetters(["dialogSmallWidth", "dialogTop"])
   },
   methods: {
+    /* 书籍身份键：有些书源的多本书共用同一个搜索页 URL，只用
+       bookUrl 做 key 会触发 Vue 的 Duplicate keys。 */
+    bookKey(book) {
+      if (!book) return "";
+      return (book.bookUrl || "") + "|" + (book.name || "") + "|" + (book.author || "");
+    },
     getBookCoverUrl(book) {
       return book.customCoverUrl || book.coverUrl;
     },
@@ -725,7 +739,7 @@ const BookVirtualList = {
   template: `
     <div class="wrapper">
       <VirtList
-        :item-key="'bookUrl'"
+        :item-key="itemKeyField"
         :list="bookList"
         :min-size="112"
         item-class="book"
@@ -990,6 +1004,12 @@ const VirtualSelect = {
     this.keyword = this.curLabel;
   },
   methods: {
+    /* 书籍身份键：有些书源的多本书共用同一个搜索页 URL，只用
+       bookUrl 做 key 会触发 Vue 的 Duplicate keys。 */
+    bookKey(book) {
+      if (!book) return "";
+      return (book.bookUrl || "") + "|" + (book.name || "") + "|" + (book.author || "");
+    },
     handleInput(value) {
       this.keyword = value;
       this.$refs.virtList.$forceUpdate();
@@ -1763,6 +1783,15 @@ export default {
        塞进 695 的条里，只能靠箭头一直滚。
        这里只把「类名」显示出来，完整串放进 title。
        name 仍然用完整串，因为它同时是筛选值。 */
+    /* 书籍的身份键。
+       不能只用 bookUrl —— 有些书源的搜索结果里，多本不同的书共用同一个
+       搜索页 URL（例如 xbotaodz 那种 ?searchkey=xxx），只按 URL 做 key 会
+       触发 Vue 的 Duplicate keys，而且跨批次去重时会把不同的书误合成一本。
+       书架上的书 bookUrl 本来就唯一，加上书名作者不影响。 */
+    bookKey(book) {
+      if (!book) return "";
+      return (book.bookUrl || "") + "|" + (book.name || "") + "|" + (book.author || "");
+    },
     shortSourceGroupLabel(name) {
       if (!name) return "";
       const idx = name.indexOf(":");
@@ -1987,7 +2016,7 @@ export default {
             }, {});
             var length = data.length;
             resultList.forEach(v => {
-              if (!this.searchResultMap[v.bookUrl]) {
+              if (!this.searchResultMap[this.bookKey(v)]) {
                 const sourceKey = v.name + "_" + v.author;
                 if (sourceMap[sourceKey]) {
                   sourceMap[sourceKey].sourceCount =
@@ -2177,7 +2206,7 @@ export default {
                 return map;
               }, {});
               result.data.forEach(v => {
-                if (!this.searchResultMap[v.bookUrl]) {
+                if (!this.searchResultMap[this.bookKey(v)]) {
                   const sourceKey = v.name + "_" + v.author;
                   if (sourceMap[sourceKey]) {
                     sourceMap[sourceKey].sourceCount =
@@ -2185,6 +2214,9 @@ export default {
                     sourceMap[sourceKey].sourceCount += 1;
                   } else {
                     v.sourceCount = 1;
+                    /* 有些书源的多本书共用同一个搜索页 URL，bookUrl 不唯一，
+                       所以给虚拟列表单独一个唯一键（见 itemKeyField）。 */
+                    v.__listKey = this.bookKey(v);
                     sourceMap[sourceKey] = v;
                     data.push(v);
                   }
@@ -3620,7 +3652,7 @@ export default {
     },
     searchResultMap() {
       return this.searchResult.reduce((c, v) => {
-        c[v.bookUrl] = v;
+        c[this.bookKey(v)] = v;
         return c;
       }, {});
     },
