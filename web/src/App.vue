@@ -1327,7 +1327,7 @@ body .el-alert .el-alert__description {
   border-radius: var(--radius-lg);
 }
 
-#app .el-message {
+body .el-message {
   border-radius: var(--radius-pill);
 }
 
@@ -1621,7 +1621,7 @@ body .el-alert .el-alert__description {
 }
 
 /* 消息提示：浮在内容上，用轻材质 */
-#app .el-message {
+body .el-message {
   background: var(--material-light-bg);
   backdrop-filter: blur(var(--material-light-blur)) var(--material-saturate);
   -webkit-backdrop-filter: blur(var(--material-light-blur)) var(--material-saturate);
@@ -1646,12 +1646,12 @@ body .el-alert .el-alert__description {
 /* 原则 11：提示即将运动的元素，让合成器提前分层 */
 #app .el-dialog,
 #app .el-message,
-#app .el-select-dropdown {
+body .el-select-dropdown {
   will-change: transform, opacity;
 }
 
 /* 原则 7：进出用互为反转的缓动 */
-#app .el-dialog {
+body .el-dialog {
   transition: opacity 0.22s var(--ease-out-soft),
     transform 0.22s var(--ease-out-soft);
 }
@@ -1761,11 +1761,11 @@ body .el-alert .el-alert__description {
 /* ------------------------------------------------------------------ */
 #app .el-popover,
 #app .el-dropdown-menu,
-#app .el-select-dropdown {
+body .el-select-dropdown {
   box-shadow: var(--shadow-md);
 }
 
-#app .el-dialog {
+body .el-dialog {
   box-shadow: var(--shadow-lg);
 }
 
@@ -2338,7 +2338,7 @@ body {
    ------------------------------------------------------------------ */
 /* ------------------------------------------------------------------
    Toast（el-message）
-   App.vue 里原本有一条 `#app .el-message { border-radius: var(--radius-pill) }`，
+   App.vue 里原本有一条 `body .el-message { border-radius: var(--radius-pill) }`，
    但 el-message 是 append-to-body 的，**不在 #app 里**，那条规则从来没生效过。
    实测 toast 一直是 4px 圆角、没有阴影 —— 浮在内容上像一块贴纸。
    ------------------------------------------------------------------ */
@@ -2376,6 +2376,8 @@ body {
   -webkit-overflow-scrolling: touch;
 }
 
+/* 下面几条原来写成 `#app .el-xxx`，但这几个组件都是 append-to-body 的，
+   #app 前缀永远匹配不到 —— 等于白写。改成 body 前缀后主题阴影才真正生效。 */
 /* el-notification（可重试的错误通知）
    背景和正文都被主题接管了，唯独标题还是 Element 默认的 #303133 ——
    夜间 #191a1b 背景上算出来只有 1.3:1，等于看不见。
