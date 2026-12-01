@@ -1815,7 +1815,15 @@ export default {
       showImportBookDialog: false,
       importMultiBookTip: "",
       rssSource: {},
-      concurrentList: [1, 2, 4, 8, 12, 18, 24, 30, 36, 42, 48, 54, 60],
+      /*
+       * 原来这里是写死的数组。实测配置里存着 concurrentCount = **64**，
+       * 而数组最大只到 60 —— 下拉框会把 64 显示出来，但打开列表时
+       * **没有任何一项是高亮的**，用户等于看到「我的设置不在列表里」。
+       *
+       * 这个值可能来自旧版本或导入的配置，不能假定它一定在数组里。
+       * 改成 computed：当前值不在列表里就补进去。
+       */
+      concurrentListBase: [1, 2, 4, 8, 12, 18, 24, 30, 36, 42, 48, 54, 60],
       localCacheStats: {
         total: "0 Bytes",
         bookSourceList: "0 Bytes",
@@ -3975,6 +3983,23 @@ export default {
     }
   },
   computed: {
+    /*
+     * 当前并发值永远在选项里。
+     *
+     * 实测配置里存着 concurrentCount = **64**，而列表最大只到 60 ——
+     * 下拉框会把 64 显示出来，但**打开列表时没有任何一项高亮**，
+     * 用户等于看到「我的设置不在列表里」。
+     *
+     * 这个值可能来自旧版本或导入的配置，不能假定它一定在数组里。
+     */
+    concurrentList() {
+      const base = this.concurrentListBase || [];
+      const cur = Number(this.searchConfig && this.searchConfig.concurrentCount);
+      if (!cur || isNaN(cur) || base.indexOf(cur) >= 0) {
+        return base;
+      }
+      return base.concat([cur]).sort((a, b) => a - b);
+    },
     /* 面板视图的标题/副标题，跟 navSection 一一对应 */
     panelTitle() {
       const m = {
