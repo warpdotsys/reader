@@ -607,7 +607,29 @@ export default {
        *
        * 也就是**真的点不到**，不是误报。
        */
-      const sel = ".el-notification__closeBtn, .el-message__closeBtn, .el-color-picker__trigger";
+      /*
+       * 全项目扫「class 里带 btn + @click，但既没 tabindex 也不是 <button>」，
+       * 除阅读页那 6 个已经在模板里改掉的之外，还剩这些：
+       *
+       *   App.vue:19             .float-right.span-btn   登录/注册切换
+       *   BookSource.vue × 3     .span-btn               书源管理
+       *   FileManager.vue × 2    .float-right.span-btn   导入 / 解析
+       *   License.vue:4          .float-right.span-btn   授权管理（而且在编译产物里）
+       *   RssSourceList.vue × 2  .float-right.span-btn   导入 / 编辑
+       *   ReadSettings.vue:173   .upload-bg-btn          上传背景图
+       *   Index.vue:484          .float-right.span-btn   清空/恢复默认/导出/新增
+       *
+       * 其中 License.vue 和 Index.vue 那两条是塞在一整行里的 span，
+       * 改模板容易改坏；而 ReadSettings 的两个 .span-btn 运行时已经被覆盖。
+       * 与其逐个文件改模板，不如把这几类一起纳入这个升级器。
+       */
+      const sel = [
+        ".el-notification__closeBtn",
+        ".el-message__closeBtn",
+        ".el-color-picker__trigger",
+        ".span-btn",
+        ".upload-bg-btn"
+      ].join(", ");
       Array.from(document.querySelectorAll(sel)).forEach(el => {
         if (el.dataset.kbdReady === "1") {
           return;
@@ -620,9 +642,24 @@ export default {
           el.setAttribute("role", "button");
         }
         if (!el.getAttribute("aria-label")) {
+          /*
+           * **先用自己的文字**。
+           *
+           * 第一版这里对非颜色选择器一律写 "关闭"，结果：
+           *     清空    aria-label="关闭"
+           *     新增    aria-label="关闭"
+           *     导出    aria-label="关闭"
+           * 读屏会念成「清空，关闭」「新增，关闭」——比没有名字更糟。
+           * 只有真正没有文字的图标按钮才该落到 "关闭"。
+           */
+          const own = (el.innerText || "").replace(/\s+/g, " ").trim();
           el.setAttribute(
             "aria-label",
-            el.classList.contains("el-color-picker__trigger") ? "选择颜色" : "关闭"
+            own
+              ? own.slice(0, 30)
+              : el.classList.contains("el-color-picker__trigger")
+              ? "选择颜色"
+              : "关闭"
           );
         }
         el.addEventListener("keydown", e => {
