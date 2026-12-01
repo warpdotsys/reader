@@ -1813,6 +1813,9 @@ export default {
     };
   },
   watch: {
+    navSection() {
+      this.updateDocumentTitle();
+    },
     searchConfig: {
       handler(val) {
         this.$store.commit("setSearchConfig", val);
@@ -1878,7 +1881,7 @@ export default {
     }
   },
   mounted() {
-    document.title = "阅读";
+    this.updateDocumentTitle();
     this.navigationClass =
       this.collapseMenu && !this.showNavigation ? "navigation-hidden" : "";
     window.shelfPage = this;
@@ -1901,7 +1904,7 @@ export default {
     });
   },
   activated() {
-    document.title = "阅读";
+    this.updateDocumentTitle();
     this.scanCacheStorage();
     this.loadBookshelf();
     if (this.lastScrollTop) {
@@ -1909,6 +1912,27 @@ export default {
     }
   },
   methods: {
+
+    /*
+     * 页面标题跟着当前分区走。
+     *
+     * 原来 mounted 和 activated 里各写死一次 document.title = "阅读"，
+     * 于是书架 / 搜索 / 书源 / 设置 / 我的 全都叫「阅读」——
+     * accessibility 指南第 258 条：
+     *   Avoid using the same title for multiple pages, or using ambiguous
+     *   page titles. 浏览器标签页和读屏都分不出来。
+     */
+    updateDocumentTitle() {
+      const labels = {
+        shelf: "书架",
+        search: "搜索",
+        source: "书源",
+        setting: "设置",
+        mine: "我的"
+      };
+      const name = labels[this.navSection] || "";
+      document.title = name ? name + " - 阅读" : "阅读";
+    },
     /* 失效书源的分类 tab 直接用后端的错误串当标签，例如
        「ConnectException: Failed to connect」，15 个 tab 总宽 2320
        塞进 695 的条里，只能靠箭头一直滚。
