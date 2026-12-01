@@ -354,7 +354,7 @@
       </section>
 
       <!-- ---------- 书架视图 ---------- -->
-    <div class="shelf-wrapper" v-show="navSection === 'shelf'" :class="isWebApp && !isNight ? 'status-bar-light-bg' : ''" ref="shelfWrapper" @click="hideMenu">
+    <div class="shelf-wrapper" v-show="navSection === 'shelf'" :class="isWebApp && !isNight ? 'status-bar-light-bg' : ''" ref="shelfWrapper" id="shelf-list" tabindex="-1" @click="hideMenu">
       <div class="shelf-title">
         <i class="el-icon-menu" v-if="$store.getters.isNormalPage && collapseMenu" role="button" tabindex="0" title="搜索与设置" aria-label="打开搜索与设置面板" @click.stop="toggleMenu" @keydown.enter.prevent="toggleMenu" @keydown.space.prevent="toggleMenu"></i><span class="shelf-name">{{ isSearchResult ? isExploreResult ? "探索" : isShowSearchBookSourceListDesc ? "书源" : "搜索" : "书架" }}</span><span class="shelf-count">{{ bookList.length }}</span>
         <div class="title-btn" tabindex="0" role="button" v-if="$store.getters.isNormalPage && isSearchResult" @click="backToShelf"> 书架 </div>
