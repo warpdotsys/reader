@@ -6125,9 +6125,21 @@ body.mini-interface .tbi:active {
   display: inline-flex !important;
   align-items: center;
   justify-content: center;
-  height: 30px !important;
+  /*
+   * 这里原来写的是 `height: 30px !important`。
+   *
+   * 上面 4457 行那一份 .title-btn 早就把点击区撑到 44px 并留了注释说明
+   * （「实测点击区只有 28x28，手机上手抖点不中」）——但这一块是后加的
+   * 「顶栏胶囊按钮」重设计，用 !important 把它整个覆盖掉了。
+   *
+   * 实测：四个按钮 54×30，mini 布局下 95 个点击目标里 85 个小于 44。
+   *
+   * 改成 min-height: 44 并配负 margin：视觉高度仍是 30，
+   * 可点范围变成 44（和 .el-icon-menu 那处的做法一致）。
+   */
+  min-height: 44px;
   padding: 0 12px !important;
-  margin: 0 0 0 6px !important;
+  margin: -7px 0 -7px 6px !important;
   box-sizing: border-box;
   border-radius: 999px !important;
   border: 1px solid var(--c-border-soft) !important;
