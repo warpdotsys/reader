@@ -1199,6 +1199,14 @@ export default {
     font-size: 18px;
     line-height: 22px;
     margin-bottom: 28px;
+    /*
+     * 这里没有声明 color，于是继承了 Element 的 .el-popover 自带
+     * `color: #606266` —— 那是浅色主题的次要文字色。
+     * 夜间底是 rgb(25,26,27)，实测 #606266 只有 3.07:1（18px 大字够，
+     * 但里面 14px 的图标只有 2.89，低于非文字元素的 3.0）。
+     * BookShelf.vue 里已经踩过同一个坑并写了注释，这处没跟上。
+     */
+    color: var(--c-text-secondary);
     font-family: -apple-system, "Noto Sans", "Helvetica Neue", Helvetica, "Nimbus Sans L", Arial, "Liberation Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "Source Han Sans CN", "Microsoft YaHei", "Wenquanyi Micro Hei", "WenQuanYi Zen Hei", "ST Heiti", SimHei, "WenQuanYi Zen Hei Sharp", sans-serif;
     font-weight: 400;
 
@@ -1540,4 +1548,25 @@ export default {
     color: var(--c-text-tertiary);
   }
 }
+
+/*
+ * 字号减 / 加（.less / .more）：只有图标没有文字。
+ * 原来继承 Element .el-popover 的 color: #606266，
+ * 夜间底 rgb(25,26,27) 上只有 **2.89:1**，低于图标要的 3.0。
+ * 改成跟随主题后实测 12.11。
+ */
+.settings-wrapper .less,
+.settings-wrapper .more {
+  color: var(--c-text-secondary);
+}
+
+/*
+ * .theme-item **不能这么改**。
+ *
+ * 它是颜色色块：自己的 background 就是那个主题色，图标压在上面。
+ * 我第一版把它一起改成 var(--c-text-secondary)，结果
+ * 图标色 rgb(208,214,224) 压在浅色块上，实测 **1.15:1** —— 反而更糟。
+ *
+ * 它需要的是「相对各自色块」的对比，不是相对页面背景。
+ * 正确的做法是给每个色块按亮度选黑或白图标，属于另一个改动，先撤掉。 */
 </style>
