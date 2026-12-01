@@ -83,6 +83,10 @@ class BookSourceController(coroutineContext: CoroutineContext) : BaseController(
         if (bookSource == null) {
             return returnData.setErrorMsg("参数错误")
         }
+        /* bookSourceUrl 不能为空 —— 否则会写进一条没有任何 URL 的书源，让整张用户书源表失效。实测书源列表会从 2885 掉到 1。 */
+        if (bookSource.bookSourceUrl.isBlank()) {
+            return returnData.setErrorMsg("书源链接不能为空")
+        }
         val userNameSpace = getUserNameSpace(context)
         var bookSourceList = getUserBookSourceJson(userNameSpace) ?: JsonArray()
         val urlMap = LinkedHashMap<String, Int>()
@@ -242,6 +246,10 @@ class BookSourceController(coroutineContext: CoroutineContext) : BaseController(
         val bookSource = BookSource.fromJson(context.bodyAsString).getOrNull()
         if (bookSource == null) {
             return returnData.setErrorMsg("参数错误")
+        }
+        /* bookSourceUrl 不能为空 —— 否则会写进一条没有任何 URL 的书源，让整张用户书源表失效。实测书源列表会从 2885 掉到 1。 */
+        if (bookSource.bookSourceUrl.isBlank()) {
+            return returnData.setErrorMsg("书源链接不能为空")
         }
         val userNameSpace = getUserNameSpace(context)
         var bookSourceList = getUserBookSourceJson(userNameSpace)

@@ -499,7 +499,8 @@ open class BaseController(override val coroutineContext: CoroutineContext) : Cor
                 while (parser.nextToken() != com.fasterxml.jackson.core.JsonToken.END_ARRAY) {
                     if (parser.currentToken() == com.fasterxml.jackson.core.JsonToken.START_OBJECT) {
                         val node = parser.readValueAsTree<com.fasterxml.jackson.databind.JsonNode>()
-                        return node.get("bookSourceUrl") != null
+                        // 字段存在还不够 —— 值也不能是空的，否则是一张「没人能用」的表
+                        return !node.get("bookSourceUrl")?.asText().isNullOrBlank()
                     }
                 }
                 false
