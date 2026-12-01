@@ -44,7 +44,14 @@ private val logger: KLogger = KotlinLogging.logger { }
  * 给 handler 单独一个池，外呼再猛也饿不到 API。
  */
 private val apiDispatcher = Executors.newFixedThreadPool(
-    64
+    /*
+     * 16 个就够。handler 绝大部分时间都在挂起（等数据库、等文件、等网络），
+     * 真正占着线程跑的只有解析和序列化那一小段。原来给 64，实测搜索三次之后
+     * JVM 线程数从 75 涨到 279、回落到 160 —— 其中 64 个就是这个池子常驻的，
+     * 白白占着栈内存。降到 16 仍然能和外呼的 Dispatchers.IO 隔离，
+     * 但常驻线程少 48 个。
+     */
+    16
 ) { runnable ->
     Thread(runnable, "api-handler").apply { isDaemon = true }
 }.asCoroutineDispatcher()
