@@ -1090,8 +1090,21 @@ const Explore = {
         background: this.$store.getters.currentThemeConfig.popup
       };
     },
+    /*
+     * 管理对话框里显示的源。
+     *
+     * 原来这里 `filter(v => v.exploreUrl)` —— 只显示「有探索地址」的源。
+     * 实测：账号里有 2885 条书源，这个对话框只显示 429 条，标题下的分页写着
+     * 「共 429 条」，剩下 2456 条（85%）在这个**管理**界面里根本看不见：
+     * 看不见、选不中、删不掉、也改不了。
+     *
+     * 而「导出」走的却是 /getBookSources（全部 2885），两个数字对不上，
+     * 用户会以为自己的书源丢了。
+     *
+     * 管理界面应该显示全部。是否支持探索用列来区分，不靠隐藏。
+     */
     bookSourceListNew() {
-      return this.bookSourceList.filter(v => v.exploreUrl);
+      return this.bookSourceList;
     },
     bookSourceGroup() {
       const groups = new Set();

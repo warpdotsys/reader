@@ -857,7 +857,17 @@ export default {
       );
     },
     loadBookSource(refresh) {
-      return cacheFirstRequest(
+      /*
+       * 必须是 networkFirstRequest，不能用 cacheFirstRequest。
+       *
+       * cacheFirstRequest 先读缓存、不打网络 —— 书源表一旦缓存住就再也不更新。
+       * 实测：后端 getBookSources?simple=1 返回 2885 条，界面「书源管理」却一直
+       * 显示「共 429 条」（那是早先某次加载留下的缓存），用户会以为自己
+       * 两千多条书源丢了。
+       *
+       * 书签和替换规则之前也是这个毛病（缓存冻结在 0 条），同样改成 network first。
+       */
+      return networkFirstRequest(
         () =>
           Axios.get(this.api + "/getBookSources", {
             params: {
