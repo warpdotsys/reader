@@ -124,7 +124,23 @@ class AnalyzeUrl(
                 }
             }
             val js = jsMatcher.group(2) ?: jsMatcher.group(1)
-            ruleUrl = evalJS(js, ruleUrl) as String
+            /*
+             * evalJS 可能返回 null（脚本没写 return、或者 return 了 null）。
+             * 原来直接 `as String`，抛的是
+             *     NullPointerException: null cannot be cast to non-null type kotlin.String
+             * —— 用户/调试者只知道「有个地方是 null」，不知道是**哪条规则**。
+             *
+             * 这个位置在书源调试和正常搜索里都会走到：调试时直接崩给用户看，
+             * 搜索时被 per-source 的 catch 吞成「这个源失败了」。两种情况都需要
+             * 知道是哪条 @js 规则返回了空。
+             */
+            val jsResult = evalJS(js, ruleUrl)
+            if (jsResult == null) {
+                throw IllegalArgumentException(
+                    "这条 @js 规则没有返回值：" + js.take(60) + "（脚本要 return 一个字符串）"
+                )
+            }
+            ruleUrl = jsResult.toString()
             start = jsMatcher.end()
         }
         if (ruleUrl.length > start) {
