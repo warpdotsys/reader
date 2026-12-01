@@ -35,17 +35,103 @@ Vue.prototype.$retryableError = function(title, error, retry) {
    *   - 45 秒后自动收起，够看清也够点到，但不会永久占位
    *   - 点一下仍然就地重试
    */
+  /*
+   * 有模态框开着的时候先不弹 —— modern-web-guidance 的
+   * persistent-toast-notifications 指南第 32 条：
+   *   DON'T surface toast notifications in the background while a modal
+   *   dialog is open. It's likely the notification will be missed.
+   * 对话框外的内容对读屏是 inert 的，弹了也读不到。
+   *
+   * 这里不排队（错误通知过期就没意义了），直接跳过；
+   * 错误本身仍然走 errText 落在那条失败的操作上。
+   */
+  var modalOpen =
+    document.querySelector(".el-dialog__wrapper:not([style*=\"display: none\"])") ||
+    document.querySelector(".el-message-box__wrapper:not([style*=\"display: none\"])");
+  if (modalOpen) {
+    return null;
+  }
+
   this.$notify.closeAll();
-  const instance = this.$notify({
+  /*
+   * duration: 0 —— 不交给 Element 自己计时，改为自己管。
+   *
+   * 指南第 12 条：
+   *   If using a pattern that does dismiss toasts after a short period of
+   *   time, check whether focus is on a control in the toast before dismissal.
+   *   If the user is focused on a control inside the toast, pause dismissal
+   *   until focus has left the toast.
+   *
+   * Element 的内建计时没法暂停，所以自己计时：焦点或鼠标进入时停，
+   * 离开后重新开始 45 秒。
+   */
+  var LIFETIME = 45000;
+  var instance = this.$notify({
     title: String(title),
     message: retry ? msg + "（点这条通知重试）" : msg,
     type: "error",
-    duration: 45000,
+    duration: 0,
     onClick: () => {
       this.$notify.closeAll();
       if (typeof retry === "function") retry();
     }
   });
+
+  (function bindPause(inst) {
+    if (!inst) return;
+    var vue = this;
+    vue.$nextTick(function () {
+      var el = inst.$el;
+      if (!el) return;
+      var timer = null;
+      var closing = false;
+      /* 关闭前如果焦点在通知里，先把焦点还回去（指南第 23 条） */
+      var focusWasInside = false;
+      el.addEventListener("focusin", function () {
+        focusWasInside = true;
+        stop();
+      });
+      el.addEventListener("focusout", function (e) {
+        if (el.contains(e.relatedTarget)) return; // 还在内部移动
+        start();
+      });
+      el.addEventListener("mouseenter", stop);
+      el.addEventListener("mouseleave", start);
+
+      function stop() {
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+      }
+      function close() {
+        if (closing) return;
+        closing = true;
+        stop();
+        if (focusWasInside && el.contains(document.activeElement)) {
+          var back =
+            window.__lastFocusBeforeNotify && document.body.contains(window.__lastFocusBeforeNotify)
+              ? window.__lastFocusBeforeNotify
+              : null;
+          if (back && back.focus) back.focus();
+          else if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+        }
+        inst.close();
+      }
+      function start() {
+        stop();
+        if (closing) return;
+        timer = setTimeout(close, LIFETIME);
+      }
+      /* 记下弹出前焦点在哪，关闭时好还回去 */
+      window.__lastFocusBeforeNotify =
+        document.activeElement && document.activeElement !== document.body
+          ? document.activeElement
+          : window.__lastFocusBeforeNotify;
+      start();
+    });
+  }).call(this, instance);
+
   return instance;
 };
 import localforage from "localforage";
