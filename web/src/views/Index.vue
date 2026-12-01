@@ -382,7 +382,7 @@
               已用 {{ searchElapsed }} 秒 · 全源搜索约需 35–60 秒
             </div>
           </div>
-          <button class="search-state-btn" type="button" @click="stopSearch">停止</button>
+          <button class="search-state-btn" type="button" @click="stopSearch(true)">停止</button>
         </template>
         <template v-else-if="searchPaused">
           <i class="el-icon-video-pause search-state-ic"></i>
@@ -401,6 +401,17 @@
             <div class="search-state-desc">换个关键词，或在搜索方式里放宽范围</div>
           </div>
         </template>
+      </div>
+
+      <!-- 已经搜到东西、但用户中途停下时，也要能接着搜下去。
+           上面那块 search-state 只在 bookList 为空时渲染，所以在有结果的
+           情况下补这一条。 -->
+      <div
+        class="search-more-bar"
+        v-if="isSearchResult && !isExploreResult && searchPaused && bookList.length > 0"
+      >
+        <span class="search-more-text">已搜到 {{ bookList.length }} 本，还可以继续往后扫</span>
+        <button class="search-state-btn" type="button" @click="continueSearch">继续搜索</button>
       </div>
 
       <div
@@ -2061,7 +2072,23 @@ export default {
     },
     /* 搜索没有停止入口：原来只能再点一次搜索（会重开一个新的）。
        这里显式关掉 EventSource 并复位 loading 状态。 */
-    stopSearch() {
+    stopSearch(userStopped) {
+      /*
+       * 用户点「停止」之后必须留一个续上的入口。
+       *
+       * 原来只有「180 秒预算用完」才会把 searchPaused 置真、给出「继续搜索」；
+       * 用户自己点停止时 searchPaused 一直是 false，而 search-state 那一整块
+       * 只在 bookList.length === 0 时才渲染 —— 于是**已经搜到 306 本的人，
+       * 点一下停止之后，页面上没有任何地方能接着搜**，只能重新输关键词
+       * （那会把 searchLastIndex 重置成 -1，从头再来）。
+       *
+       * userStopped 为真（来自界面按钮）且还有剩余源时，标记为暂停态，
+       * 让下面的「继续搜索」条出来。
+       */
+      const lastIndex = this.searchLastIndex;
+      if (userStopped && this.isSearchResult && !this.isExploreResult) {
+        this.searchPaused = true;
+      }
       try {
         if (
           this.searchEventSource &&
@@ -5880,6 +5907,25 @@ body.mini-interface .tbi:active {
 
 
 /* 搜索状态块 */
+.search-more-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 8px 12px 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--c-surface-hover);
+  border: 1px solid var(--c-border-soft);
+  font-size: 12.5px;
+  color: var(--c-text-secondary);
+}
+
+.search-more-bar .search-more-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .search-state {
   display: flex;
   align-items: center;
