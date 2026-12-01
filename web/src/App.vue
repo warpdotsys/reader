@@ -1541,6 +1541,23 @@ export default {
     local("MYing Hei T"), local("TBGothic"),
     /*Kindle Paperwihite*/ local("DK-HEITI");
 }
+/*
+ * 全站隐藏滚动条。
+ *
+ * modern-web-guidance 的 legacy-scan 扫出 13 条 ::-webkit-scrollbar，
+ * 标准写法（scrollbar-width / scrollbar-color）全项目只有 2 处 —— 都在
+ * Reader.vue 里，全局这条没有。
+ *
+ * 后果：Firefox 上滚动条照常显示，和 Chrome/Safari 观感不一致。
+ *
+ * 按指南的 Keep/Drop 判据：vendor 伪元素这条**保留**（墨水屏那台 WebView
+ * 就是 Blink，只认这个），但旁边补上标准属性 —— 新版 Chromium 115+ 和
+ * Firefox 都认 scrollbar-width，旧浏览器忽略它，退回 vendor 那条。
+ */
+* {
+  scrollbar-width: none; /* Firefox 64+ / Chromium 121+ */
+}
+
 *::-webkit-scrollbar {
   display: none;
   width: 0 !important;
