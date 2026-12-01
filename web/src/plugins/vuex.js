@@ -202,6 +202,18 @@ export default new Vuex.Store({
        这个值从来不是用户能"选"出来的——它就是出厂默认，所以看到它
        就说明是旧数据，直接提到 #c0c0c0（约 9.2:1）。
        用户自己调过的颜色不会被这条命中。 */
+    /* 一次性迁移：自动阅读的像素速度默认值原来是 1。
+       1px/1000ms 意味着一屏 900px 要滚 15 分钟 —— 这个功能等于不可用。
+       默认值已改成 10（约 90 秒一屏），但老用户的 localStorage 里还存着 1。
+       1 从来不是用户能"选"出来的（设置页的步长是 5，从 1 起步的人
+       手动调也只会调到 5、10…），所以看到 1 就说明是旧默认值，直接升到 10。
+       用户自己调过的其它值不会被这条命中。 */
+    migrateAutoReadingPixel(state, config) {
+      if (config && Number(config.autoReadingPixel) === 1) {
+        config.autoReadingPixel = 10;
+      }
+      return config;
+    },
     migrateNightFontColor(state, config) {
       if (config && config.fontColor === "#666666" && config.themeType === "night") {
         config.fontColor = "#c0c0c0";
@@ -718,6 +730,7 @@ export default new Vuex.Store({
           /* 旧数据的夜间正文色 #666666 在 #121212 上只有 3.3:1，
              这里在落库前先迁移掉（只命中出厂默认值，不动用户自选色）。 */
           commit("migrateNightFontColor", merged);
+          commit("migrateAutoReadingPixel", merged);
           commit("setConfig", merged);
         }
       } catch (error) {
