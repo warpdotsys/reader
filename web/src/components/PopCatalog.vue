@@ -492,6 +492,19 @@ export default {
   }
 }
 @media screen and (max-width: 500px) {
+  /*
+   * 手机上弹层被撑到满屏（375），而 .popup-wrapper 桌面下是
+   * `margin: -16px` + `padding: 24px` 用来贴住弹层边缘的。
+   * 满屏之后这个负 margin 就把内容推出去了：实测 .popup 宽 383，
+   * 右边到 379，比 375 的屏幕多出 4px。
+   *
+   * 手机上把负 margin 归零、padding 收一档，宽度就自然落在屏幕里。
+   */
+  .popup-wrapper {
+    margin: 0;
+    padding: 12px;
+  }
+
   .popup-wrapper .data-wrapper .cata .log {
     width: 100%;
 
