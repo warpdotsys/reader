@@ -13,9 +13,53 @@ import { getCache } from "../plugins/cache";
  * 这里按「超时 / 连不上 / 登录失效 / 后端出错 / 后端自带错误文案」分类，
  * 用中文说清楚。调用方仍然是 `xxx失败：" + errText(error)`，但后缀可读了。
  */
+/*
+ * 把「后端原样传回来的 Java 异常字符串」翻译成人话。
+ *
+ * 失效书源列表里的 error 就是这种：java.net.SocketTimeoutException: timeout、
+ * java.io.IOException: unexpected end of stream、java.lang.IllegalArgumentException:
+ * json string can not be null...。原来 errText 对字符串是原样返回，于是这些东西
+ * 直接摆在用户面前 —— 和「只弹 error.toString()」是同一个毛病。
+ *
+ * 已经是中文的（比如「名称不能为空」）不匹配任何规则，原样返回。
+ */
+export const javaErrText = function(raw) {
+  const t = String(raw == null ? "" : raw);
+  if (!t) return "未知错误";
+  if (/UnknownHostException/i.test(t)) return "找不到这个网站（域名解析失败）";
+  if (/SocketTimeoutException|Read timed out|timeout/i.test(t))
+    return "连接超时，对方网站没响应";
+  if (/ConnectException|Failed to connect/i.test(t)) return "连不上对方网站";
+  if (/Network is unreachable/i.test(t)) return "网络不通，连不上对方网站";
+  if (/SocketException|Connection reset|Broken pipe/i.test(t))
+    return "连接被对方断开";
+  if (/SSLHandshakeException|SSLPeerUnverified|certificate/i.test(t))
+    return "HTTPS 证书校验失败";
+  if (/unexpected end of stream/i.test(t)) return "对方网站提前断开了连接";
+  if (/responseCode: 40[13]|status code: 40[13]/i.test(t))
+    return "对方网站拒绝访问（403）";
+  if (/responseCode: 404|status code: 404/i.test(t))
+    return "对方网站没有这个页面（404）";
+  if (/responseCode: 5\d\d|status code: 5\d\d/i.test(t))
+    return "对方网站出错了（5xx）";
+  if (/json string can not be null or empty/i.test(t))
+    return "对方网站返回了空内容，解析不了";
+  if (/Content cannot be null|内容不可空/i.test(t))
+    return "对方网站返回了空内容";
+  if (/JS 执行失败|ScriptException|EcmaError/i.test(t))
+    return "这本书源里的脚本出错了";
+  if (/NullPointerException|null cannot be cast/i.test(t))
+    return "这个书源的规则拿到了空值，解析中断";
+  if (/IndexOutOfBounds|ArrayIndexOutOfBounds/i.test(t))
+    return "这个书源取到了不存在的元素，解析中断";
+  if (/ClassCastException/i.test(t)) return "这个书源的规则类型不匹配，解析中断";
+  if (/NumberFormatException/i.test(t)) return "这个书源给的不是数字，解析中断";
+  return t;
+};
+
 export const errText = function(error) {
   if (!error) return "未知错误";
-  if (typeof error === "string") return error;
+  if (typeof error === "string") return javaErrText(error);
 
   const res = error.response;
   if (res) {

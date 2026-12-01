@@ -2737,9 +2737,15 @@ export default {
           if (res.data.isSuccess) {
             //
             res.data.data.forEach(v => {
+              /*
+               * v.error 是后端原样传回来的 Java 异常串。原来直接塞进 store，
+               * 界面上就是「java.net.SocketTimeoutException: timeout」。
+               * 这里翻成人话再存；原始串留在 rawError 里方便排查。
+               */
               this.$store.commit("addFailureBookSource", {
                 bookSourceUrl: v.sourceUrl,
-                errorMsg: v.error
+                errorMsg: errText(v.error),
+                rawError: v.error
               });
             });
           }
