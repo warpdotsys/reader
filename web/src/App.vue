@@ -2521,19 +2521,27 @@ body .el-notification .el-notification__closeBtn:hover {
   border-radius: var(--radius-md);
 }
 
+/* 白字配 --c-primary (#ed4259) 只有 3.9:1，配 --c-primary-hover (#f26579) 更是 3.0:1，
+   都在 AA 之下。项目里本来就有更深的一档 --c-primary-active (#d33549)，白字 4.89:1。
+   填充式主按钮统一用它，hover 再压暗一档到 --c-primary-text (#c9182f, 白字 5.5:1) —— 
+   「hover 变暗」也是常见的可交互暗示。 */
 .el-message-box__btns .el-button--primary {
-  background-color: var(--c-primary);
-  border-color: var(--c-primary);
+  background-color: var(--c-primary-active);
+  border-color: var(--c-primary-active);
   color: #fff;
 }
 
 /* 上一轮只改了基色，hover 仍走 Element 默认蓝 #66b1ff。
    白天弹出的 $prompt 里鼠标一放上去就变蓝，必须一起覆盖。 */
+/* 注意：不能拿 --c-primary-text 当背景色 —— 它是**文字色** token，
+   夜间那一档故意是 #f26579（配深底可读），拿来当按钮底色白字只有 3.0:1。
+   背景要走 --c-primary-active（两套模式同值 #d33549，白字 4.89:1），
+   hover 用固定的 #c9182f（白字 5.5:1，两套模式都成立）。 */
 .el-message-box__btns .el-button--primary:hover,
 .el-message-box__btns .el-button--primary:focus,
 .el-message-box__btns .el-button--primary:active {
-  background-color: var(--c-primary-hover);
-  border-color: var(--c-primary-hover);
+  background-color: #c9182f;
+  border-color: #c9182f;
   color: #fff;
 }
 
@@ -2578,13 +2586,17 @@ body .el-notification .el-notification__closeBtn:hover {
   /* 主按钮原来用的是 --c-link（蓝色 #4d9fe0），而全站主色是
      --c-primary（红 #ed4259）。结果夜间弹出的确认框里「保存」是蓝的，
      和别处的红按钮对不上。统一回品牌色。 */
+  /* 白字配 --c-primary (#ed4259) 3.9:1、配 --c-primary-hover (#f26579) 3.0:1，
+     都在 AA 之下。和白天那条一样，统一到更深的两档：
+     静止 --c-primary-active (#d33549, 4.89:1)，hover/焦点 --c-primary-text (#c9182f, 5.5:1)。 */
   .el-button--primary {
-    background: var(--c-primary);
-    border: 1px solid var(--c-primary);
+    background: var(--c-primary-active);
+    border: 1px solid var(--c-primary-active);
+    color: var(--c-text-inverse);
   }
   .el-button--primary:focus, .el-button--primary:hover {
-      background: var(--c-primary-hover);
-      border-color: var(--c-primary-hover);
+      background: #c9182f;
+      border-color: #c9182f;
       color: var(--c-text-inverse);
   }
   .el-input-number__increase, .el-input-number__decrease {
