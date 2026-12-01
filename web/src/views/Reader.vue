@@ -5508,15 +5508,19 @@ export default {
   color: var(--c-text-secondary);
 }
 
+/* 缓存章节的「取消」。
+   原来 20×20 —— 桌面还能点，手机上基本点不中，而它恰恰是「不想等了」
+   唯一的出口。放大到 28，手机上再放大到 32。 */
 .caching-cancel-btn {
-  width: 20px;
-  height: 20px;
+  width: 28px;
+  height: 28px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
+  border-radius: 8px;
   cursor: pointer;
   color: var(--c-text-tertiary);
+  flex: none;
 }
 
 .caching-cancel-btn:hover {
@@ -5525,6 +5529,11 @@ export default {
 }
 
 @media (max-width: 750px) {
+  .caching-cancel-btn {
+    width: 32px;
+    height: 32px;
+  }
+
   .rbar {
     padding: 8px 10px;
   }
