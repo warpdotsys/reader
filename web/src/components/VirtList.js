@@ -1,4 +1,4 @@
-import { defineComponent, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
+import { defineComponent, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, onUpdated, reactive, ref, shallowRef, watch } from "vue";
 
 // 虚拟滚动列表
 //
@@ -304,7 +304,47 @@ const VirtList = defineComponent({
       { immediate: true }
     );
 
+    /*
+     * 这个组件头部注释写着「通过 ResizeObserver 观测每项实际高度，支持不定高列表」，
+     * 但 recordSize（唯一会写 sizesMap 的函数）**全项目零调用点** ——
+     * 只有定义和导出。于是 sizesMap 永远是空对象，getItemSize 对每一项
+     * 都返回 props.minSize，listTotalSize 与实际高度脱节。
+     *
+     * 实测（书架 168 本，minSize 112）：
+     *     listTotalSize() = 18816，而第 0 项实测 144px
+     * 手动调一次 recordSize(0, el)：sizesMap 0 → 1，总量 18816 → 18848 ✓
+     * 说明函数本身是好的，缺的只是调用。
+     *
+     * 注意：这是 setup() 里的闭包，**`this` 不是组件实例** ——
+     * 之前写成 `this.$refs.items` 时 sizesMap 一直是 0。
+     * 必须用 getCurrentInstance()。
+     */
+    const instance = getCurrentInstance();
+    const measureRenderedItems = () => {
+      /*
+       * **关键**：getCurrentInstance() 返回的是内部实例，它的 `.refs`
+       * 和公开代理上的 `$refs` **不是同一份**。
+       *
+       * 实测：函数跑了 6 次、instance 在，但 instance.refs.items 一直是 null，
+       * 而同一时刻从外部读 virt.$refs 能看到 ["listRefEl","clientRefEl","items"]。
+       * 所以必须走 instance.proxy.$refs。
+       */
+      const refs = instance && instance.proxy ? instance.proxy.$refs : null;
+      const r = refs ? refs.items : null;
+      const els = Array.isArray(r) ? r : r ? [r] : [];
+      if (!els.length) {
+        return;
+      }
+      const begin = reactiveData.renderBegin;
+      els.forEach((el, i) => {
+        recordSize(begin + i, el);
+      });
+    };
+    onUpdated(measureRenderedItems);
+
     onMounted(() => {
+      /* onUpdated 要等「之后」有更新才跑；挂载后不再变化的列表一次都不会触发它。 */
+      nextTick(measureRenderedItems);
       const client = clientRefEl.value;
       if (client) {
         client.addEventListener("scroll", updateRange);
