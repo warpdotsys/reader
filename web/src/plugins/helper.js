@@ -116,7 +116,7 @@ export const LimitResquest = function(limit, process) {
 
 export const networkFirstRequest = async function(requestFunc, cacheKey) {
   cacheKey = "localCache@" + cacheKey;
-  const res = await requestFunc().catch(() => {
+  const res = await requestFunc().catch(networkError => {
     // 请求出错，使用缓存
     // 使用新的异步存储
     return window.$cacheStorage
@@ -125,6 +125,17 @@ export const networkFirstRequest = async function(requestFunc, cacheKey) {
         if (cacheResponse) {
           return { data: cacheResponse };
         }
+        /*
+         * 网络挂了、本地也没缓存 —— 必须把**原始的网络错误**抛出去。
+         *
+         * 原来这里 return undefined（if 不成立就没有返回值），于是调用方的
+         * `.then(response => response.data...)` 直接炸成
+         *   「Cannot read properties of undefined (reading 'data')」
+         * 用户看到的是一句 JS 内部报错，既不知道是后端连不上，也没有重试提示。
+         *
+         * 抛原始错误后，errText 能把它归成「连不上后端」或「接口不存在（404）」。
+         */
+        throw networkError || new Error("请求失败，且本地没有可用缓存");
       })
       .catch(err => {
         // 兼容旧逻辑
@@ -132,7 +143,7 @@ export const networkFirstRequest = async function(requestFunc, cacheKey) {
         if (cacheResponse) {
           return { data: cacheResponse };
         }
-        throw err;
+        throw networkError || err;
       });
   });
   if (res.data && res.data.isSuccess) {
