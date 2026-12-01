@@ -137,6 +137,11 @@ interface BaseSource : JsExtensions {
         bindings["baseUrl"] = key
         bindings["cookie"] = CookieStore(userNameSpace)
         bindings["cache"] = CacheManager(userNameSpace)
-        return AppConst.SCRIPT_ENGINE.eval(jsStr, bindings)
+        /*
+         * 走 SafeScriptEngine，不用内置引擎。
+         * 内置引擎的黑名单只有 Runtime / File / AccessController 三条，
+         * 实测一条普通书源规则就能读 /etc/passwd 并起进程。详见 SafeScriptEngine 注释。
+         */
+        return io.legado.app.help.SafeScriptEngine.eval(jsStr, bindings)
     }
 }
