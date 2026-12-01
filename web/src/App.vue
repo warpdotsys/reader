@@ -508,12 +508,35 @@ export default {
     const INERT_OK = typeof HTMLElement !== "undefined" && "inert" in HTMLElement.prototype;
     let inertedEls = [];
 
+    /* 打开对话框前焦点在哪 —— 关闭时要还回去（指南第 287 条第三条） */
+    let modalTriggerEl = null;
+
     const clearInert = () => {
+      const had = inertedEls.length > 0;
       inertedEls.forEach(el => {
         try { el.inert = false; } catch (e) { /* 老浏览器 */ }
         el.removeAttribute("inert");
       });
       inertedEls = [];
+      /*
+       * 关闭后把焦点还给打开它的那个元素。
+       * 不还的话焦点掉到 <body>，键盘用户要从页头重新 Tab 一大圈。
+       */
+      if (had) {
+        const a = document.activeElement;
+        /*
+         * 判据不能只写 `a === document.body`。
+         *
+         * clearInert 跑的时刻，焦点往往**还停在刚才对话框里的那个按钮上**，
+         * 只是那个按钮跟着 wrapper 一起隐藏了 —— 此时 activeElement 既不是
+         * body，也不是可见元素。所以加一条「焦点已经不可见」。
+         */
+        const gone = !a || a === document.body || !a.getClientRects || !a.getClientRects().length;
+        if (gone && modalTriggerEl && document.body.contains(modalTriggerEl)) {
+          try { modalTriggerEl.focus({ preventScroll: true }); } catch (e) { /* 忽略 */ }
+        }
+        modalTriggerEl = null;
+      }
     };
 
     const syncInert = () => {
@@ -541,6 +564,36 @@ export default {
         c.setAttribute("inert", "");
         inertedEls.push(c);
       });
+
+      /*
+       * 焦点要**立即**进对话框，而不是等用户按一下 Tab。
+       *
+       * accessibility 指南第 287 条：
+       *   if a dialog box appears on the page, make sure that **focus
+       *   immediately moves to the dialog box**, is restricted to the
+       *   contents of the dialog box, and (when dismissed) returns to the
+       *   element that originally triggered the dialog box.
+       *
+       * 实测原来打开「书源管理」后 activeElement 还停在 BODY，
+       * 按一次真实 Tab 才落到框内的「清空」上。
+       */
+      const panel = top.querySelector(".el-dialog, .el-message-box");
+      if (!panel) return;
+      if (panel.contains(document.activeElement)) return; // 已经在里面了，别抢
+      /* 先把「谁打开的」记下来，再移焦点 —— 顺序反了就记成对话框内部了 */
+      if (document.activeElement && document.activeElement !== document.body) {
+        modalTriggerEl = document.activeElement;
+      }
+      const focusables = panel.querySelectorAll(
+        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+      );
+      for (let i = 0; i < focusables.length; i++) {
+        const el = focusables[i];
+        if (el.disabled) continue;
+        if (!el.getClientRects().length) continue;
+        try { el.focus({ preventScroll: true }); } catch (e) { /* 老浏览器 */ }
+        if (panel.contains(document.activeElement)) return;
+      }
     };
 
     if (INERT_OK) {
