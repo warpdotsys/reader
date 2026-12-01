@@ -690,7 +690,9 @@ export default {
         // 加载替换规则
         this.loadReplaceRules(refresh),
         // 加载书签
-        this.loadBookmarks(refresh)
+        this.loadBookmarks(refresh),
+        // 加载 HttpTTS 朗读接口列表（缺了这条，HttpTTS 模式永远没有条目可选）
+        this.loadHttpTTS(refresh)
       ]);
       // 加载书架
       this.initing = false;
@@ -829,6 +831,38 @@ export default {
         error => {
           this.$retryableError("书源列表加载失败", error, () => {
             this.loadBookSource(true);
+          });
+        }
+      );
+    },
+    /*
+     * HttpTTS（自定义朗读接口）列表。
+     *
+     * 这个方法是「补」出来的 —— 原来 components/HttpTTS.vue 里有三处
+     * `this.$root.$children[0].loadHttpTTS(true)`（保存/编辑/删除之后刷新），
+     * 但全项目 **从来没有定义过 loadHttpTTS**，store 里的 setHttpTTS 也一次
+     * 没被调用过。结果就是 state.httpTTS 永远是 []：
+     *
+     *   - 朗读方式切到「HttpTTS」后，语音下拉是空的，无条目可选
+     *   - 在「我的 → HttpTTS」里新增了条目，列表也不会刷新
+     *   - 保存后那行调用会抛 TypeError，被 .then 吞掉，用户看不到任何异常
+     *
+     * 也就是说这个功能整个是死的。
+     */
+    loadHttpTTS(refresh) {
+      return cacheFirstRequest(
+        () => Axios.get(this.api + "/httpTTS/list"),
+        "httpTTSList@" + this.currentUserName,
+        refresh
+      ).then(
+        res => {
+          if (res.data.isSuccess) {
+            this.$store.commit("setHttpTTS", res.data.data || []);
+          }
+        },
+        error => {
+          this.$retryableError("朗读接口列表加载失败", error, () => {
+            this.loadHttpTTS(true);
           });
         }
       );
