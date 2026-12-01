@@ -542,13 +542,28 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                 if (bookUrl.isEmpty()) {
                     return returnData.setErrorMsg("请输入书籍链接")
                 }
-                bookInfo = mergeBookCacheInfo(
-                    WebBook(
-                        bookSource ?: "",
-                        appConfig.debugLog,
-                        userNameSpace = userNameSpace
-                    ).getBookInfo(bookUrl)
-                )
+                /*
+                 * 书不在书架、缓存也 miss 时，这里会去源站拉书籍信息。
+                 * 原来没有 try —— 源站不可达就成了
+                 *     java.net.ConnectException: Failed to connect to …
+                 * 直接冒到全局处理器当成 errorMsg 给用户看。
+                 */
+                bookInfo = try {
+                    mergeBookCacheInfo(
+                        WebBook(
+                            bookSource ?: "",
+                            appConfig.debugLog,
+                            userNameSpace = userNameSpace
+                        ).getBookInfo(bookUrl)
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    logger.warn("获取书籍信息失败 {}：{}", bookUrl, e.toString())
+                    return returnData.setErrorMsg(
+                        "这本书的信息没取回来。可以点重试，或者先把它加入书架再打开"
+                    )
+                }
             }
         }
         val book = bookInfo ?: return returnData.setErrorMsg("获取书籍信息失败")
@@ -672,8 +687,24 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                 return returnData.setData(content)
             }
         }
-        var content = WebBook(bookSource ?: "", appConfig.debugLog, userNameSpace = userNameSpace)
-            .getBookContent(book, chapterInfo, nextChapterUrl)
+        /*
+         * 取正文失败要给人话。
+         *
+         * 原来这里直接调用，任何异常冒到全局处理器，用户看到的是
+         *     java.net.ConnectException: Failed to connect to …
+         * —— 既不知道是哪本书哪一章变了，也不知道该重试还是换源。
+         */
+        var content = try {
+            WebBook(bookSource ?: "", appConfig.debugLog, userNameSpace = userNameSpace)
+                .getBookContent(book, chapterInfo, nextChapterUrl)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logger.warn("取正文失败 {} 第{}章：{}", book.bookUrl, chapterIndex, e.toString())
+            return returnData.setErrorMsg(
+                "这一章没取回来。可以点重试，或者在目录里换一章、换一个书源"
+            )
+        }
         if (appConfig.cacheChapterContent && chapterCacheFile != null) {
             chapterCacheFile.writeText(content)
         }
