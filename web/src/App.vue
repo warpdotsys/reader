@@ -2444,13 +2444,13 @@ body .el-dialog {
   box-shadow: var(--shadow-lg);
   /* 浮窗（.popper-component）已经是 12px，对话框还是 2px，
      同一个产品里两种圆角语言。统一。 */
-  border-radius: 12px;
+  border-radius: var(--radius-xl, 12px);
   overflow: hidden;
 }
 
 .el-dialog__header {
   /* 圆角要真的看得出来，头部不能是方的 */
-  border-radius: 12px 12px 0 0;
+  border-radius: var(--radius-xl, 12px) var(--radius-xl, 12px) 0 0;
 }
 
 /* 卡片类也抬一档，与背景区分 */
@@ -3500,7 +3500,7 @@ body .el-notification .el-notification__closeBtn:hover {
    * 实测改前：box-shadow: none；border-radius: 4px（Element 默认值）。
    */
   box-shadow: var(--shadow-lg);
-  border-radius: 12px;
+  border-radius: var(--radius-xl, 12px);
 }
 
 /* ------------------------------------------------------------------

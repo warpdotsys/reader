@@ -5980,7 +5980,7 @@ export default {
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  border-radius: 12px;
+  border-radius: var(--radius-xl, 12px);
   background: var(--c-bg-elevated);
   border: 1px solid rgba(255, 255, 255, 0.07);
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.24);

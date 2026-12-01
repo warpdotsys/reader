@@ -71,6 +71,12 @@
   --radius-sm: 3px;
   --radius-md: 6px;
   --radius-lg: 10px;
+  /*
+   * 浮窗（切换书籍 / 书源 / 目录 / 阅读设置）实测圆角都是 12px，
+   * 但刻度里没有这一档 —— 于是那几处只能硬编码。
+   * 补齐，让刻度覆盖实际在用的大圆角。
+   */
+  --radius-xl: 12px;
   --radius-pill: 999px;
 
   /* 层级 */
@@ -288,6 +294,8 @@
   --radius-sm: 0;
   --radius-md: 2px;
   --radius-lg: 4px;
+  /* 方形那一套按比例跟上（墨水屏） */
+  --radius-xl: 6px;
 
   --reader-bg: #ffffff;
   --reader-text: #000000;
