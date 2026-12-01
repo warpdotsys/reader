@@ -6143,7 +6143,13 @@ export default {
    ------------------------------------------------------------------ */
 .chapter-wrapper.rd-chrome-dark .rfoot {
   background: rgba(22, 22, 24, 0.9);
-  border-color: rgba(255, 255, 255, 0.09);
+  /*
+   * 0.09 是上一轮修全站细线时漏掉的最后两处之一（另一处在下面 read-bar-panel）。
+   * 0.09 白叠在 rgba(22,22,24,0.9) 上，对比度约 1.3 —— 和 --c-border-soft
+   * 原来的 0.06 是同一档，看得见但很勉强。
+   * 统一到 0.18，和全站其它细线一致。
+   */
+  border-color: rgba(255, 255, 255, 0.18);
 }
 
 .chapter-wrapper.rd-chrome-light .rfoot {
@@ -6153,7 +6159,7 @@ export default {
 
 .chapter-wrapper.rd-chrome-dark .read-bar-panel {
   background: rgba(22, 22, 24, 0.92) !important;
-  border-color: rgba(255, 255, 255, 0.09) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
 }
 
 .chapter-wrapper.rd-chrome-light .read-bar-panel {
