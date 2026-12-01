@@ -1936,6 +1936,35 @@ body > *:focus-visible {
   border-radius: var(--radius-sm);
 }
 
+/* ------------------------------------------------------------------
+ * Element 的 append-to-body 弹层也要有焦点环。
+ *
+ * 上面那条只覆盖 `#app *` 和 `body > *`，而 Element 把一些弹层直接挂在
+ * body 下：
+ *     body > .el-message-box__wrapper > .el-message-box > … > button
+ * 这些按钮既不是 #app 的后代，也不是 body 的直接子元素 —— 两条都不匹配。
+ *
+ * 实测 $confirm 弹出来的确认框：
+ *     盒子 matches('#app *')      → false
+ *     盒子 parentElement === body → false
+ *     按钮 outline                → none
+ * 键盘用户 Tab 进确认框，**看不见焦点在哪**。
+ *
+ * 这里把这类弹层单独列出来，不再依赖 #app 前缀。
+ * ------------------------------------------------------------------ */
+.el-message-box *:focus-visible,
+.el-message-box__wrapper *:focus-visible,
+.el-dialog__wrapper *:focus-visible,
+.el-drawer *:focus-visible,
+.el-popover *:focus-visible,
+.el-select-dropdown *:focus-visible,
+.el-dropdown-menu *:focus-visible,
+.el-picker-panel *:focus-visible {
+  outline: 2px solid var(--c-primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
 /* 输入框/文本域有自己更明显的焦点样式（前面加过 box-shadow），
    不要再叠一层 outline */
 #app .el-input__inner:focus-visible,
