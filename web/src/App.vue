@@ -1055,7 +1055,26 @@ export default {
       Axios.post(this.api + "/deleteBook", book).then(
         res => {
           if (res.data.isSuccess) {
-            this.$message.success("删除成功");
+            /*
+             * 删掉的如果正是「当前在读」的那本书，要把阅读状态一起收掉。
+             *
+             * 否则 readingBook 还指着这本已经不存在于书架的书：目录加载会失败、
+             * 存进度会 404，而阅读页又是 keep-alive 的，看起来就是「书还在、
+             * 但怎么点都不对」。和「删书源 / 删分组 / 删朗读接口」是同一类
+             * —— 配置里留着一个已经不存在的东西。
+             */
+            const reading = this.$store.getters.readingBook || {};
+            const sameBook =
+              reading.bookUrl && book.bookUrl && reading.bookUrl === book.bookUrl;
+            if (sameBook) {
+              this.$store.commit("clearReadingBook");
+              if (this.$route && this.$route.path !== "/") {
+                this.$router.push("/").catch(() => {});
+              }
+              this.$message.info("正在读的这本书已删除，已退回书架");
+            } else {
+              this.$message.success("删除成功");
+            }
             this.loadBookShelf();
           }
         },
