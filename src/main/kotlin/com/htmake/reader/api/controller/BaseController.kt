@@ -15,11 +15,16 @@ import io.legado.app.utils.FileUtils
 import io.vertx.core.json.Json
 import io.vertx.core.json.JsonObject
 import io.vertx.ext.web.RoutingContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import java.util.concurrent.atomic.AtomicInteger
 import mu.KLogger
 import mu.KotlinLogging
 import org.springframework.core.env.Environment
@@ -257,6 +262,58 @@ open class BaseController(override val coroutineContext: CoroutineContext) : Cor
 
     fun getFileExt(url: String, defaultExt: String = ""): String {
         return FileUtils.getFileExtetion(url, defaultExt)
+    }
+
+    /**
+     * 流式版 limitConcurrent：**每完成一个就回调一个**，不等整批。
+     *
+     * 原来那版是按批收集的 —— 一批 concurrentCount 个必须全部结束（被最慢的
+     * 那个源拖住）才交出结果，再加上最多 8 轮，所以一次 429 个源的搜索在
+     * 前端看来是「空白等 20 秒、然后几十本一起蹦出来」。
+     *
+     * 这里改成 Channel + 固定数量 worker：
+     *   - worker 从 AtomicInteger 里领下标，跑完立刻 send
+     *   - 收集端 for (item in channel) 收到就回调，SSE 那边可以立刻 write
+     *   - 所有 worker 退出后 close(channel)，收集端自然结束
+     *
+     * 没有轮询、没有 delay(10)，也不存在「整批等最慢」的问题。
+     */
+    suspend fun limitConcurrentStream(
+        concurrentCount: Int,
+        startIndex: Int,
+        endIndex: Int,
+        handler: suspend CoroutineScope.(Int) -> Any?,
+        onResult: suspend (Any?) -> Unit
+    ) = coroutineScope {
+        if (startIndex >= endIndex) return@coroutineScope
+        val total = endIndex - startIndex
+        val workers = minOf(maxOf(concurrentCount, 1), total)
+        val channel = Channel<Any?>(Channel.UNLIMITED)
+        val next = AtomicInteger(startIndex)
+        val remaining = AtomicInteger(workers)
+        repeat(workers) {
+            launch {
+                try {
+                    while (true) {
+                        val i = next.getAndIncrement()
+                        if (i >= endIndex) break
+                        val r = try {
+                            handler(i)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            null
+                        }
+                        if (r != null) channel.send(r)
+                    }
+                } finally {
+                    if (remaining.decrementAndGet() == 0) channel.close()
+                }
+            }
+        }
+        for (item in channel) {
+            onResult(item)
+        }
     }
 
     suspend fun limitConcurrent(

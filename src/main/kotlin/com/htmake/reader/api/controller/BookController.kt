@@ -986,11 +986,15 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         if (!bookSourceFile.exists()) {
             bookSourceFile = getStorageFile("data", "default", "bookSource")
         }
-        limitConcurrent(
+        /* 改成流式：每搜完一个书源就立刻 write 一条 SSE，不再攒成一批。
+           原来按批交出（一批 concurrentCount 个要等最慢的那个，最多 8 轮），
+           所以用户要空白等 20 秒才看到几十本书一起蹦出来。 */
+        limitConcurrentStream(
             concurrentCount, lastIndex + 1, urlMap.size,
             { index ->
-                if (index > maxSize) {
-                    arrayListOf<SearchBook>()
+                val shouldStop = isEnd || resultList.size >= searchSize
+                if (shouldStop || index > maxSize) {
+                    null
                 } else {
                     lastIndex = max(lastIndex, index)
                     val bookSourceList = parseJsonStringList(
@@ -1002,32 +1006,29 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                     )
                     if (bookSourceList == null || bookSourceList.isEmpty()) {
                         maxSize = index
-                        arrayListOf<SearchBook>()
+                        null
                     } else {
                         searchBookWithSource(
                             bookSourceList.getString(0), book, accurate, userNameSpace
                         )
                     }
                 }
-            },
-            { list, loopCount ->
-                val loopResult = arrayListOf<SearchBook>()
-                list.forEach {
-                    (it as? Collection<*>)?.forEach { b ->
-                        val searchBook = b as SearchBook
-                        resultList.add(searchBook)
-                        loopResult.add(searchBook)
-                    }
-                }
+            }
+        ) { item ->
+            val loopResult = arrayListOf<SearchBook>()
+            (item as? Collection<*>)?.forEach { b ->
+                val searchBook = b as SearchBook
+                resultList.add(searchBook)
+                loopResult.add(searchBook)
+            }
+            if (loopResult.isNotEmpty()) {
                 response.write(
                     "data: " + jsonEncode(
                         mapOf("lastIndex" to lastIndex, "data" to loopResult), false
                     ) + "\n\n"
                 )
-                logger.info("Loop: {} resultList.size: {}", loopCount, resultList.size)
-                !(isEnd || loopCount >= concurrentLoopCount) && resultList.size < searchSize
             }
-        )
+        }
         response.write("event: end\n")
         response.end(
             "data: " + jsonEncode(
