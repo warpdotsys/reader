@@ -5661,8 +5661,16 @@ export default {
 .rbar-btn {
   position: relative;
   flex: 0 0 auto;
-  width: 34px;
-  height: 34px;
+  /*
+   * 原来写死 width/height: 34px。实测 mini 布局下阅读页工具栏
+   * **12 个按钮全部小于 44×44**（顶栏 5 个 34×34、底栏 5 个 46×42、
+   * 章节 2 个 36×42）——手机上点不准。
+   *
+   * 改成 min-* 让点击区到 44。顶栏因此从 34 长到 44，
+   * 多了 10px 高度，换来的是能点中。
+   */
+  min-width: 44px;
+  min-height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -5812,7 +5820,8 @@ export default {
 .rfoot-btn {
   flex: 0 0 auto;
   min-width: 46px;
-  height: 42px;
+  /* 42 → 44，差 2px 也补上 */
+  min-height: 44px;
   padding: 4px 8px;
   box-sizing: border-box;
   display: flex;
@@ -5852,7 +5861,8 @@ export default {
 }
 
 .rfoot-chap {
-  min-width: 36px;
+  /* 36 → 44：上一章 / 下一章是翻页最常用的两个，宽度也要够 */
+  min-width: 44px;
   padding: 4px 6px;
 }
 
