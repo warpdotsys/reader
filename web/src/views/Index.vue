@@ -1617,6 +1617,8 @@ export default {
       searchElapsed: 0,
       searchElapsedTimer: null,
       searchPaused: false,
+      /* 搜索时有多少个书源超时/报错。攒着，结束时一次说清，不逐条弹。 */
+      searchSourceErrorCount: 0,
       searchEventSource: null,
       showBookEditButton: false,
       popExploreVisible: false,
@@ -2154,6 +2156,17 @@ export default {
         withCredentials: true
       });
       this.startSearchBudget();
+      /*
+       * 原来每个失败的书源都弹一条 `$message.error(result.errorMsg)`。
+       *
+       * 实测搜一次「三体」，其中一个源超时，用户会连着收到 **12 条
+       * `java.net.SocketTimeoutException: timeout`** —— 原始 Java 异常、
+       * 重复 12 次、没说清是哪个源、也没有重试。
+       *
+       * 搜全源时总会有源挂掉，这是常态不是事故。失败源静默计数，
+       * 等结束的时候如果**一本都没搜到**再一次性告诉用户。
+       */
+      this.searchSourceErrorCount = 0;
       this.searchEventSource.addEventListener("error", e => {
         this.loadingMore = false;
         this.clearSearchBudget();
@@ -2162,7 +2175,7 @@ export default {
           if (e.data) {
             const result = JSON.parse(e.data);
             if (result && result.errorMsg) {
-              this.$message.error(result.errorMsg);
+              this.searchSourceErrorCount++;
             }
           }
         } catch (error) {
@@ -2186,7 +2199,18 @@ export default {
             }
           }
           if (this.searchResult.length === oldSearchResultLength) {
-            this.$message.error(isEnd ? "没有更多啦" : "本次未搜索到数据");
+            const failed = this.searchSourceErrorCount || 0;
+            if (isEnd) {
+              this.$message.info("没有更多啦");
+            } else if (failed > 0) {
+              this.$retryableError(
+                "这一轮没搜到书",
+                failed + " 个书源超时或报错，可以重试，或者换一组书源再搜",
+                () => this.searchBook(1)
+              );
+            } else {
+              this.$message.info("本次未搜索到数据");
+            }
           }
         } catch (error) {
           //
