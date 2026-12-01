@@ -543,6 +543,21 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                     return returnData.setErrorMsg("请输入书籍链接")
                 }
                 /*
+                 * 书不在书架、缓存也 miss、请求里又没带书源时，下面会拿
+                 * 空字符串去构造 WebBook，最终抛「未配置书源」。
+                 *
+                 * 实测：请求一本不存在的书 `url=...&index=0`，界面收到的是
+                 *     「未配置书源」
+                 * —— 用户书源配得好好的，问题其实是这本书不在了。
+                 * 这里先给一句说得清的。
+                 */
+                if (bookSource.isNullOrEmpty()) {
+                    return returnData.setErrorMsg(
+                        "这本书不在你的书架里，也没有可用的书源信息。" +
+                            "可以先在书架里重新搜一次，或者换一本。"
+                    )
+                }
+                /*
                  * 书不在书架、缓存也 miss 时，这里会去源站拉书籍信息。
                  * 原来没有 try —— 源站不可达就成了
                  *     java.net.ConnectException: Failed to connect to …
