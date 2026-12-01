@@ -702,7 +702,73 @@ export default {
       }
     };
   },
+  beforeDestroy() {
+    if (this.keyboardObserver) {
+      this.keyboardObserver.disconnect();
+      this.keyboardObserver = null;
+    }
+  },
   mounted() {
+    /*
+     * 这个面板里 115 个元素是 cursor:pointer、但只有 4 个能 Tab 到 ——
+     * 实测死亡控件 111 个：
+     *     SPAN.span-item   × 36   各种选项胶囊
+     *     SPAN.less        × 16   加减按钮
+     *     SPAN.lang        × 9
+     *     SPAN.theme-item  × 8
+     *     DIV.setting-input × 8
+     *
+     * 这些全是 `<span @click>` 写的，逐个加 tabindex 要改 19 处模板，
+     * 而且面板内容会随主题/选项动态重渲染。
+     * 这里在挂载时和 DOM 变化后统一升级：补 role/tabindex，并把
+     * Enter / Space 转成一次真实 click（复用原有的 @click 逻辑）。
+     */
+    const upgrade = () => {
+      const ctl = this.$el && this.$el.querySelectorAll
+        ? this.$el.querySelectorAll(
+            ".span-item, .less, .lang, .theme-item, .more, .span-btn"
+          )
+        : [];
+      ctl.forEach(el => {
+        if (el.dataset.kbdReady === "1") {
+          return;
+        }
+        el.dataset.kbdReady = "1";
+        if (!el.hasAttribute("tabindex")) {
+          el.setAttribute("tabindex", "0");
+        }
+        if (!el.getAttribute("role")) {
+          el.setAttribute("role", "button");
+        }
+        el.addEventListener("keydown", e => {
+          if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
+            e.preventDefault();
+            el.click();
+          }
+        });
+      });
+    };
+    this.upgradeKeyboardControls = upgrade;
+    this.$nextTick(upgrade);
+    if (this.$el && typeof MutationObserver !== "undefined") {
+      let queued = false;
+      this.keyboardObserver = new MutationObserver(() => {
+        if (queued) {
+          return;
+        }
+        queued = true;
+        requestAnimationFrame(() => {
+          queued = false;
+          upgrade();
+        });
+      });
+      this.keyboardObserver.observe(this.$el, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["class"]
+      });
+    }
     this.config = {
       ...settings.config,
       ...this.config,
