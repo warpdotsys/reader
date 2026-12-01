@@ -318,6 +318,32 @@ fun getStoragePath(): String {
     return storagePath
 }
 
+/**
+ * 移动文件，ATOMIC_MOVE 失败时退回普通移动。
+ *
+ * 为什么要这个：/storage 是 Docker Desktop 的 gRPC-FUSE 绑定挂载
+ * （宿主机 D:/reader-data/storage）。在这种挂载上，原子重命名会偶发失败
+ * （不是每次都失败，所以平时看着好好的，偶尔就报一次）。失败后整个
+ * saveStorage 抛异常，往上冒成用户看到的：
+ *
+ *     获取章节目录失败！
+ *     java.lang.Exception: 保存文件失败: /storage/data/.../xxx.json
+ *
+ * 原子语义拿不到就退一步用普通移动 —— 内容照样写进去，不会让一次
+ * 偶发的文件系统限制把整个目录加载搞失败。
+ */
+private fun moveWithFallback(from: java.nio.file.Path, to: java.nio.file.Path) {
+    try {
+        Files.move(from, to, StandardCopyOption.ATOMIC_MOVE)
+    } catch (e: Exception) {
+        logger.warn(
+            "ATOMIC_MOVE 失败，退回普通移动: {} -> {} ({})",
+            from, to, e.message
+        )
+        Files.move(from, to, StandardCopyOption.REPLACE_EXISTING)
+    }
+}
+
 fun saveStorage(vararg name: String, value: Any, pretty: Boolean = false, ext: String = ".json") {
     val toJson = when {
         value is String -> value
@@ -347,19 +373,28 @@ fun saveStorage(vararg name: String, value: Any, pretty: Boolean = false, ext: S
         }
     }
     var acquired = false
+    /*
+     * tmp 提到 try 外面 —— 保存中途失败时要在 catch 里把它删掉。
+     *
+     * 原来 tmp 是 try 里的局部变量，一旦 createTempFile 之后任何一步抛异常
+     * （最典型的就是 gRPC-FUSE 挂载上 ATOMIC_MOVE 偶发失败），这个临时文件
+     * 就永远留在磁盘上了。实测 /storage/data 下已经堆了 **13104 个 .temp、
+     * 合计 3.1 GB**，最早的是 10 个月前。
+     */
+    var tmp: java.nio.file.Path? = null
     try {
         acquired = lock.writeLock().tryLock(10L, TimeUnit.SECONDS)
         if (!acquired) {
             throw Exception("保存文件超时: " + file.absolutePath)
         }
-        val tmp = Files.createTempFile(Paths.get(file.parentFile.path).toAbsolutePath(), file.name, ".temp")
+        tmp = Files.createTempFile(Paths.get(file.parentFile.path).toAbsolutePath(), file.name, ".temp")
         Files.write(tmp, toJson.toByteArray(Charsets.UTF_8))
         val filePath = Paths.get(file.path)
         val backupPath = Paths.get(file.parentFile.path, "$filename.backup.json").toAbsolutePath()
         if (Files.exists(filePath)) {
-            Files.move(filePath, backupPath, StandardCopyOption.ATOMIC_MOVE)
+            moveWithFallback(filePath, backupPath)
         }
-        Files.move(tmp, filePath, StandardCopyOption.ATOMIC_MOVE)
+        moveWithFallback(tmp, filePath)
         Files.deleteIfExists(tmp)
         if (filename.length >= 32) {
             Files.deleteIfExists(backupPath)
@@ -377,6 +412,12 @@ fun saveStorage(vararg name: String, value: Any, pretty: Boolean = false, ext: S
         saveMongoFile(path, toJson)
     } catch (e: Exception) {
         logger.error("保存文件失败: ", e)
+        /* 失败时把临时文件删掉，别留在磁盘上占空间 */
+        try {
+            tmp?.let { Files.deleteIfExists(it) }
+        } catch (ignore: Exception) {
+            // 清理失败就算了，不能盖掉真正的错误
+        }
         throw Exception("保存文件失败: " + file.absolutePath)
     } finally {
         if (acquired) {
