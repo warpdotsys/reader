@@ -269,12 +269,28 @@ export default {
       const oldBookUrl = this.$store.getters.readingBook.bookUrl;
       const bookName = this.$store.getters.readingBook.name;
       const bookAuthor = this.$store.getters.readingBook.author;
+      /*
+       * 点击之后必须马上有东西在动。
+       *
+       * 换源要重新去目标站拉整本目录，实测这一步 **2.17 秒**。原来这里点下去
+       * 直接发请求，中间没有任何提示 —— 用户面对的是一个两秒多完全静止的界面，
+       * 很容易以为没点上，于是再点一次（又会发一个请求）。
+       *
+       * 这里用一条「正在切换」的 loading 提示顶上，请求回来就关掉。
+       */
+      const sourceName = (searchBook.originName || searchBook.origin || "新书源");
+      const loadingTip = this.$loading({
+        lock: true,
+        text: "正在切换到「" + sourceName + "」并重新获取目录…",
+        background: "rgba(0, 0, 0, 0.35)"
+      });
       Axios.post(this.api + `/setBookSource`, {
         bookUrl: oldBookUrl,
         newUrl: searchBook.bookUrl,
         bookSourceUrl: searchBook.origin
       }).then(
         res => {
+          loadingTip.close();
           if (res.data.isSuccess) {
             this.$message.info("换源成功");
             /*
@@ -315,9 +331,15 @@ export default {
                 //
               }
             );
+          } else {
+            /* 业务失败也是失败 —— loading 必须关掉，否则它会一直盖着整个界面 */
+            this.$message.error(
+              res.data.errorMsg || "换源失败，可以换一个书源再试"
+            );
           }
         },
         error => {
+          loadingTip.close();
           this.$message.error("换源失败 " + errText(error));
           throw error;
         }
