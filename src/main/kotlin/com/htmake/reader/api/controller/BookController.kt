@@ -771,8 +771,33 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             page = context.queryParam("page").firstOrNull().toIntOr(1)
         }
         val userNameSpace = getUserNameSpace(context)
-        val result = WebBook(bookSource, false, userNameSpace = userNameSpace)
-            .exploreBook(ruleFindUrl, page)
+        /*
+         * 探索（书海）失败时必须给人话。
+         *
+         * 原来直接调用，任何异常原样冒到 onHandlerError，用户看到的是
+         *     java.lang.NullPointerException: null cannot be cast to non-null
+         *     type io.legado.app.help.http.StrResponse
+         * —— 既不知道是哪一步没成，也不知道该不该重试。
+         */
+        val result = try {
+            WebBook(bookSource, false, userNameSpace = userNameSpace)
+                .exploreBook(ruleFindUrl, page)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logger.warn("探索失败 {} page={}：{}", ruleFindUrl, page, e.toString())
+            /*
+             * 界面上只给能读的结论，技术细节留在日志里。
+             *
+             * 原来把 e.message 拼进去了，结果用户看到的是
+             *   这个书源的探索页没打开（null cannot be cast to non-null type
+             *   io.legado.app.help.http.StrResponse）
+             * —— 前半句有用，后半句是给开发看的。
+             */
+            return returnData.setErrorMsg(
+                "这个书源的探索页没打开。可以换个分类重试，或者换一个书源"
+            )
+        }
         return returnData.setData(result)
     }
 
@@ -2138,9 +2163,17 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
     ): String? {
         var bookSourceString: String? = null
         if (context.request().method() == HttpMethod.POST) {
-            val bookSource = context.bodyAsJson.getJsonObject("bookSource")
-            if (bookSource != null) {
-                bookSourceString = bookSource.toString()
+            /*
+             * body 里的 bookSource 有两种传法：对象，或者已经序列化好的字符串。
+             * 原来只按对象取（getJsonObject），传字符串会抛
+             *     ClassCastException: class java.lang.String cannot be cast to
+             *     class io.vertx.core.json.JsonObject
+             * 直接把请求打挂。用 getValue + 类型判断，两种都接。
+             */
+            when (val raw = context.bodyAsJson.getValue("bookSource")) {
+                is JsonObject -> bookSourceString = raw.toString()
+                is String -> if (raw.isNotBlank()) bookSourceString = raw
+                else -> Unit
             }
         }
         val userNameSpace = getUserNameSpace(context)
