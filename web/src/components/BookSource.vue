@@ -236,6 +236,28 @@ export default {
         }
       );
     },
+    /*
+     * 清掉某本书在某个 bookUrl 下的章节正文缓存。
+     * 只在换源成功时调用 —— 那时的缓存对象确实是不可达的垃圾。
+     */
+    async dropStaleChapterCache(bookName, bookAuthor, bookUrl) {
+      try {
+        if (!window.$cacheStorage || !bookUrl) return;
+        const prefix = "localCache@" + bookName + "_" + bookAuthor + "@" + bookUrl + "@chapterContent-";
+        const keys = (await window.$cacheStorage.keys()) || [];
+        let removed = 0;
+        for (const key of keys) {
+          if (String(key).indexOf(prefix) === 0) {
+            await window.$cacheStorage.removeItem(key).catch(() => {});
+            removed++;
+          }
+        }
+        if (removed) console.info("[Reader] 换源后清理旧章节缓存", removed, "条");
+      } catch (e) {
+        // 清理失败不影响换源本身
+        console.warn("[Reader] 清理旧章节缓存失败：", e && e.message);
+      }
+    },
     async changeBookSource(searchBook) {
       const isInShelf = await this.$root.$children[0].isInShelf(
         this.$store.getters.readingBook,
@@ -244,14 +266,31 @@ export default {
       if (!isInShelf) {
         return;
       }
+      const oldBookUrl = this.$store.getters.readingBook.bookUrl;
+      const bookName = this.$store.getters.readingBook.name;
+      const bookAuthor = this.$store.getters.readingBook.author;
       Axios.post(this.api + `/setBookSource`, {
-        bookUrl: this.$store.getters.readingBook.bookUrl,
+        bookUrl: oldBookUrl,
         newUrl: searchBook.bookUrl,
         bookSourceUrl: searchBook.origin
       }).then(
         res => {
           if (res.data.isSuccess) {
             this.$message.info("换源成功");
+            /*
+             * 换源后，旧源缓存下来的章节正文彻底读不到了。
+             *
+             * 章节正文的缓存键是
+             *     localCache@<书名>_<作者>@<bookUrl>@chapterContent-<index>
+             * —— 里面带着 bookUrl。换源改掉 bookUrl 之后，这些条目永远
+             * 匹配不上、也永远不会被清理，只能一直占着 IndexedDB。
+             *
+             * 实测当前缓存 194 个章节正文里有 3 个是这种孤儿（来自换源前的
+             * m.ttshu8 和一个更早的源）。现在这个应用没有全局淘汰策略，
+             * 缓存多了只能靠用户自己清浏览器数据 —— 所以至少在「用户主动
+             * 换源」这个明确的时刻，把它变成垃圾的那部分收掉。
+             */
+            this.dropStaleChapterCache(bookName, bookAuthor, oldBookUrl);
             var book = Object.assign({}, this.$store.getters.readingBook);
             book.bookUrl = searchBook.bookUrl;
             book.type =
