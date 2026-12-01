@@ -59,19 +59,45 @@ const VirtList = defineComponent({
       }
       return sizesMap[item[props.itemKey]] || props.minSize;
     };
-    const getOffset = index => {
+    /*
+     * getOffset / listTotalSize 原来是每次调用都线性扫一遍。
+     *
+     * 目录有 3099 章：listTotalSize() 在 render 函数里被调用，也就是**每一帧**
+     * 都遍历 3099 项；getOffset() 又被 updateRange / scrollToIndex 反复调用。
+     * 实测打开目录有一个约 900ms 的长任务，主要就是这里。
+     *
+     * 改成前缀和：offsets[i] 是第 i 项的起始位置，offsets[n] 是总高度。
+     * 只在「列表长度变了」或「某项量到了新尺寸」时重建。
+     */
+    let offsets = null;
+    let offsetsVersion = -1;
+    let sizesVersion = 0;
+
+    const ensureOffsets = () => {
+      if (offsets && offsetsVersion === sizesVersion && offsets.length === props.list.length + 1) {
+        return offsets;
+      }
+      const n = props.list.length;
+      const arr = new Array(n + 1);
       let top = 0;
-      for (let i = 0; i < index; i++) {
+      for (let i = 0; i < n; i++) {
+        arr[i] = top;
         top += getItemSize(props.list[i]) + props.itemGap;
       }
-      return top;
+      arr[n] = top;
+      offsets = arr;
+      offsetsVersion = sizesVersion;
+      return arr;
+    };
+
+    const getOffset = index => {
+      const arr = ensureOffsets();
+      const i = index < 0 ? 0 : index > props.list.length ? props.list.length : index;
+      return arr[i] || 0;
     };
     const listTotalSize = () => {
-      let total = 0;
-      for (let i = 0; i < props.list.length; i++) {
-        total += getItemSize(props.list[i]) + props.itemGap;
-      }
-      return total;
+      const arr = ensureOffsets();
+      return arr[props.list.length] || 0;
     };
     const updateRange = () => {
       const client = clientRefEl.value;
@@ -190,6 +216,8 @@ const VirtList = defineComponent({
       const size = props.horizontal ? el.offsetWidth : el.offsetHeight;
       if (size && size !== sizesMap[key]) {
         sizesMap[key] = size;
+        /* 尺寸变了，前缀和要重建 */
+        sizesVersion++;
         updateRange();
       }
     };
