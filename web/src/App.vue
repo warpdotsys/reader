@@ -2455,6 +2455,13 @@ body.night-theme .el-tabs__item.is-active {
   background-color: transparent;
 }
 
+/* 日间这一档原来从来没写过 —— 于是用了 Element 默认蓝 #409EFF，
+   白底上 **2.78:1**（13px 粗体，要求 4.5）。
+   和上面那条「夜间漏掉了」正好反着：这次漏的是白天。 */
+#app .el-pagination .el-pager li.active {
+  color: var(--c-primary-text);
+}
+
 .night-theme .el-pagination .el-pager li.active {
   color: var(--c-primary-hover);
 }
