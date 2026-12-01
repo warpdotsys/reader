@@ -63,11 +63,31 @@
       ref="cataData"
       :class="{ night: $store.getters.isNight, day: !$store.getters.isNight, expand: expand }"
     >
-      <div class="cata">
+      <!--
+        章节行原来全是 `<div @click>`，键盘一个都到不了（457 章，0 个可聚焦）。
+        又不能给每行加 tabindex="0" —— 那是 457 个 Tab 停靠点，比没有更糟。
+        按 listbox 模式做：容器一个停靠点 + 方向键移动 + aria-activedescendant。
+      -->
+      <div
+        class="cata"
+        ref="cataListBox"
+        tabindex="0"
+        role="listbox"
+        aria-label="章节目录"
+        :aria-activedescendant="kbdIndex >= 0 ? 'cata-opt-' + kbdIndex : null"
+        @keydown="onCatalogKeydown"
+      >
         <!-- start 让目录打开时就落在当前章，而不是永远从第 1 章开始 -->
         <VirtList ref="cataVirt" :item-key="'index'" :list="cataList" :min-size="30" item-class="log" :start="startIndex">
           <template slot-scope="{ itemData: note, index }">
-            <div :class="{ selected: isSelected(index) }" @click="gotoChapter(note)">
+            <div
+              :id="'cata-opt-' + index"
+              role="option"
+              :aria-selected="kbdIndex === index ? 'true' : 'false'"
+              :data-kbd-index="index"
+              :class="{ selected: isSelected(index), 'kbd-cursor': kbdIndex === index }"
+              @click="gotoChapter(note)"
+            >
               <div
                 :class="{
                   'log-text': true,
@@ -102,7 +122,9 @@ export default {
       cachedCataMap: {},
       tocUrl: "",
       isSearching: false,
-      searchKeyword: ""
+      searchKeyword: "",
+      /* listbox 的虚拟光标：只在这个值上做方向键移动，不给每行加 tabindex */
+      kbdIndex: -1
     };
   },
   props: ["visible"],
@@ -191,6 +213,12 @@ export default {
   },
   mounted() {
     window.popcatalogComp = this;
+    /* 打开时就停在当前章上，方向键从这里开始 */
+    this.$nextTick(() => {
+      if (this.kbdIndex < 0 && (this.cataList || []).length) {
+        this.kbdIndex = this.startIndex >= 0 ? this.startIndex : 0;
+      }
+    });
   },
   watch: {
     visible(isVisible) {
@@ -198,6 +226,15 @@ export default {
         this.computeCachedCata();
         this.$nextTick(() => {
           this.jumpToCurrent();
+          /*
+           * kbdIndex 要在这里定，不能在 mounted ——
+           * 组件挂载时 cataList 还没数据（实测 mounted 里跑完仍是 -1），
+           * 而浮窗每次打开时 cataList 已经是新的了。
+           */
+          if ((this.cataList || []).length) {
+            const cur = this.startIndex >= 0 ? this.startIndex : 0;
+            this.kbdIndex = Math.min(cur, this.cataList.length - 1);
+          }
         });
       }
     },
@@ -359,6 +396,46 @@ export default {
       let wrapper = this.$refs.cataData;
       jump(this.$refs.cata[index], { container: wrapper, duration: 0 });
     },
+    /*
+     * 目录的键盘导航。
+     * 容器一个 Tab 停靠点，方向键移动虚拟光标，Enter / Space 进入那一章。
+     * 焦点始终留在容器上，读屏靠 aria-activedescendant 跟着走。
+     */
+    onCatalogKeydown(e) {
+      const total = (this.cataList || []).length;
+      if (!total) {
+        return;
+      }
+      const cur = this.kbdIndex;
+      let next = cur < 0 ? 0 : cur;
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        next = Math.min(total - 1, next + 1);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        next = Math.max(0, next - 1);
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        next = 0;
+      } else if (e.key === "End") {
+        e.preventDefault();
+        next = total - 1;
+      } else if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
+        e.preventDefault();
+        const note = this.cataList[this.kbdIndex];
+        if (note) {
+          this.gotoChapter(note);
+        }
+        return;
+      } else {
+        return;
+      }
+      this.kbdIndex = next;
+      const virt = this.$refs.cataVirt;
+      if (virt && typeof virt.scrollToIndex === "function") {
+        virt.scrollToIndex(next);
+      }
+    },
     toTop() {
       /*
        * VirtList 自己就暴露了 scrollToTop / scrollToBottom，
@@ -517,7 +594,18 @@ export default {
     }
 
 
-    .cata {
+    /* listbox 的焦点环：键盘用户要能看见焦点在哪 */
+.cata:focus-visible {
+  outline: 2px solid var(--c-primary);
+  outline-offset: -2px;
+}
+
+/* 方向键光标：和「当前章节」的 selected 不是一回事 */
+.cata .log .kbd-cursor {
+  background: rgba(127, 127, 127, 0.16);
+}
+
+.cata {
       height: 100%;
       /* 里面只有一个 VirtList，display:flex 没有意义，还挡着 height:100% 生效 */
       display: block;
