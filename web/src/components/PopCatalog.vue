@@ -6,28 +6,41 @@
         <span v-if="catalog.length">({{ catalog.length }})</span>
       </div>
       <div :class="{ 'title-btn': true }">
-        <span class="span-btn" v-if="catalog.length" @click="asc = !asc">{{
+        <span class="span-btn" role="button" tabindex="0" v-if="catalog.length" @click="asc = !asc"
+          @keydown.enter.prevent="asc = !asc" @keydown.space.prevent="asc = !asc">{{
           asc ? "倒序" : "顺序"
         }}</span>
-        <span class="span-btn" v-if="catalog.length" @click="toTop">顶部</span>
-        <span class="span-btn" v-if="catalog.length" @click="toBottom"
+        <span class="span-btn" role="button" tabindex="0" v-if="catalog.length" @click="toTop"
+          @keydown.enter.prevent="toTop" @keydown.space.prevent="toTop">顶部</span>
+        <span class="span-btn" role="button" tabindex="0" v-if="catalog.length" @click="toBottom"
+          @keydown.enter.prevent="toBottom" @keydown.space.prevent="toBottom"
           >底部</span
         >
         <span
           class="span-btn"
           v-if="book.origin === 'loc_book'"
+          role="button"
+          tabindex="0"
           @click="changeRule"
+          @keydown.enter.prevent="changeRule"
+          @keydown.space.prevent="changeRule"
         >
           修改规则
         </span>
         <span
           :class="{ loading: refreshLoading, 'refresh-btn': true }"
+          role="button"
+          tabindex="0"
           @click="refreshChapter"
+          @keydown.enter.prevent="refreshChapter"
+          @keydown.space.prevent="refreshChapter"
         >
           <i class="el-icon-loading" v-if="refreshLoading"></i>
           {{ refreshLoading ? "刷新中..." : "刷新" }}
         </span>
-        <span class="span-btn" @click="isSearching = !isSearching">{{
+        <span class="span-btn" role="button" tabindex="0" @click="isSearching = !isSearching"
+          @keydown.enter.prevent="isSearching = !isSearching"
+          @keydown.space.prevent="isSearching = !isSearching">{{
           isSearching ? "取消" : "搜索"
         }}</span>
       </div>
@@ -38,7 +51,9 @@
           placeholder="搜索目录"
           v-model="searchKeyword"
         ></el-input>
-        <span class="span-btn" @click="isSearching = !isSearching">{{
+        <span class="span-btn" role="button" tabindex="0" @click="isSearching = !isSearching"
+          @keydown.enter.prevent="isSearching = !isSearching"
+          @keydown.space.prevent="isSearching = !isSearching">{{
           isSearching ? "取消" : "搜索"
         }}</span>
       </div>
