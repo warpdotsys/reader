@@ -2441,6 +2441,19 @@ body {
   border-color: var(--c-border-soft);
 }
 
+/* 文字用正文色，类型交给左侧图标。
+   Element 默认把「类型色」同时用在文字上，而它那四个颜色在白底上都不达标：
+       #F56C6C 红 → 2.9:1
+       #E6A23C 橙 → 2.2:1
+       #67C23A 绿 → 2.5:1
+       #909399 灰 → 3.1:1
+   全在 AA（4.5）以下。上面那条注释本来就写着「类型仍由左侧图标的
+   绿/红/灰区分」，只是没把文字色一并改掉 —— 这里补上。
+   图标 `.el-message__icon` 保持原色，所以类型仍然一眼可辨。 */
+body .el-message .el-message__content {
+  color: var(--c-text);
+}
+
 /* 书籍信息用的是自定义标题槽（.book-info-title），吃不到
    `.el-dialog__title` 那条 16px/600，实测是 16px/400。 */
 .book-info-title {
