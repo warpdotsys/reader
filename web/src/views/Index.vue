@@ -356,7 +356,7 @@
       <!-- ---------- 书架视图 ---------- -->
     <div class="shelf-wrapper" v-show="navSection === 'shelf'" :class="isWebApp && !isNight ? 'status-bar-light-bg' : ''" ref="shelfWrapper" id="shelf-list" tabindex="-1" @click="hideMenu">
       <div class="shelf-title">
-        <i class="el-icon-menu" v-if="$store.getters.isNormalPage && collapseMenu" role="button" tabindex="0" title="搜索与设置" aria-label="打开搜索与设置面板" @click.stop="toggleMenu" @keydown.enter.prevent="toggleMenu" @keydown.space.prevent="toggleMenu"></i><span class="shelf-name">{{ isSearchResult ? isExploreResult ? "探索" : isShowSearchBookSourceListDesc ? "书源" : "搜索" : "书架" }}</span><span class="shelf-count">{{ bookList.length }}</span>
+        <i class="el-icon-menu" v-if="$store.getters.isNormalPage && collapseMenu" role="button" tabindex="0" title="搜索与设置" aria-label="打开搜索与设置面板" @click.stop="toggleMenu" @keydown.enter.prevent="toggleMenu" @keydown.space.prevent="toggleMenu"></i><span class="shelf-name">{{ isSearchResult ? isExploreResult ? "探索" : isShowSearchBookSourceListDesc ? "书源" : "搜索" : "书架" }}</span><span class="shelf-count">{{ shelfLoaded ? bookList.length : "…" }}</span>
         <div class="title-btn" tabindex="0" role="button" v-if="$store.getters.isNormalPage && isSearchResult" @click="backToShelf"> 书架 </div>
         <div class="title-btn" tabindex="0" role="button" v-if="$store.getters.isNormalPage && isSearchResult && !isShowSearchBookSourceListDesc" @click="loadMore"><i class="el-icon-loading" v-if="loadingMore"></i> {{ loadingMore ? "加载中..." : "加载更多" }} </div>
         <div class="title-btn" tabindex="0" role="button" v-if="$store.getters.isNormalPage && isSearchResult && isShowSearchBookSourceListDesc" @click="displaySearchResult"> {{ "返回搜索" }} </div>
@@ -1625,6 +1625,16 @@ export default {
       searchResult: [],
       searchPage: 1,
       refreshLoading: false,
+      /*
+       * 书架是否已经拿到过数据。
+       *
+       * 刚打开页面时 shelfBooks 是空数组，顶栏会显示「书架 0」——
+       * 但旁边明明写着「刷新中...」。用户看到 0 的第一反应是「我的书没了」，
+       * 而不是「还在加载」。
+       *
+       * 加载完成前显示占位符（…）而不是 0。
+       */
+      shelfLoaded: false,
       searchLastIndex: -1,
       /* 单次搜索的时间预算（秒）—— 只做安全网，不掐断正常搜索。
          实测后端扫完 427 个源约 70 秒，而且**只在扫完时推一条 SSE**，
@@ -1949,6 +1959,7 @@ export default {
 
       return this.$root.$children[0].loadBookShelf(refresh, api).then(() => {
         this.refreshLoading = false;
+        this.shelfLoaded = true;
         if (this.loading) {
           this.loading.close();
         }
