@@ -805,6 +805,23 @@ export default {
       const t = this.$store.getters.currentThemeConfig || {};
       return {
         background: t.body,
+        /*
+         * 兜底底色 —— 必须有。
+         *
+         * `background: <图片>` 这个简写会把 background-color 一并重置成透明。
+         * 阅读背景是一张 data-URI 纹理（实测 50×50，平均色 rgb(16,17,19)），
+         * 而正文字色是浅色（这台机器上 #c0c0c0）。
+         *
+         * 于是只要纹理没铺上 —— 配置里 body 为空、data-URI 损坏、被扩展/代理拦截、
+         * 或某些老 WebView 对超长 data-URI 有上限 —— 底下就露出 body 的白底，
+         * 变成 **#c0c0c0 压白 → 对比度 1.82**，正文基本看不见。
+         *
+         * 兜底色取主题的 content 背景，没有就用 popupPure，再没有按日夜给默认。
+         */
+        backgroundColor:
+          (t.content && t.content.backgroundColor) ||
+          t.popupPure ||
+          (this.isNight ? "#121212" : "#ffffff"),
         /* 把阅读主题的几个颜色暴露给 CSS —— 阅读页的 chrome（胶囊底栏、
            朗读面板）必须跟随阅读主题，而不是 UI 主题。否则白天用暖纸主题时，
            深色的胶囊会像两块黑疙瘩贴在纸上。 */
