@@ -615,7 +615,12 @@ export default {
       }
 
       .selected .log-text {
-        color: var(--c-primary) !important;
+        /*
+         * 用 --c-primary（#ed4259）在目录的深底 rgb(25,26,27) 上只有 **4.11:1**，
+         * 14px 正文要求 4.5。token 里本来就有一档「当文字用的红」
+         * --c-primary-text（夜间 #f26579），这里改用那一档。
+         */
+        color: var(--c-primary-text) !important;
       }
 
       .log {
