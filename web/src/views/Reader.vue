@@ -3945,6 +3945,17 @@ export default {
       this.$on("afterComputePages", handler);
     },
     wakeLock() {
+      /*
+       * 无条件申请 wakes lock 的话，只要打开阅读页，物理屏幕就永不息屏。
+       * 实测：整晚在阅读页跑自动化，`powercfg /requests` 里一直挂着
+       *     chrome.exe  Blink Wake Lock
+       * 而且用户没有任何开关能关掉它。
+       *
+       * 现在受「阅读时保持屏幕常亮」控制（默认开，老配置没有这个字段时按开处理）。
+       */
+      if (this.$store.getters.config.keepScreenOn === false) {
+        return () => {};
+      }
       if ("WakeLock" in window && "request" in window.WakeLock) {
         let wakeLock = null;
         const requestWakeLock = () => {

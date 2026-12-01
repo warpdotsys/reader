@@ -15,6 +15,7 @@
     </div>
     <div class="setting-list">
       <ul>
+        <li class="setting-group-title">外观方案</li>
         <li>
           <span class="setting-item-title">特殊模式</span>
           <div class="selection-zone">
@@ -179,6 +180,7 @@
             </span>
           </div>
         </li>
+        <li class="setting-group-title">正文排版</li>
         <li>
           <span class="setting-item-title">正文字体</span>
           <div class="selection-zone">
@@ -351,6 +353,7 @@
             ></span>
           </div>
         </li>
+        <li class="setting-group-title">页面与翻页</li>
         <li>
           <span class="setting-item-title">页面模式</span>
           <div class="selection-zone">
@@ -473,6 +476,24 @@
               :class="{ selected: config.clickMethod == method }"
               @click="setConfig('clickMethod', method)"
               >{{ method }}</span
+            >
+          </div>
+        </li>
+        <li class="setting-group-title">其他</li>
+        <li>
+          <span class="setting-item-title">阅读时保持屏幕常亮</span>
+          <div class="selection-zone">
+            <span
+              class="span-item"
+              :class="{ selected: config.keepScreenOn !== false }"
+              @click="setConfig('keepScreenOn', true)"
+              >开</span
+            >
+            <span
+              class="span-item"
+              :class="{ selected: config.keepScreenOn === false }"
+              @click="setConfig('keepScreenOn', false)"
+              >关</span
             >
           </div>
         </li>
@@ -1129,6 +1150,34 @@ export default {
       margin-left: 14px;
       padding: 2px 0;
     }
+  }
+
+  /*
+   * 分组标题。
+   *
+   * 实测改前：24 个设置项平铺在一列，内容高 1495px、可视区只有 407px
+   * —— 要滚 3.7 屏才能看完，「外观方案」「正文排版」「页面与翻页」
+   * 「Epub解析/请求超时/快捷键」四类完全不同难度的东西混在一起。
+   */
+  .setting-group-title {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--c-text-tertiary);
+    padding: 14px 0 6px;
+    list-style: none;
+    border-bottom: 1px solid var(--c-border-soft);
+    margin-bottom: 10px;
+    /*
+     * 试过 position: sticky; top: 0 —— **不行**。
+     * 同级 sticky 元素会在同一个 top 上互相压住：滚到 900px 时实测
+     * 「外观方案@0 / 正文排版@0 / 页面与翻页@0」三个标题全叠在一起。
+     * 撤回，只做普通分组。
+     */
+  }
+
+  .setting-group-title:first-child {
+    padding-top: 2px;
   }
 
   .setting-list {
