@@ -1763,9 +1763,23 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             newBookInfo = existBook
             existBook
         }
+        /*
+         * 换源之后必须把目录刷一遍，否则书架的 bookUrl 已经指向新源、
+         * 目录却还是旧源的 —— 阅读进度（durChapterIndex）就会指到错的章节上。
+         *
+         * 原来这里是**空 catch**：刷新失败也照样返回成功，用户看到「换源成功」，
+         * 打开却是错的章，且没有任何提示。
+         */
         try {
             getLocalChapterList(newBookInfo, bookSourceString ?: "", true, userNameSpace)
-        } catch (e: Exception) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logger.warn("换源后刷新目录失败 {}：{}", bookSourceUrl, e.toString())
+            return returnData.setErrorMsg(
+                "已切换到新书源，但目录没取回来（" + (e.message ?: e.toString()) + "）。" +
+                    "可以重试一次，或换一个书源"
+            )
         }
         return returnData.setData(newBookInfo)
     }
