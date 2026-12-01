@@ -195,7 +195,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         var bookUrl = ""
         if (context.request().method() == HttpMethod.POST) {
             bookUrl = context.bodyAsJson.getString("url")
-                ?: context.bodyAsJson.getJsonObject("searchBook").getString("bookUrl") ?: ""
+                ?: context.bodyAsJson.getJsonObject("searchBook")?.getString("bookUrl") ?: ""
         } else {
             bookUrl = context.queryParam("url").firstOrNull() ?: ""
         }
@@ -453,7 +453,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         var chapterIndex: Int
         if (context.request().method() == HttpMethod.POST) {
             bookUrl = context.bodyAsJson.getString("url")
-                ?: context.bodyAsJson.getJsonObject("searchBook").getString("bookUrl") ?: ""
+                ?: context.bodyAsJson.getJsonObject("searchBook")?.getString("bookUrl") ?: ""
             chapterIndex = context.bodyAsJson.getInteger("index", -1)
         } else {
             bookUrl = context.queryParam("url").firstOrNull() ?: ""
@@ -871,7 +871,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                     val bookSourceList = parseJsonStringList(
                         bookSourceFile, startIndex = index, endIndex = index,
                         filter = if (bookSourceGroup.isEmpty()) null else { it: ObjectNode ->
-                            val group = it.get("bookSourceGroup").asText()
+                            val group = it.get("bookSourceGroup")?.asText()
                             !group.isNullOrEmpty() && ("$group,").indexOf("$bookSourceGroup,") >= 0
                         }
                     )
@@ -1000,7 +1000,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                     val bookSourceList = parseJsonStringList(
                         bookSourceFile, startIndex = index, endIndex = index,
                         filter = if (bookSourceGroup.isEmpty()) null else { it: ObjectNode ->
-                            val group = it.get("bookSourceGroup").asText()
+                            val group = it.get("bookSourceGroup")?.asText()
                             !group.isNullOrEmpty() && ("$group,").indexOf("$bookSourceGroup,") >= 0
                         }
                     )
@@ -1106,7 +1106,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                     val bookSourceList = parseJsonStringList(
                         bookSourceFile.element!!, startIndex = index, endIndex = index,
                         filter = if (bookSourceGroup.element!!.isEmpty()) null else { it: ObjectNode ->
-                            val group = it.get("bookSourceGroup").asText()
+                            val group = it.get("bookSourceGroup")?.asText()
                             !group.isNullOrEmpty() &&
                                     ("$group,").indexOf(bookSourceGroup.element + ",") >= 0
                         }
@@ -1240,7 +1240,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                     val bookSourceList = parseJsonStringList(
                         bookSourceFile.element!!, startIndex = index, endIndex = index,
                         filter = if (bookSourceGroup.element!!.isEmpty()) null else { it: ObjectNode ->
-                            val group = it.get("bookSourceGroup").asText()
+                            val group = it.get("bookSourceGroup")?.asText()
                             !group.isNullOrEmpty() &&
                                     ("$group,").indexOf(bookSourceGroup.element + ",") >= 0
                         }
@@ -2151,36 +2151,54 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         if (sourceUrl.isBlank()) {
             return null
         }
-        var file = getStorageFile("data", userNameSpace, "bookSource")
-        if (!file.exists()) {
-            file = getStorageFile("data", "default", "bookSource")
-            if (!file.exists()) {
-                return null
-            }
+        /*
+         * 先在用户自己的书源表里找，**找不到再去 default 找**。
+         *
+         * 原来只在「用户文件不存在」时才回退。实测踩到：用户目录下那份
+         * bookSource.json 被写成了一个「某本书的候选源列表」（SearchBook[]，
+         * 没有 bookSourceUrl 字段），文件存在、但永远匹配不到 —— 于是
+         *     每一次 saveBookProgress 都返回「未配置书源」，
+         * **阅读进度再也存不进服务端**（客户端以为存了，服务端一直是老值）。
+         *
+         * 文件是否存在不该作为「有没有这条源」的判据，应该真的去找。
+         */
+        val candidates = listOfNotNull(
+            getStorageFile("data", userNameSpace, "bookSource").takeIf { it.exists() },
+            getStorageFile("data", "default", "bookSource").takeIf { it.exists() }
+        ).distinctBy { it.absolutePath }
+        if (candidates.isEmpty()) {
+            return null
         }
-        try {
-            val objectMapper = ObjectMapper()
-            val factory = objectMapper.factory
-            var bookSourceString: String? = null
-            factory.createParser(file).use { parser ->
-                if (parser.nextToken() == JsonToken.START_ARRAY) {
-                    while (parser.nextToken() != JsonToken.END_ARRAY) {
-                        if (parser.currentToken() == JsonToken.START_OBJECT) {
-                            val jsonNode: JsonNode = parser.readValueAsTree()
-                            if (sourceUrl.equals(jsonNode.get("bookSourceUrl").asText())) {
-                                bookSourceString = jsonNode.toString()
-                                break
+        val objectMapper = ObjectMapper()
+        for (file in candidates) {
+            try {
+                val factory = objectMapper.factory
+                var found: String? = null
+                factory.createParser(file).use { parser ->
+                    if (parser.nextToken() == JsonToken.START_ARRAY) {
+                        while (parser.nextToken() != JsonToken.END_ARRAY) {
+                            if (parser.currentToken() == JsonToken.START_OBJECT) {
+                                val jsonNode: JsonNode = parser.readValueAsTree()
+                                // get("bookSourceUrl") 在条目缺字段时返回 null，再 .asText() 就是 NPE。
+                                // 而这里扫的是整份书源表 —— 只要有一条格式不完整，
+                                // 每次 saveBookProgress 都会抛，阅读进度就永久存不上。
+                                if (sourceUrl == jsonNode.get("bookSourceUrl")?.asText()) {
+                                    found = jsonNode.toString()
+                                    break
+                                }
                             }
                         }
                     }
                 }
+                if (found != null) {
+                    return found
+                }
+            } catch (e: Exception) {
+                // 这一份文件坏了就跳过，换下一份；别让一份坏文件挡住进度保存
+                logger.warn("解析书源文件失败 {}：{}", file, e.toString())
             }
-            logger.info { bookSourceString }
-            return bookSourceString
-        } catch (e: Exception) {
-            logger.error("解析文件内容出错: {}  文件: \n{}", e, file)
-            throw e
         }
+        return null
     }
 
     fun getShelfBookByURL(url: String, userNameSpace: String): Book? {
