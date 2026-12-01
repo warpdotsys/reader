@@ -1189,19 +1189,23 @@ export default {
   border-color: var(--c-border);
 }
 
-/* 表格表头：Element 默认 #909399，在白底上只有 2.8:1，
-   而表头是要被扫读的，提到次要文字色并加粗一档 */
-.el-table th > .cell {
+/* 表格表头：Element 默认 #909399，在白底上只有 3.1:1，
+   而表头是要被扫读的，提到次要文字色并加粗一档。
+   注意选择器必须带 body 和 .el-table__cell —— 原来写的是
+   `.el-table th > .cell`（特异性 0,2,1），会被 Element 自己的
+   同名规则压掉，实测白天表头一直是 #909399。夜间那条之所以生效，
+   是因为它用了 `.night-theme .el-table th.el-table__cell`（0,3,1）。 */
+body .el-table th.el-table__cell > .cell {
   color: var(--c-text-secondary);
   font-weight: 600;
 }
 
-.el-table td > .cell {
+body .el-table td.el-table__cell > .cell {
   color: var(--c-text);
 }
 
-/* 空数据提示同样偏淡 */
-.el-table__empty-text {
+/* 空数据提示同样偏淡，同理加特异性 */
+body .el-table__empty-text {
   color: var(--c-text-tertiary);
 }
 
