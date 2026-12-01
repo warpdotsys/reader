@@ -2963,14 +2963,27 @@ export default {
       if (this.isEditContent) {
         return;
       }
-      const res = await this.$confirm(`请选择操作?`, "提示", {
-        confirmButtonText: "添加过滤规则",
-        cancelButtonText: "添加书签",
-        type: "warning",
-        closeOnClickModal: false,
-        closeOnPressEscape: false,
-        distinguishCancelAndClose: true
-      }).catch(action => {
+      /*
+       * 两个按钮都是「动作」：加过滤规则 / 加书签。
+       * 但它们之外**没有「什么都不做」的可见按钮** —— 只有右上角的 ×，
+       * 而且原来 closeOnPressEscape: false，**Esc 也关不掉**。
+       * 选错字了只能去找那个小 ×。
+       *
+       * 改：允许 Esc 关闭（等价于什么都不做），文案里写明这一点。
+       */
+      const preview = String(text || "").replace(/\s+/g, " ").slice(0, 24);
+      const res = await this.$confirm(
+        `选中的是「${preview}」。要加到过滤规则，还是存成书签？\n按 Esc 或点右上角 × 什么都不做。`,
+        "处理选中的文字",
+        {
+          confirmButtonText: "添加过滤规则",
+          cancelButtonText: "添加书签",
+          type: "warning",
+          closeOnClickModal: false,
+          closeOnPressEscape: true,
+          distinguishCancelAndClose: true
+        }
+      ).catch(action => {
         return action === "close" ? "close" : false;
       });
       if (res === "close") {
