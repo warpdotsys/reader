@@ -1954,12 +1954,22 @@ export default {
      *   page titles. 浏览器标签页和读屏都分不出来。
      */
     updateDocumentTitle() {
+      /*
+       * 键必须和 setNavSection() 实际传的一致。
+       *
+       * 第一次写的是 source / setting / mine —— **三个都不对**，
+       * 真实值是 sources / settings / me（见 nav-rail 的 @click）。
+       * 结果：切到书源/设置/我的，标题还是「阅读」，改了个寂寞。
+       *
+       * 这是今晚第二次踩同一类坑（第一次是对比度审计用错了键，
+       * 三个分区的数字测的是上一个分区的残留）。
+       */
       const labels = {
         shelf: "书架",
         search: "搜索",
-        source: "书源",
-        setting: "设置",
-        mine: "我的"
+        sources: "书源",
+        settings: "设置",
+        me: "我的"
       };
       const name = labels[this.navSection] || "";
       document.title = name ? name + " - 阅读" : "阅读";
