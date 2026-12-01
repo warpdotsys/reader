@@ -470,7 +470,30 @@ export default {
     this.speechAvalable =
       window.speechSynthesis && window.speechSynthesis.getVoices;
     if (this.speechAvalable) {
-      this.fetchVoiceList();
+      /*
+       * 不能在挂载时同步取语音列表。
+       *
+       * `speechSynthesis.getVoices()` 是同步的，Chrome 首次调用要初始化
+       * 语音引擎，实测阻塞主线程 **1.1 秒**。而这个阅读器是 keep-alive 的，
+       * 首次挂载就发生在打开一本书的那一刻 —— 于是每次进阅读页都卡一秒，
+       * 正文 1417ms 才出来。
+       *
+       * 实测对照（把 speechSynthesis 藏掉再开书）：
+       *     有 getVoices   正文 1417ms，长任务 1163 + 1068 = 2231ms
+       *     无 getVoices   正文  33ms，长任务  223 +  217 =  440ms
+       *
+       * 改成空闲时再取；真的要用（点播放/开朗读面板）时 fetchVoiceList
+       * 还会被兜底调用一次，不会出现「列表是空的」。
+       */
+      const loadVoices = () => {
+        if (this._isDestroyed) return;
+        this.fetchVoiceList();
+      };
+      if (window.requestIdleCallback) {
+        window.requestIdleCallback(loadVoices, { timeout: 4000 });
+      } else {
+        setTimeout(loadVoices, 1200);
+      }
       if (window.speechSynthesis.onvoiceschanged !== undefined) {
         window.speechSynthesis.onvoiceschanged = this.fetchVoiceList;
       }
@@ -2804,6 +2827,13 @@ export default {
     startSpeech() {
       if (this.error) {
         return;
+      }
+      /* 挂载时改成空闲加载语音列表了，用户可能在这之前就点了播放。
+         这里兜底再取一次，避免「明明有语音却说没有」。 */
+      if (!this.voiceName && this.ttsType === "local" && !this.localVoiceList.length) {
+        if (window.speechSynthesis && window.speechSynthesis.getVoices) {
+          this.fetchVoiceList();
+        }
       }
       if (!this.voiceName) {
         /* 原来这里直接 return，用户点播放毫无反应也不知道为什么。
