@@ -321,15 +321,38 @@ export default {
       var custComp2 = Vue.component("custComp2");
       return this.$createElement(custComp2);
     },
-    jumpToCurrent(index) {
+    jumpToCurrent(index, attempt) {
       if (typeof index === "undefined") {
         index = this.asc
           ? this.$store.getters.readingBook.index
           : this.catalog.length - 1 - this.$store.getters.readingBook.index;
       }
+      /*
+       * 原来这里靠 `this.$refs.cata[index]` 找 DOM 再 jump 过去。
+       *
+       * 但目录早已改成 VirtList 虚拟滚动，一次只渲染十几项 ——
+       * `$refs.cata[456]` **永远不存在**，于是走进
+       *     setTimeout(() => this.jumpToCurrent(index), 10)
+       * 每 10ms 重试一次、永不退出，界面一动不动。
+       *
+       * 实测：457 章的目录，点「底部」scrollTop 从 13380 到 13380（0 像素），
+       * 鼠标点和键盘 Enter 都一样 —— 是功能本身坏了，不是键盘问题。
+       *
+       * 改成用 VirtList 自己的 scrollToIndex（别处已经在用），
+       * 并且给老的分支加一个重试上限，免得再出现无出口的轮询。
+       */
+      const virt = this.$refs.cataVirt;
+      if (virt && typeof virt.scrollToIndex === "function") {
+        virt.scrollToIndex(index);
+        return;
+      }
+      const tries = attempt || 0;
       if (!this.$refs.cata || !this.$refs.cata[index]) {
+        if (tries >= 30) {
+          return;
+        }
         setTimeout(() => {
-          this.jumpToCurrent(index);
+          this.jumpToCurrent(index, tries + 1);
         }, 10);
         return;
       }
@@ -337,10 +360,48 @@ export default {
       jump(this.$refs.cata[index], { container: wrapper, duration: 0 });
     },
     toTop() {
+      /*
+       * VirtList 自己就暴露了 scrollToTop / scrollToBottom，
+       * 不用绕道 jumpToCurrent(0) 去找 DOM —— 那个路径在虚拟滚动下永远找不到节点。
+       */
+      const virt = this.$refs.cataVirt;
+      if (virt && typeof virt.scrollToTop === "function") {
+        virt.scrollToTop();
+        return;
+      }
       this.jumpToCurrent(0);
     },
     toBottom() {
-      this.jumpToCurrent(this.catalog.length - 1);
+      /*
+       * 为什么不能只用 virt.scrollToBottom()：
+       *
+       * VirtList 的 listTotalSize() 是按 props.minSize 估的 ——
+       * 实测 457 章给出 13710（= 457 × 30），而真实 scrollHeight 是 27330。
+       * 它的 scrollToBottom / scrollToIndex 都被夹在 13710 - 300 = 13410 附近，
+       * **永远到不了真实底部**（实测停在 13680，真实 max 27060）。
+       *
+       * DOM 的 scrollHeight 是准的，所以先让虚拟列表把最后几项布置出来，
+       * 再把滚动位置直接推到 scrollHeight —— 不依赖它的估算。
+       */
+      const virt = this.$refs.cataVirt;
+      const client = this.$refs.cataVirt && this.$refs.cataVirt.$el
+        ? this.$refs.cataVirt.$el
+        : null;
+      if (virt && typeof virt.scrollToIndex === "function") {
+        virt.scrollToIndex(this.catalog.length - 1);
+      }
+      const pushToEnd = () => {
+        const el = client || document.querySelector(".virt-list__client");
+        if (el) {
+          el.scrollTop = el.scrollHeight;
+        }
+      };
+      pushToEnd();
+      setTimeout(pushToEnd, 60);
+      setTimeout(pushToEnd, 200);
+      if (!virt) {
+        this.jumpToCurrent(this.catalog.length - 1);
+      }
     },
     computeCachedCata() {
       const cacheMap = {};
