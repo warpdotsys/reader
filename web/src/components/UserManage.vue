@@ -181,7 +181,7 @@
 import { mapGetters } from "vuex";
 import Axios from "../plugins/axios";
 import eventBus from "../plugins/eventBus";
-import { formatSize } from "../plugins/helper";
+import { formatSize, errText } from "../plugins/helper";
 
 export default {
   model: {
@@ -308,7 +308,7 @@ export default {
         },
         error => {
           this.$message.error(
-            "清理不活跃用户失败 " + (error && error.toString())
+            "清理不活跃用户失败 " + errText(error)
           );
         }
       );
@@ -361,7 +361,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("删除用户失败 " + (error && error.toString()));
+          this.$message.error("删除用户失败 " + errText(error));
         }
       );
     },
@@ -391,7 +391,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("操作失败 " + (error && error.toString()));
+          this.$message.error("操作失败 " + errText(error));
         }
       );
     },
@@ -410,7 +410,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("修改失败 " + (error && error.toString()));
+          this.$message.error("修改失败 " + errText(error));
         }
       );
     },
@@ -429,7 +429,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("修改失败 " + (error && error.toString()));
+          this.$message.error("修改失败 " + errText(error));
         }
       );
     },
@@ -460,7 +460,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("设置失败 " + (error && error.toString()));
+          this.$message.error("设置失败 " + errText(error));
         }
       );
     },
@@ -488,7 +488,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("重置密码失败 " + (error && error.toString()));
+          this.$message.error("重置密码失败 " + errText(error));
         }
       );
     },

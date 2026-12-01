@@ -1,6 +1,47 @@
 // import { Message } from "element-ui";
 import { getCache } from "../plugins/cache";
 
+/**
+ * 把各种形态的错误变成人话。
+ *
+ * 全项目原来有 102 处 `"xxx失败 " + (error && error.toString())`，
+ * 用户看到的是：
+ *     加载书架失败 Error: timeout of 300000ms exceeded
+ *     加载书源失败 Error: Request failed with status code 500
+ * 既说不清是什么失败（后缀是英文技术串），也没告诉用户能不能重试。
+ *
+ * 这里按「超时 / 连不上 / 登录失效 / 后端出错 / 后端自带错误文案」分类，
+ * 用中文说清楚。调用方仍然是 `xxx失败：" + errText(error)`，但后缀可读了。
+ */
+export const errText = function(error) {
+  if (!error) return "未知错误";
+  if (typeof error === "string") return error;
+
+  const res = error.response;
+  if (res) {
+    const st = res.status;
+    const body = res.data;
+    if (body && typeof body === "object" && body.errorMsg) return body.errorMsg;
+    if (st === 401 || st === 403) return "登录已失效（" + st + "），请重新登录";
+    if (st === 404) return "这个接口不存在（404）";
+    if (st === 429) return "请求太频繁（429），稍后再试";
+    if (st >= 500) return "后端出错了（" + st + "），可稍后重试";
+    return "请求失败（" + st + "）";
+  }
+
+  const msg = error.message || "";
+  if (/timeout/i.test(msg)) {
+    const ms = error.config && error.config.timeout;
+    return ms
+      ? "后端响应超时（等了 " + Math.round(ms / 1000) + " 秒）"
+      : "后端响应超时";
+  }
+  if (/Network Error/i.test(msg)) return "连不上后端，检查接口地址或容器状态";
+  if (/ECONNABORTED/i.test(msg)) return "请求被中断";
+  if (/abort/i.test(msg)) return "请求已取消";
+  return msg || String(error);
+};
+
 export const formatSize = function(value, scale) {
   if (value == null || value == "") {
     return "0 Bytes";

@@ -40,6 +40,7 @@
 <script>
 import { mapGetters } from "vuex";
 import Axios from "../plugins/axios";
+import { errText } from "../plugins/helper";
 
 export default {
   model: {
@@ -102,7 +103,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("更新失败" + (error && error.toString()));
+          this.$message.error("更新失败" + errText(error));
         }
       );
     }

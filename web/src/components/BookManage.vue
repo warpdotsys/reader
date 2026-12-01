@@ -232,7 +232,7 @@ import { mapGetters } from "vuex";
 import Axios from "../plugins/axios";
 import eventBus from "../plugins/eventBus";
 const buildURL = require("axios/lib/helpers/buildURL");
-import { LimitResquest } from "../plugins/helper";
+import { LimitResquest, errText } from "../plugins/helper";
 
 export default {
   model: {
@@ -350,7 +350,7 @@ export default {
         },
         error => {
           this.$message.error(
-            "获取书架信息失败 " + (error && error.toString())
+            "获取书架信息失败 " + errText(error)
           );
         }
       );
@@ -380,7 +380,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("删除书籍失败 " + (error && error.toString()));
+          this.$message.error("删除书籍失败 " + errText(error));
         }
       );
     },
@@ -465,7 +465,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("操作失败 " + (error && error.toString()));
+          this.$message.error("操作失败 " + errText(error));
         }
       );
     },
@@ -758,7 +758,7 @@ export default {
         },
         error => {
           this.$message.error(
-            "提交缓存任务失败 " + (error && error.toString())
+            "提交缓存任务失败 " + errText(error)
           );
         }
       );
@@ -850,7 +850,7 @@ export default {
           },
           error => {
             self.$message.error(
-              "删除服务器缓存失败 " + (error && error.toString())
+              "删除服务器缓存失败 " + errText(error)
             );
             reject(error);
           }

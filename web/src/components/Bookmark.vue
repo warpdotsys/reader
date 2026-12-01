@@ -119,6 +119,7 @@
 import { mapGetters } from "vuex";
 import Axios from "../plugins/axios";
 import eventBus from "../plugins/eventBus";
+import { errText } from "../plugins/helper";
 
 export default {
   model: {
@@ -231,7 +232,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("删除书签失败 " + (error && error.toString()));
+          this.$message.error("删除书签失败 " + errText(error));
         }
       );
     },
@@ -284,7 +285,7 @@ export default {
           },
           error => {
             this.$message.error(
-              "读取书签文件内容失败 " + (error && error.toString())
+              "读取书签文件内容失败 " + errText(error)
             );
           }
         );
@@ -315,7 +316,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("导入书签失败 " + (error && error.toString()));
+          this.$message.error("导入书签失败 " + errText(error));
         }
       );
     },

@@ -4,6 +4,7 @@ import {
   Button,
   Divider,
   MessageBox,
+  Notification,
   Message,
   Breadcrumb,
   BreadcrumbItem,
@@ -100,3 +101,6 @@ Vue.prototype.$alert = MessageBox.alert;
 Vue.prototype.$confirm = MessageBox.confirm;
 Vue.prototype.$prompt = MessageBox.prompt;
 Vue.prototype.$loading = Loading.service;
+/* 全局可重试错误通知要用 $notify（见 main.js 的 $retryableError）。
+   之前没注册，只有 $message，那个是一闪而过的 toast，没法挂重试入口。 */
+Vue.prototype.$notify = Notification;

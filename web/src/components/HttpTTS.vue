@@ -82,6 +82,7 @@
 import { mapGetters } from "vuex";
 import Axios from "../plugins/axios";
 import eventBus from "../plugins/eventBus";
+import { errText } from "../plugins/helper";
 
 export default {
   model: {
@@ -140,7 +141,7 @@ export default {
         },
         error => {
           this.$message.error(
-            "删除HttpTTS失败 " + (error && error.toString())
+            "删除HttpTTS失败 " + errText(error)
           );
         }
       );
@@ -180,7 +181,7 @@ export default {
               },
               error => {
                 this.$message.error(
-                  "保存失败 " + (error && error.toString())
+                  "保存失败 " + errText(error)
                 );
               }
             );
@@ -238,7 +239,7 @@ export default {
           },
           error => {
             this.$message.error(
-              "读取HttpTTS文件内容失败 " + (error && error.toString())
+              "读取HttpTTS文件内容失败 " + errText(error)
             );
           }
         );
@@ -266,7 +267,7 @@ export default {
         },
         error => {
           this.$message.error(
-            "导入HttpTTS失败 " + (error && error.toString())
+            "导入HttpTTS失败 " + errText(error)
           );
         }
       );

@@ -95,6 +95,7 @@
 import { mapGetters } from "vuex";
 import Axios from "../plugins/axios";
 import eventBus from "../plugins/eventBus";
+import { errText } from "../plugins/helper";
 
 export default {
   model: {
@@ -153,7 +154,7 @@ export default {
         },
         error => {
           this.$message.error(
-            "删除替换规则失败 " + (error && error.toString())
+            "删除替换规则失败 " + errText(error)
           );
         }
       );
@@ -167,7 +168,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("修改失败 " + (error && error.toString()));
+          this.$message.error("修改失败 " + errText(error));
         }
       );
     },
@@ -238,7 +239,7 @@ export default {
           },
           error => {
             this.$message.error(
-              "读取替换规则文件内容失败 " + (error && error.toString())
+              "读取替换规则文件内容失败 " + errText(error)
             );
           }
         );
@@ -270,7 +271,7 @@ export default {
         },
         error => {
           this.$message.error(
-            "导入替换规则失败 " + (error && error.toString())
+            "导入替换规则失败 " + errText(error)
           );
         }
       );

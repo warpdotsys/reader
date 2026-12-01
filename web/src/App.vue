@@ -164,11 +164,9 @@ import Prism from "prismjs";
 import "prismjs/components/prism-json";
 import "prismjs/themes/prism.css";
 import "./assets/fonts/iconfont.css";
-import {
-  cacheFirstRequest,
+import { cacheFirstRequest,
   isMiniInterface,
-  networkFirstRequest
-} from "./plugins/helper";
+  networkFirstRequest, errText } from "./plugins/helper";
 
 Date.prototype.format = function(fmt) {
   var o = {
@@ -716,7 +714,7 @@ export default {
         },
         error => {
           this.$message.error(
-            "加载用户信息失败 " + (error && error.toString())
+            "加载用户信息失败 " + errText(error)
           );
         }
       );
@@ -732,7 +730,7 @@ export default {
         },
         error => {
           this.$message.error(
-            "加载txt章节规则失败 " + (error && error.toString())
+            "加载txt章节规则失败 " + errText(error)
           );
         }
       );
@@ -766,7 +764,9 @@ export default {
         })
         .catch(error => {
           this.$store.commit("setConnected", false);
-          this.$message.error("后端连接失败 " + (error && error.toString()));
+          this.$retryableError("书架加载失败", error, () => {
+            this.loadBookShelf(true).catch(() => {});
+          });
           throw error;
         });
     },
@@ -782,9 +782,9 @@ export default {
           }
         },
         error => {
-          this.$message.error(
-            "加载分组列表失败 " + (error && error.toString())
-          );
+          this.$retryableError("分组列表加载失败", error, () => {
+            this.loadBookGroup(true);
+          });
         }
       );
     },
@@ -805,7 +805,7 @@ export default {
         },
         error => {
           this.$message.error(
-            "加载RSS订阅列表失败 " + (error && error.toString())
+            "加载RSS订阅列表失败 " + errText(error)
           );
         }
       );
@@ -827,9 +827,9 @@ export default {
           }
         },
         error => {
-          this.$message.error(
-            "加载书源列表失败 " + (error && error.toString())
-          );
+          this.$retryableError("书源列表加载失败", error, () => {
+            this.loadBookSource(true);
+          });
         }
       );
     },
@@ -846,7 +846,7 @@ export default {
         },
         error => {
           this.$message.error(
-            "加载替换规则失败 " + (error && error.toString())
+            "加载替换规则失败 " + errText(error)
           );
         }
       );
@@ -863,7 +863,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("加载书签失败 " + (error && error.toString()));
+          this.$message.error("加载书签失败 " + errText(error));
         }
       );
     },
@@ -1002,7 +1002,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("删除失败 " + (error && error.toString()));
+          this.$message.error("删除失败 " + errText(error));
         }
       );
     },
@@ -1043,7 +1043,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("备份配置失败 " + (error && error.toString()));
+          this.$message.error("备份配置失败 " + errText(error));
         }
       );
     },
@@ -1076,7 +1076,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("同步配置失败 " + (error && error.toString()));
+          this.$message.error("同步配置失败 " + errText(error));
         }
       );
     }

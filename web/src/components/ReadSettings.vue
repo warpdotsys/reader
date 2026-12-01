@@ -569,7 +569,7 @@
 import Axios from "../plugins/axios";
 import settings from "../plugins/config";
 import eventBus from "../plugins/eventBus";
-import { isMiniInterface, removeFont } from "../plugins/helper";
+import { isMiniInterface, removeFont, errText } from "../plugins/helper";
 import { setCache, getCache } from "../plugins/cache";
 import { customFonts } from "../plugins/config";
 
@@ -866,7 +866,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("上传文件失败 " + (error && error.toString()));
+          this.$message.error("上传文件失败 " + errText(error));
         }
       );
       this.$refs.bgFileRef.value = null;
@@ -907,7 +907,7 @@ export default {
             },
             error => {
               this.$message.error(
-                "删除自定义字体文件失败 " + (error && error.toString())
+                "删除自定义字体文件失败 " + errText(error)
               );
             }
           );
@@ -943,7 +943,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("上传文件失败 " + (error && error.toString()));
+          this.$message.error("上传文件失败 " + errText(error));
         }
       );
       this.$refs.fontFileRef.value = null;
@@ -967,7 +967,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("删除文件失败 " + (error && error.toString()));
+          this.$message.error("删除文件失败 " + errText(error));
         }
       );
     },

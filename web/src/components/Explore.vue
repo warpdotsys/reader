@@ -78,6 +78,7 @@
 <script>
 import jump from "../plugins/jump";
 import Axios from "../plugins/axios";
+import { errText } from "../plugins/helper";
 export default {
   name: "Explore",
   data() {
@@ -257,7 +258,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("探索失败 " + (error && error.toString()));
+          this.$message.error("探索失败 " + errText(error));
           throw error;
         }
       );

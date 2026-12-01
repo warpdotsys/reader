@@ -47,6 +47,7 @@
 <script>
 import { mapGetters } from "vuex";
 import Axios from "../plugins/axios";
+import { errText } from "../plugins/helper";
 const buildURL = require("axios/lib/helpers/buildURL");
 
 export default {
@@ -114,7 +115,7 @@ export default {
         error => {
           this.loading = false;
           this.$message.error(
-            "获取书籍来源信息失败 " + (error && error.toString())
+            "获取书籍来源信息失败 " + errText(error)
           );
           throw error;
         }
@@ -234,7 +235,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("操作失败" + (error && error.toString()));
+          this.$message.error("操作失败" + errText(error));
         }
       );
     }

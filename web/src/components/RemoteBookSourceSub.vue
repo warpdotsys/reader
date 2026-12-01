@@ -87,6 +87,7 @@
 <script>
 import { mapGetters } from "vuex";
 import Axios from "../plugins/axios";
+import { errText } from "../plugins/helper";
 
 const getFile = (path, home) =>
   Axios.get("/file/get", {
@@ -206,7 +207,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("同步失败 " + (error && error.toString()));
+          this.$message.error("同步失败 " + errText(error));
         }
       );
     },

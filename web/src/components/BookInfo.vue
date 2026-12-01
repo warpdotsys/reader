@@ -119,6 +119,7 @@ import Long from "long";
 import { mapGetters } from "vuex";
 import Axios from "../plugins/axios";
 import eventBus from "../plugins/eventBus";
+import { errText } from "../plugins/helper";
 
 export default {
   model: {
@@ -268,7 +269,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("上传文件失败 " + (error && error.toString()));
+          this.$message.error("上传文件失败 " + errText(error));
         }
       );
     },
@@ -284,7 +285,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("更新失败" + (error && error.toString()));
+          this.$message.error("更新失败" + errText(error));
         }
       );
     },
@@ -306,7 +307,7 @@ export default {
         },
         error => {
           this.$message.error(
-            (isAdd ? "加入书架失败" : "操作失败") + (error && error.toString())
+            (isAdd ? "加入书架失败" : "操作失败") + errText(error)
           );
         }
       );

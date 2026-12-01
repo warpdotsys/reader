@@ -60,6 +60,7 @@
 import { mapGetters } from "vuex";
 import Axios from "../plugins/axios";
 import eventBus from "../plugins/eventBus";
+import { errText } from "../plugins/helper";
 
 export default {
   model: {
@@ -169,7 +170,7 @@ export default {
         },
         error => {
           this.$message.error(
-            "加载RSS文章列表失败 " + (error && error.toString())
+            "加载RSS文章列表失败 " + errText(error)
           );
         }
       );
@@ -192,7 +193,7 @@ export default {
         },
         error => {
           this.$message.error(
-            "加载RSS文章内容失败 " + (error && error.toString())
+            "加载RSS文章内容失败 " + errText(error)
           );
         }
       );

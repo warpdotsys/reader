@@ -48,6 +48,7 @@
 import { mapGetters } from "vuex";
 import Axios from "../plugins/axios";
 import { defaultBookmark } from "../plugins/config.js";
+import { errText } from "../plugins/helper";
 
 export default {
   model: {
@@ -97,7 +98,7 @@ export default {
           this.$message.error(
             (this.isAdd ? "新增" : "编辑") +
               "书签失败 " +
-              (error && error.toString())
+              errText(error)
           );
         }
       );

@@ -61,6 +61,7 @@
 import { mapGetters } from "vuex";
 import Axios from "../plugins/axios";
 import eventBus from "../plugins/eventBus";
+import { errText } from "../plugins/helper";
 
 export default {
   model: {
@@ -112,7 +113,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("删除失败 " + (error && error.toString()));
+          this.$message.error("删除失败 " + errText(error));
         }
       );
     },
@@ -168,7 +169,7 @@ export default {
               },
               error => {
                 this.$message.error(
-                  "保存RSS源失败 " + (error && error.toString())
+                  "保存RSS源失败 " + errText(error)
                 );
               }
             );

@@ -47,7 +47,7 @@
 <script>
 import jump from "../plugins/jump";
 import Axios from "../plugins/axios";
-import { networkFirstRequest } from "../plugins/helper";
+import { networkFirstRequest, errText } from "../plugins/helper";
 export default {
   name: "BookShelf",
   data() {
@@ -112,7 +112,7 @@ export default {
         error => {
           this.refreshLoading = false;
           this.$message.error(
-            "获取书架书籍失败 " + (error && error.toString())
+            "获取书架书籍失败 " + errText(error)
           );
           throw error;
         }

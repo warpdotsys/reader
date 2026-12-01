@@ -73,6 +73,7 @@ import jump from "../plugins/jump";
 import VirtList from "./VirtList";
 import Axios from "../plugins/axios";
 import Vue from "vue";
+import { errText } from "../plugins/helper";
 
 export default {
   name: "PopCata",
@@ -223,7 +224,7 @@ export default {
             }
           },
           error => {
-            this.$message.error("操作失败" + (error && error.toString()));
+            this.$message.error("操作失败" + errText(error));
           }
         );
       } else {

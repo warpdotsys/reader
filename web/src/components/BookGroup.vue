@@ -104,6 +104,7 @@ import Long from "long";
 import Axios from "../plugins/axios";
 import { mapGetters } from "vuex";
 import Dragable from "sortablejs";
+import { errText } from "../plugins/helper";
 
 export default {
   model: {
@@ -226,7 +227,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("修改失败 " + (error && error.toString()));
+          this.$message.error("修改失败 " + errText(error));
         }
       );
     },
@@ -251,7 +252,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("删除分组失败 " + (error && error.toString()));
+          this.$message.error("删除分组失败 " + errText(error));
         }
       );
     },
@@ -288,7 +289,7 @@ export default {
         },
         error => {
           this.$message.error(
-            (bookGroup ? "修改失败" : "添加失败") + (error && error.toString())
+            (bookGroup ? "修改失败" : "添加失败") + errText(error)
           );
         }
       );
@@ -323,7 +324,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("设置失败" + (error && error.toString()));
+          this.$message.error("设置失败" + errText(error));
         }
       );
     },
@@ -373,7 +374,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("保存失败" + (error && error.toString()));
+          this.$message.error("保存失败" + errText(error));
         }
       );
     }

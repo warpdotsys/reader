@@ -94,6 +94,7 @@
 <script>
 import jump from "../plugins/jump";
 import Axios from "../plugins/axios";
+import { errText } from "../plugins/helper";
 const buildURL = require("axios/lib/helpers/buildURL");
 
 export default {
@@ -182,7 +183,7 @@ export default {
         error => {
           this.loading = false;
           this.$message.error(
-            "获取书籍来源信息失败 " + (error && error.toString())
+            "获取书籍来源信息失败 " + errText(error)
           );
           throw error;
         }
@@ -231,7 +232,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("换源失败 " + (error && error.toString()));
+          this.$message.error("换源失败 " + errText(error));
           throw error;
         }
       );
@@ -268,7 +269,7 @@ export default {
         error => {
           this.loadingMore = false;
           this.$message.error(
-            "加载更多书籍来源失败 " + (error && error.toString())
+            "加载更多书籍来源失败 " + errText(error)
           );
           throw error;
         }

@@ -556,7 +556,7 @@ import Axios from "../plugins/axios";
 import { errorTypeList } from "../plugins/config";
 import { setCache } from "../plugins/cache";
 import eventBus from "../plugins/eventBus";
-import { formatSize, LimitResquest } from "../plugins/helper";
+import { formatSize, LimitResquest, errText } from "../plugins/helper";
 const buildURL = require("axios/lib/helpers/buildURL");
 import { isInContainer } from "element-ui/src/utils/dom";
 import jump from "../plugins/jump";
@@ -1139,7 +1139,7 @@ const Explore = {
             },
             error => {
               this.$message.error(
-                "加载书源信息失败 " + (error && error.toString())
+                "加载书源信息失败 " + errText(error)
               );
             }
           );
@@ -1238,7 +1238,7 @@ const Explore = {
           }
         },
         error => {
-          this.$message.error("探索失败 " + (error && error.toString()));
+          this.$message.error("探索失败 " + errText(error));
           throw error;
         }
       );
@@ -2040,7 +2040,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("搜索书籍失败 " + (error && error.toString()));
+          this.$message.error("搜索书籍失败 " + errText(error));
         }
       );
     },
@@ -2278,7 +2278,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("搜索书籍失败 " + (error && error.toString()));
+          this.$message.error("搜索书籍失败 " + errText(error));
         }
       );
     },
@@ -2375,7 +2375,7 @@ export default {
               ? "导入书籍失败"
               : isEdit
               ? "修改书籍失败"
-              : "加入书架失败 ") + (error && error.toString())
+              : "加入书架失败 ") + errText(error)
           );
         }
       );
@@ -2557,7 +2557,7 @@ export default {
               "读取" +
                 sourceTypeName +
                 "文件内容失败 " +
-                (error && error.toString())
+                errText(error)
             );
           }
         );
@@ -2667,7 +2667,7 @@ export default {
         error => {
           this.$message.error(
             (this.isImportRssSource ? "导入RSS源失败 " : "导入书源失败 ") +
-              (error && error.toString())
+              errText(error)
           );
         }
       );
@@ -2792,7 +2792,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("删除书源失败 " + (error && error.toString()));
+          this.$message.error("删除书源失败 " + errText(error));
         }
       );
     },
@@ -2849,7 +2849,7 @@ export default {
         },
         error => {
           this.$message.error(
-            "加载用户空间失败 " + (error && error.toString())
+            "加载用户空间失败 " + errText(error)
           );
         }
       );
@@ -2894,7 +2894,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("备份失败 " + (error && error.toString()));
+          this.$message.error("备份失败 " + errText(error));
         }
       );
     },
@@ -3007,7 +3007,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("上传书籍 " + (error && error.toString()));
+          this.$message.error("上传书籍 " + errText(error));
         }
       );
       this.$refs.bookRef.value = null;
@@ -3217,7 +3217,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("导出书源失败 " + (error && error.toString()));
+          this.$message.error("导出书源失败 " + errText(error));
         }
       );
     },
@@ -3241,7 +3241,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("清空书源失败 " + (error && error.toString()));
+          this.$message.error("清空书源失败 " + errText(error));
         }
       );
     },
@@ -3265,7 +3265,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("操作失败 " + (error && error.toString()));
+          this.$message.error("操作失败 " + errText(error));
         }
       );
     },
@@ -3297,7 +3297,7 @@ export default {
                 },
                 error => {
                   this.$message.error(
-                    "保存书源失败 " + (error && error.toString())
+                    "保存书源失败 " + errText(error)
                   );
                 }
               );
@@ -3354,7 +3354,7 @@ export default {
         },
         error => {
           this.$message.error(
-            "加载书源信息失败 " + (error && error.toString())
+            "加载书源信息失败 " + errText(error)
           );
         }
       );
@@ -3381,7 +3381,7 @@ export default {
                 },
                 error => {
                   this.$message.error(
-                    "保存书源失败 " + (error && error.toString())
+                    "保存书源失败 " + errText(error)
                   );
                 }
               );
@@ -3401,7 +3401,7 @@ export default {
         },
         error => {
           this.$message.error(
-            "加载书源信息失败 " + (error && error.toString())
+            "加载书源信息失败 " + errText(error)
           );
         }
       );
@@ -3512,7 +3512,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("注销失败 " + (error && error.toString()));
+          this.$message.error("注销失败 " + errText(error));
         }
       );
     },
@@ -3525,7 +3525,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("注销失败 " + (error && error.toString()));
+          this.$message.error("注销失败 " + errText(error));
         }
       );
     },

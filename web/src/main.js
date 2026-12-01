@@ -10,6 +10,30 @@ import noCover from "./assets/imgs/noCover.jpeg";
 import noImage from "./assets/imgs/noImage.png";
 import VueLazyload from "vue-lazyload";
 import { jsonEncode } from "./plugins/safe-json-stringify";
+import { errText } from "./plugins/helper";
+
+/**
+ * 失败要回答三件事：什么失败了、为什么、怎么重试。
+ *
+ * 原来失败只有 `$message.error("xxx失败 " + error)` —— 一闪就没，用户既来不及
+ * 看清，也没有任何重试入口，只能自己猜该点哪里。
+ *
+ * 这个全局方法弹一条**不自动消失**的通知，点一下就地重试。
+ * 用于「用户显然想让它成功」的操作：加载书架、加载书源、缓存章节之类。
+ */
+Vue.prototype.$retryableError = function(title, error, retry) {
+  const msg = typeof error === "string" ? error : errText(error);
+  this.$notify({
+    title: String(title),
+    message: retry ? msg + "（点这条通知重试）" : msg,
+    type: "error",
+    duration: 0,
+    onClick: () => {
+      this.$notify.closeAll();
+      if (typeof retry === "function") retry();
+    }
+  });
+};
 import localforage from "localforage";
 
 try {

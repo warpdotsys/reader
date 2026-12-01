@@ -160,7 +160,7 @@
 import { mapGetters } from "vuex";
 import Axios from "../plugins/axios";
 import eventBus from "../plugins/eventBus";
-import { formatSize } from "../plugins/helper";
+import { formatSize, errText } from "../plugins/helper";
 const buildURL = require("axios/lib/helpers/buildURL");
 
 export default {
@@ -315,7 +315,7 @@ export default {
                 },
                 error => {
                   this.$message.error(
-                    "解析书籍失败 " + (error && error.toString())
+                    "解析书籍失败 " + errText(error)
                   );
                 }
               ).then(() => {
@@ -357,7 +357,7 @@ export default {
                 },
                 error => {
                   this.$message.error(
-                    "一键导入书籍失败 " + (error && error.toString())
+                    "一键导入书籍失败 " + errText(error)
                   );
                 }
               ).then(() => {
@@ -408,7 +408,7 @@ export default {
         },
         error => {
           this.$message.error(
-            "加载文件列表失败 " + (error && error.toString())
+            "加载文件列表失败 " + errText(error)
           );
         }
       );
@@ -436,7 +436,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("删除文件失败 " + (error && error.toString()));
+          this.$message.error("删除文件失败 " + errText(error));
         }
       );
     },
@@ -462,7 +462,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("删除失败 " + (error && error.toString()));
+          this.$message.error("删除失败 " + errText(error));
         }
       );
     },
@@ -506,7 +506,7 @@ export default {
                     },
                     error => {
                       this.$message.error(
-                        "保存文件内容失败 " + (error && error.toString())
+                        "保存文件内容失败 " + errText(error)
                       );
                     }
                   );
@@ -519,7 +519,7 @@ export default {
         },
         error => {
           this.$message.error(
-            "获取文件内容失败 " + (error && error.toString())
+            "获取文件内容失败 " + errText(error)
           );
         }
       );
@@ -544,7 +544,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("操作失败" + (error && error.toString()));
+          this.$message.error("操作失败" + errText(error));
         }
       );
     },
@@ -574,7 +574,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("请求失败 " + (error && error.toString()));
+          this.$message.error("请求失败 " + errText(error));
         }
       );
     },
@@ -615,7 +615,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("上传文件 " + (error && error.toString()));
+          this.$message.error("上传文件 " + errText(error));
         }
       );
       this.$refs.bookRef.value = null;
@@ -642,7 +642,7 @@ export default {
           }
         },
         error => {
-          this.$message.error("恢复失败 " + (error && error.toString()));
+          this.$message.error("恢复失败 " + errText(error));
         }
       );
     }

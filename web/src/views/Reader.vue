@@ -449,11 +449,9 @@ import { setCache, getCache } from "../plugins/cache";
 import { simplized, traditionalized } from "../plugins/chinese";
 import { ttsVoiceList } from "../plugins/ttsVoices";
 import { isOnlyWhitespace, stripWhitespace } from "../plugins/ttsWhitespace";
-import {
-  cacheFirstRequest,
+import { cacheFirstRequest,
   LimitResquest,
-  editDistance
-} from "../plugins/helper";
+  editDistance, errText } from "../plugins/helper";
 import { defaultReplaceRule, defaultBookmark } from "../plugins/config.js";
 import eventBus from "../plugins/eventBus";
 // eslint-disable-next-line no-useless-escape
@@ -1332,7 +1330,7 @@ export default {
         error => {
           this.loading.close();
           this.$message.error(
-            "获取书籍目录列表 " + (error && error.toString())
+            "获取书籍目录列表 " + errText(error)
           );
         }
       );
@@ -1396,7 +1394,7 @@ export default {
         })
         .catch(error => {
           this.$message.error(
-            "保存章节内容失败 " + (error && error.toString())
+            "保存章节内容失败 " + errText(error)
           );
           throw error;
         });
@@ -1520,12 +1518,12 @@ export default {
             // 已经换书或者换章节了
             return;
           }
-          this.content = "获取章节内容失败！\n" + (error && error.toString());
+          this.content = "获取章节内容失败！\n" + errText(error);
           this.addChapterContentToCache({
             bookUrl,
             index: index,
             title: chapterName,
-            content: "获取章节内容失败！\n" + (error && error.toString()),
+            content: "获取章节内容失败！\n" + errText(error),
             error: true
           });
           this.error = true;
@@ -1533,7 +1531,7 @@ export default {
           this.$emit("showContent");
           this.loading.close();
           this.$message.error(
-            "获取章节内容失败 " + (error && error.toString())
+            "获取章节内容失败 " + errText(error)
           );
           if (this.isScrollRead) {
             this.computeShowChapterList(true);
@@ -1591,7 +1589,7 @@ export default {
         })
         .catch(error => {
           this.$message.error(
-            "保存章节内容失败 " + (error && error.toString())
+            "保存章节内容失败 " + errText(error)
           );
         });
     },
@@ -1725,7 +1723,7 @@ export default {
             bookUrl,
             index: index,
             title: chapterName,
-            content: "获取章节内容失败！\n" + (error && error.toString()),
+            content: "获取章节内容失败！\n" + errText(error),
             error: true
           });
           throw error;

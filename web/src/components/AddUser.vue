@@ -54,6 +54,7 @@
 <script>
 import { mapGetters } from "vuex";
 import Axios from "../plugins/axios";
+import { errText } from "../plugins/helper";
 
 const defaultUserForm = {
   username: "",
@@ -121,7 +122,7 @@ export default {
             }
           },
           error => {
-            this.$message.error("操作失败 " + (error && error.toString()));
+            this.$message.error("操作失败 " + errText(error));
           }
         );
       } else {
