@@ -1,7 +1,12 @@
 <template>
   <div class="index-wrapper" :class="{ night: isNight, day: !isNight }">
     <!-- ================= 导航栏 ================= -->
-    <nav class="nav-rail" v-if="$store.getters.isNormalPage">
+    <!--
+      页面上有两个 <nav>（侧栏 + 窄屏底部 tab 条）。modern-web-guidance 的
+      accessibility 指南：多个 nav 时每个都要有可区分的 aria-label，
+      否则读屏只会念两次「导航」，用户分不清是哪一个。
+    -->
+    <nav class="nav-rail" aria-label="主导航" v-if="$store.getters.isNormalPage">
       <div class="rail-brand" title="Reader"><i></i></div>
 
       <div class="rail-item" :class="{ on: navSection === 'shelf' }" tabindex="0" role="button" title="书架" aria-label="书架"
@@ -367,7 +372,7 @@
       <!-- ---------- 书架视图 ---------- -->
     <div class="shelf-wrapper" v-show="navSection === 'shelf'" :class="isWebApp && !isNight ? 'status-bar-light-bg' : ''" ref="shelfWrapper" id="shelf-list" tabindex="-1" @click="hideMenu">
       <div class="shelf-title">
-        <i class="el-icon-menu" v-if="$store.getters.isNormalPage && collapseMenu" role="button" tabindex="0" title="搜索与设置" aria-label="打开搜索与设置面板" @click.stop="toggleMenu" @keydown.enter.prevent="toggleMenu" @keydown.space.prevent="toggleMenu"></i><span class="shelf-name">{{ isSearchResult ? isExploreResult ? "探索" : isShowSearchBookSourceListDesc ? "书源" : "搜索" : "书架" }}</span><span class="shelf-count">{{ shelfLoaded ? bookList.length : "…" }}</span>
+        <i class="el-icon-menu" v-if="$store.getters.isNormalPage && collapseMenu" role="button" tabindex="0" title="搜索与设置" aria-label="打开搜索与设置面板" @click.stop="toggleMenu" @keydown.enter.prevent="toggleMenu" @keydown.space.prevent="toggleMenu"></i><h1 class="shelf-name">{{ isSearchResult ? isExploreResult ? "探索" : isShowSearchBookSourceListDesc ? "书源" : "搜索" : "书架" }}</h1><span class="shelf-count">{{ shelfLoaded ? bookList.length : "…" }}</span>
         <div class="title-btn" tabindex="0" role="button" v-if="$store.getters.isNormalPage && isSearchResult" @click="backToShelf"> 书架 </div>
         <div class="title-btn" tabindex="0" role="button" v-if="$store.getters.isNormalPage && isSearchResult && !isShowSearchBookSourceListDesc" @click="loadMore"><i class="el-icon-loading" v-if="loadingMore"></i> {{ loadingMore ? "加载中..." : "加载更多" }} </div>
         <div class="title-btn" tabindex="0" role="button" v-if="$store.getters.isNormalPage && isSearchResult && isShowSearchBookSourceListDesc" @click="displaySearchResult"> {{ "返回搜索" }} </div>
@@ -444,7 +449,7 @@
     </div>
     <!-- 窄屏底部 tab 条：宽屏由 .nav-rail 承担同样的四个入口 -->
     <!-- 窄屏底部 tab 条：宽屏由 .nav-rail 承担同样的入口 -->
-    <nav class="tabbar" v-if="$store.getters.isNormalPage">
+    <nav class="tabbar" aria-label="底部导航" v-if="$store.getters.isNormalPage">
       <div class="tbi" :class="{ on: navSection === 'shelf' }" tabindex="0" role="button" aria-label="书架"
         @click.stop="setNavSection('shelf')" @keydown.enter.prevent="setNavSection('shelf')" @keydown.space.prevent="setNavSection('shelf')">
         <i class="el-icon-notebook-2"></i><span>书架</span>
@@ -6105,6 +6110,18 @@ body.mini-interface .tbi:active {
    书架顶栏：按钮从裸文字改成胶囊，书名与数量分开排版
    ------------------------------------------------------------------ */
 .shelf-title .shelf-name {
+  /*
+   * 原来这是个 <span>，视觉上是标题、语义上什么都不是。
+   * accessibility 指南 Mandatory：「Never use <div> or <span> elements to
+   * look like headings without standard <h1>–<h6> elements.」
+   *
+   * 改成 <h1> 之后要把浏览器默认的 margin / font-size 重置掉，
+   * 视觉一行都不能变。
+   */
+  display: inline;
+  margin: 0;
+  padding: 0;
+  line-height: inherit;
   font-size: 19px;
   font-weight: 600;
   letter-spacing: -0.02em;
