@@ -2933,15 +2933,37 @@ export default {
       }
     },
     onTTSAudioError(event) {
+      /*
+       * 原来这里判断 `event.error || event.name` —— 但媒体元素的 error 事件上
+       * 这两个都是 undefined，真正的错误码在 event.target.error.code（MediaError）。
+       * 所以条件永远不成立，用户什么都看不到。
+       *
+       * 实测触发场景：后端 TTS 接口回 200 但 0 字节（Edge TTS 的 WebSocket
+       * 被 403 拒了），前端拿到空音频，既不出声也不报错 —— 用户只会以为
+       * 「点了没反应」。
+       */
+      const mediaError =
+        (event && event.target && event.target.error) ||
+        (event && event.error) ||
+        null;
+      const codeText = {
+        1: "音频加载被中断",
+        2: "网络错误，没拿到音频数据",
+        3: "音频解码失败",
+        4: "格式不支持，或后端返回了空音频"
+      };
+      const reason = mediaError
+        ? codeText[mediaError.code] || "音频错误（码 " + mediaError.code + "）"
+        : "音频加载失败";
       if (this.speechSpeaking) {
-        if (event.error || event.name) {
-          this.$message.error(
-            `朗读错误:  ${event.type || ""}  ${event.error ||
-              event.name ||
-              event.toString()}`
-          );
-        }
         this.speechSpeaking = false;
+      }
+      if (this.ttsType !== "local") {
+        this.$retryableError(
+          "朗读失败",
+          reason + "。可以换「浏览器」朗读方式，或稍后重试",
+          () => this.startSpeech()
+        );
       }
     },
     async getCachedTTSAudioURL(cacheKey) {
