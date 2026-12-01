@@ -390,7 +390,8 @@
             <!-- 后端是「全部扫完才推一条 SSE」，中间不报进度，
                  所以这里显示经过的秒数，而不是一个永远为 0 的书源计数。 -->
             <div class="search-state-desc">
-              已用 {{ searchElapsed }} 秒 · 全源搜索约需 35–60 秒
+              已用 {{ searchElapsed }} 秒<template v-if="searchSourceTotal > 0"> · 已扫描 {{ Math.max(0, searchLastIndex + 1) }}/{{ searchSourceTotal }} 个书源</template>
+              <template v-else> · 全源搜索通常十几秒</template>
             </div>
           </div>
           <button class="search-state-btn" type="button" @click="stopSearch(true)">停止</button>
@@ -1735,6 +1736,9 @@ export default {
       searchBudgetSec: 180,
       searchBudgetTimer: null,
       searchElapsed: 0,
+      /* 书源总数，用来把「已扫描 N/总数」显示出来 —— 原来只显示「已用 N 秒」，
+         用户没有任何「还要多久」的感知 */
+      searchSourceTotal: 0,
       searchElapsedTimer: null,
       searchPaused: false,
       /* 搜索时有多少个书源超时/报错。攒着，结束时一次说清，不逐条弹。 */
@@ -2114,6 +2118,12 @@ export default {
       this.isSearchResult = true;
       this.isExploreResult = false;
       this.loadingMore = true;
+      /*
+       * 记下书源总数，用来显示「已扫描 N/总数」。
+       * 没有它，用户只看到「已用 N 秒」；而界面原来写「全源搜索约需 35–60 秒」，
+       * 实测冷门词全扫要 **260 秒**，估错四五倍。
+       */
+      this.searchSourceTotal = (this.$store.state.bookSourceList || []).length;
       if (page === 1) {
         this.searchResult = [];
       }
