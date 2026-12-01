@@ -226,12 +226,30 @@
     <!-- 缓存章节的浮层（原来在浮动区里，保留原样） -->
     <div class="cache-content-zone" v-if="showCacheContentZone">
       <div>缓存章节</div>
-      <div class="cache-content-btn" v-show="!isCachingContent" @click="cacheChapterContent(50)">后面50章</div>
-      <div class="cache-content-btn" v-show="!isCachingContent" @click="cacheChapterContent(100)">后面100章</div>
-      <div class="cache-content-btn" v-show="!isCachingContent" @click="cacheChapterContent(true)">后面全部</div>
-      <div class="caching-tip" v-show="isCachingContent">{{ cachingContentTip }}</div>
-      <div class="caching-cancel-btn" v-show="isCachingContent" @click="cancelCaching">
-        <i class="el-icon-close"></i>
+      <!--
+        这四个原来都是裸 div + @click：键盘用户按 Tab 根本到不了，
+        取消按钮还是个光秃秃的 <i class="el-icon-close"> —— 读屏念不出名字。
+        补 role / tabindex / 键盘事件 / aria-label。
+      -->
+      <div class="cache-content-btn" role="button" tabindex="0"
+        v-show="!isCachingContent" @click="cacheChapterContent(50)"
+        @keydown.enter.prevent="cacheChapterContent(50)"
+        @keydown.space.prevent="cacheChapterContent(50)">后面50章</div>
+      <div class="cache-content-btn" role="button" tabindex="0"
+        v-show="!isCachingContent" @click="cacheChapterContent(100)"
+        @keydown.enter.prevent="cacheChapterContent(100)"
+        @keydown.space.prevent="cacheChapterContent(100)">后面100章</div>
+      <div class="cache-content-btn" role="button" tabindex="0"
+        v-show="!isCachingContent" @click="cacheChapterContent(true)"
+        @keydown.enter.prevent="cacheChapterContent(true)"
+        @keydown.space.prevent="cacheChapterContent(true)">后面全部</div>
+      <div class="caching-tip" v-show="isCachingContent" aria-live="polite">{{ cachingContentTip }}</div>
+      <div class="caching-cancel-btn" role="button" tabindex="0"
+        v-show="isCachingContent" @click="cancelCaching"
+        @keydown.enter.prevent="cancelCaching"
+        @keydown.space.prevent="cancelCaching"
+        title="停止缓存" aria-label="停止缓存">
+        <i class="el-icon-close" aria-hidden="true"></i>
       </div>
     </div>
     <div class="read-bar read-bar-panel" :style="readBarTheme">
@@ -5902,8 +5920,9 @@ export default {
    原来 20×20 —— 桌面还能点，手机上基本点不中，而它恰恰是「不想等了」
    唯一的出口。放大到 28，手机上再放大到 32。 */
 .caching-cancel-btn {
-  width: 28px;
-  height: 28px;
+  /* 28px 太小，手指点不准；也给焦点环留出空间 */
+  width: 34px;
+  height: 34px;
   display: flex;
   align-items: center;
   justify-content: center;
