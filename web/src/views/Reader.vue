@@ -4801,16 +4801,16 @@ export default {
     color: var(--c-text);
 
     .icon-text {
-      color: rgba(0, 0, 0, 0.4);
+      color: #767676;
     }
   }
 
   >>>.progress-tip {
-    color: rgba(0, 0, 0, 0.4);
+    color: #767676;
   }
 
   >>>.cache-content-zone {
-    color: rgba(0, 0, 0, 0.4);
+    color: #767676;
   }
 
   >>>.float-left-btn-zone {
@@ -4829,7 +4829,7 @@ export default {
     }
 
     .setting-value {
-      color: rgba(0, 0, 0, 0.4);
+      color: #767676;
     }
   }
 
@@ -4839,7 +4839,7 @@ export default {
   }
 
   .bottom-bar, .top-bar {
-    color: rgba(0, 0, 0, 0.4);
+    color: #767676;
   }
 
   >>>.el-slider__runway {
@@ -5804,7 +5804,7 @@ export default {
 }
 
 .chapter-wrapper.rd-chrome-light .rbar-chap {
-  color: rgba(0, 0, 0, 0.5);
+  color: #767676;
 }
 
 /* 白天：顶栏用白色 scrim 渐隐到透明，别取主题色
