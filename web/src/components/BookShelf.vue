@@ -15,12 +15,30 @@
       ref="bookList"
       :class="{ night: $store.getters.isNight, day: !$store.getters.isNight }"
     >
-      <div class="shelfbook-list">
+      <!--
+        「切换书籍」整个功能原来键盘完全用不了：168 个 .book-item 是裸 <div @click>，
+        tabindex / role 都是 null，内部也没有任何可聚焦元素 —— 实测 777 个
+        cursor:pointer 的元素里 777 个 Tab 到不了。
+
+        168 个书卡不能每个都给 tabindex（那就是 168 个停靠点，比没有更糟），
+        按 listbox 模式做：容器一个停靠点 + 方向键移动虚拟光标 + Enter 进入。
+      -->
+      <div
+        class="shelfbook-list"
+        role="listbox"
+        tabindex="0"
+        aria-label="切换书籍"
+        :aria-activedescendant="kbdIndex >= 0 ? 'shelf-opt-' + kbdIndex : null"
+        @keydown="onShelfKeydown"
+      >
         <div
           class="book-item"
-          v-for="book in shelfBooks"
-          :class="{ selected: isSelected(book) }"
+          v-for="(book, index) in shelfBooks"
+          :class="{ selected: isSelected(book), 'kbd-cursor': kbdIndex === index }"
           :key="book.bookUrl"
+          :id="'shelf-opt-' + index"
+          role="option"
+          :aria-selected="kbdIndex === index ? 'true' : 'false'"
           @click="changeBook(book)"
           ref="book"
         >
@@ -52,7 +70,11 @@ export default {
   name: "BookShelf",
   data() {
     return {
-      refreshLoading: false
+      refreshLoading: false,
+      /* 方向键虚拟光标。和 PopCatalog 一个思路：
+         当前正在读的那本（.selected）和方向键光标（.kbd-cursor）是两回事，
+         否则读屏和视觉都会混。 */
+      kbdIndex: -1
     };
   },
   props: ["visible"],
@@ -83,6 +105,41 @@ export default {
     }
   },
   methods: {
+    onShelfKeydown(e) {
+      const list = this.shelfBooks || [];
+      if (!list.length) return;
+      const key = e.key;
+      if (key !== "ArrowDown" && key !== "ArrowUp" && key !== "Home" && key !== "End" && key !== "Enter" && key !== " " && key !== "Spacebar") {
+        return;
+      }
+      e.preventDefault();
+      if (key === "Home") {
+        this.kbdIndex = 0;
+        this.scrollShelfCursorIntoView();
+        return;
+      }
+      if (key === "End") {
+        this.kbdIndex = list.length - 1;
+        this.scrollShelfCursorIntoView();
+        return;
+      }
+      if (key === "Enter" || key === " " || key === "Spacebar") {
+        if (this.kbdIndex >= 0 && this.kbdIndex < list.length) {
+          this.changeBook(list[this.kbdIndex]);
+        }
+        return;
+      }
+      const step = key === "ArrowDown" ? 1 : -1;
+      const next = this.kbdIndex < 0 ? (step > 0 ? 0 : list.length - 1) : this.kbdIndex + step;
+      this.kbdIndex = Math.max(0, Math.min(list.length - 1, next));
+      this.scrollShelfCursorIntoView();
+    },
+    scrollShelfCursorIntoView() {
+      this.$nextTick(() => {
+        const el = this.$el && this.$el.querySelector(".kbd-cursor");
+        if (el && el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
+      });
+    },
     isSelected(book) {
       return book.bookUrl == this.$store.getters.readingBook.bookUrl;
     },
@@ -302,5 +359,16 @@ export default {
       border-bottom: 1px solid var(--c-border-soft);
     }
   }
+}
+
+/* 方向键光标：和「正在读的那本」（.selected）用不同样式，否则两者会混 */
+.shelfbook-list:focus-visible {
+  outline: 2px solid var(--c-primary, #409eff);
+  outline-offset: -2px;
+}
+
+.shelfbook-list .book-item.kbd-cursor {
+  background: rgba(127, 127, 127, 0.18);
+  border-radius: 6px;
 }
 </style>
