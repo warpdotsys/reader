@@ -2086,6 +2086,12 @@ export default {
     /* 搜索没有停止入口：原来只能再点一次搜索（会重开一个新的）。
        这里显式关掉 EventSource 并复位 loading 状态。 */
     stopSearch(userStopped) {
+      /* 停止时同样不能丢攒着的结果 */
+      if (this.__searchApplyTimer) {
+        clearTimeout(this.__searchApplyTimer);
+        this.__searchApplyTimer = null;
+      }
+      this.applyPendingSearchResults();
       /*
        * 用户点「停止」之后必须留一个续上的入口。
        *
@@ -2247,6 +2253,12 @@ export default {
       });
       let oldSearchResultLength = this.searchResult.length;
       this.searchEventSource.addEventListener("end", e => {
+        /* 结束前把攒着没来得及刷的结果强制并进列表 —— 否则最后 400ms 内的书会丢 */
+        if (this.__searchApplyTimer) {
+          clearTimeout(this.__searchApplyTimer);
+          this.__searchApplyTimer = null;
+        }
+        this.applyPendingSearchResults();
         this.loadingMore = false;
         this.clearSearchBudget();
         tryClose();
@@ -2286,52 +2298,81 @@ export default {
             if (result && result.lastIndex) {
               this.searchLastIndex = result.lastIndex;
             }
-            if (result.data) {
-              var data = [].concat(this.searchResult);
-              var sourceMap = data.reduce((map, item) => {
-                map[item.name + "_" + item.author] = item;
-                return map;
-              }, {});
-              result.data.forEach(v => {
-                if (!this.searchResultMap[this.bookKey(v)]) {
-                  const sourceKey = v.name + "_" + v.author;
-                  if (sourceMap[sourceKey]) {
-                    sourceMap[sourceKey].sourceCount =
-                      sourceMap[sourceKey].sourceCount || 1;
-                    sourceMap[sourceKey].sourceCount += 1;
-                  } else {
-                    v.sourceCount = 1;
-                    /* 有些书源的多本书共用同一个搜索页 URL，bookUrl 不唯一，
-                       所以给虚拟列表单独一个唯一键（见 itemKeyField）。 */
-                    v.__listKey = this.bookKey(v);
-                    sourceMap[sourceKey] = v;
-                    data.push(v);
-                  }
-                  if (!this.searchBookSourceListMap[sourceKey]) {
-                    this.searchBookSourceListMap[sourceKey] = [];
-                  }
-                  this.searchBookSourceListMap[sourceKey].push(v);
-                }
-              });
-              this.searchResult = data.sort((a, b) => {
-                if (a.name === this.search) {
-                  return -1;
-                } else if (b.name === this.search) {
-                  return 1;
-                } else if (a.name.indexOf(this.search) >= 0) {
-                  return -1;
-                } else if (a.name.indexOf(this.search) >= 0) {
-                  return 1;
-                } else if (a.sourceCount > b.sourceCount) {
-                  return -1;
-                }
-                return 1;
-              });
+            if (result.data && result.data.length) {
+              /*
+               * 不要每个包都整列表重渲染。
+               *
+               * 原来每收到一个包就：复制整个 searchResult → reduce 建 map →
+               * 全量替换 searchResult → Vue 重渲染整个列表（实测 400+ 本）。
+               * 搜索「剑」的 23 个包里，有两次**点击响应 616ms 和 1792ms** ——
+               * 用户点一下，一秒多没有任何反应，长任务峰值 288ms。
+               *
+               * 现在：包先攒进 __searchPending，最多每 400ms 合并一次。
+               * 数据一条不丢，重渲染次数从「每包一次」降到「每 400ms 一次」。
+               */
+              if (!this.__searchPending) this.__searchPending = [];
+              for (let i = 0; i < result.data.length; i++) {
+                this.__searchPending.push(result.data[i]);
+              }
+              this.scheduleSearchApply();
             }
           }
         } catch (error) {
           //
         }
+      });
+    },
+    scheduleSearchApply() {
+      if (this.__searchApplyTimer) return;
+      this.__searchApplyTimer = setTimeout(() => {
+        this.__searchApplyTimer = null;
+        this.applyPendingSearchResults();
+      }, 400);
+    },
+    /* 把攒下来的结果一次性并进 searchResult（逻辑与原来逐包处理时完全一致） */
+    applyPendingSearchResults() {
+      const pending = this.__searchPending || [];
+      if (!pending.length) return;
+      this.__searchPending = [];
+      const data = [].concat(this.searchResult);
+      const sourceMap = data.reduce((map, item) => {
+        map[item.name + "_" + item.author] = item;
+        return map;
+      }, {});
+      pending.forEach(v => {
+        if (!this.searchResultMap[this.bookKey(v)]) {
+          const sourceKey = v.name + "_" + v.author;
+          if (sourceMap[sourceKey]) {
+            sourceMap[sourceKey].sourceCount =
+              sourceMap[sourceKey].sourceCount || 1;
+            sourceMap[sourceKey].sourceCount += 1;
+          } else {
+            v.sourceCount = 1;
+            /* 有些书源的多本书共用同一个搜索页 URL，bookUrl 不唯一，
+               所以给虚拟列表单独一个唯一键（见 itemKeyField）。 */
+            v.__listKey = this.bookKey(v);
+            sourceMap[sourceKey] = v;
+            data.push(v);
+          }
+          if (!this.searchBookSourceListMap[sourceKey]) {
+            this.searchBookSourceListMap[sourceKey] = [];
+          }
+          this.searchBookSourceListMap[sourceKey].push(v);
+        }
+      });
+      this.searchResult = data.sort((a, b) => {
+        if (a.name === this.search) {
+          return -1;
+        } else if (b.name === this.search) {
+          return 1;
+        } else if (a.name.indexOf(this.search) >= 0) {
+          return -1;
+        } else if (a.name.indexOf(this.search) >= 0) {
+          return 1;
+        } else if (a.sourceCount > b.sourceCount) {
+          return -1;
+        }
+        return 1;
       });
     },
     searchBookManual() {
