@@ -92,10 +92,20 @@
                   <VirtualSelect v-if="shelfConfig.virtualOptimize === 'yes'" :data-list="bookSourceList" v-model="searchConfig.bookSourceUrl" />
                   <el-select v-else size="small" v-model="searchConfig.bookSourceUrl" class="row-select" filterable placeholder="请选择"><el-option v-for="(item, index) in bookSourceList" :key="'sc-' + index" :label="item.bookSourceName" :value="item.bookSourceUrl"></el-option></el-select>
                 </div>
-                <button class="row row-act" type="button" v-show="searchConfig.searchType === 'single'" @click="searchBookManual">
+                <button
+                  class="row row-act"
+                  type="button"
+                  role="switch"
+                  :aria-checked="searchConfig.exactMatch ? 'true' : 'false'"
+                  v-show="searchConfig.searchType === 'single'"
+                  @click="toggleExactMatch"
+                >
                   <span class="row-ic"><i class="el-icon-aim"></i></span>
-                  <span class="row-main"><span class="row-title">精确搜书</span><span class="row-desc">只在这个书源里按书名精确匹配</span></span>
-                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
+                  <span class="row-main">
+                    <span class="row-title">只留书名完全一致的</span>
+                    <span class="row-desc">{{ searchConfig.exactMatch ? "已开启：结果里只保留书名与输入完全一致的" : "关闭时：书名里带这些字的都列出来" }}</span>
+                  </span>
+                  <span class="row-go row-switch" :class="{ on: searchConfig.exactMatch }"><i></i></span>
                 </button>
                 <button class="row row-act" type="button" v-show="searchConfig.searchType === 'single'" @click="saveBookManual">
                   <span class="row-ic"><i class="el-icon-plus"></i></span>
@@ -2054,7 +2064,25 @@ export default {
             //
             let resultList = [];
             if (this.searchConfig.searchType === "single") {
-              resultList = res.data.data;
+              resultList = res.data.data || [];
+              /*
+               * 「只留书名完全一致的」开关（单源模式）。
+               * 一条都不完全一致时**不要留空** —— 那会让用户以为这个源没有这本书。
+               * 回退到完整结果并说明原因。
+               */
+              if (this.searchConfig.exactMatch) {
+                const key = (this.search || "").trim();
+                const onlyExact = resultList.filter(
+                  v => (v.name || "").trim() === key
+                );
+                if (onlyExact.length) {
+                  resultList = onlyExact;
+                } else if (resultList.length) {
+                  this.$message.warning(
+                    "这个书源里没有书名完全一致的，下面是包含「" + key + "」的结果"
+                  );
+                }
+              }
             } else {
               this.searchLastIndex = res.data.data.lastIndex;
               resultList = res.data.data.list;
@@ -2395,98 +2423,25 @@ export default {
         return 1;
       });
     },
-    searchBookManual() {
-      /*
-       * 按钮上写的是「精确搜书 —— 只在这个书源里按书名精确匹配」，
-       * 但原来弹的是「请输入书籍链接」，还强制 http(s) 格式。
-       *
-       * 而下面紧挨着就有一个「手动加书 —— 自己填书名和目录地址」。
-       * 两个入口干同一件事，上面那个的文案完全是骗人的。
-       *
-       * 改成真的按书名搜：在这个书源里搜一遍，再把书名完全一致的挑出来。
-       */
-      if (!this.searchConfig.bookSourceUrl) {
-        this.$message.error("请先选择一个书源");
-        return;
+    /*
+     * 单源模式下「只留书名完全一致的」开关。
+     *
+     * 原来这里是个「精确搜书」按钮，点开弹窗让你**再输一遍书名** ——
+     * 而上面那个大搜索框回车就是在这个书源里按书名搜。两个入口完全重复。
+     * 现在它只是搜索框旁边的开关，作用于同一个输入框。
+     */
+    toggleExactMatch() {
+      const next = !this.searchConfig.exactMatch;
+      this.$store.commit("setSearchConfig", {
+        ...this.$store.state.searchConfig,
+        exactMatch: next
+      });
+      this.$message.success(
+        next ? "已开启精确匹配：只保留书名完全一致的" : "已关闭精确匹配"
+      );
+      if (this.isSearchResult && this.search.trim()) {
+        this.searchBook(1);
       }
-      this.$prompt("在这个书源里按书名精确匹配，输入书名：", "精确搜书", {
-        confirmButtonText: "搜索",
-        cancelButtonText: "取消",
-        inputValue: this.search,
-        inputValidator: v => !!(v && String(v).trim()) || "书名不能为空"
-      })
-        .then(({ value }) => {
-          const key = String(value).trim();
-          this.search = key;
-          this.searchConfig.searchType = "single";
-          this.searchBookExact(key);
-        })
-        .catch(() => {});
-    },
-    searchBookExact(key) {
-      this.isSearchResult = true;
-      this.isExploreResult = false;
-      this.navSection = "shelf";
-      this.searchResult = [];
-      this.loadingMore = true;
-      Axios.post(
-        this.api + "/searchBook",
-        {
-          key: key,
-          bookSourceUrl: this.searchConfig.bookSourceUrl,
-          page: 1
-        },
-        { timeout: 30000 }
-      ).then(
-        res => {
-          this.loadingMore = false;
-          if (!res.data.isSuccess) {
-            return;
-          }
-          const list = res.data.data || [];
-          const exact = list.filter(v => (v.name || "").trim() === key);
-          if (exact.length) {
-            this.searchResult = exact;
-          } else if (list.length) {
-            this.searchResult = list;
-            this.$message.warning(
-              "没有书名完全一致的，下面是包含「" + key + "」的结果"
-            );
-          } else {
-            this.$message.error("这个书源里没有搜到「" + key + "」");
-          }
-        },
-        error => {
-          this.loadingMore = false;
-          this.$retryableError("精确搜书失败", error, () =>
-            this.searchBookExact(key)
-          );
-        }
-      );
-    },
-    searchBookDirectly(url) {
-      this.isSearchResult = true;
-      this.isExploreResult = false;
-      this.loadingMore = true;
-      Axios.post(
-        this.api + "/getBookInfo",
-        { url, bookSourceUrl: this.searchConfig.bookSourceUrl },
-        { timeout: 30000 }
-      ).then(
-        res => {
-          this.loadingMore = false;
-          if (res.data.isSuccess) {
-            if (res.data.data && res.data.data.name && res.data.data.author) {
-              this.searchResult = [res.data.data];
-            } else {
-              this.$message.error("没有搜索到书籍");
-            }
-          }
-        },
-        error => {
-          this.$message.error("搜索书籍失败 " + errText(error));
-        }
-      );
     },
     saveBookManual() {
       const book = {
@@ -5066,6 +5021,38 @@ export default {
    下面「导入书源」起又都有分割线 —— 视觉上就是中间那条线凭空消失了。 */
 .el-popover__reference-wrapper > .row:first-child {
   border-top: 1px solid var(--c-border-soft);
+}
+
+/* 「只留书名完全一致的」开关：原来那行是弹窗入口（右边一个箭头），
+   现在是个开关，画一个 iOS 风格的槽 + 圆点，状态一眼可见。 */
+.row-switch {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--c-bg-subtle, rgba(127, 127, 127, 0.24));
+  position: relative;
+  transition: background 0.15s ease;
+}
+
+.row-switch > i {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s ease;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+}
+
+.row-switch.on {
+  background: var(--c-primary);
+}
+
+.row-switch.on > i {
+  transform: translateX(16px);
 }
 
 .row-act {

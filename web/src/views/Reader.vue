@@ -83,16 +83,33 @@
         :visible-arrow="false"
         popper-class="popper-component rmenu-popover"
       >
-        <div class="rmenu">
-          <button class="rmenu-item" type="button" @click="showReadingBookInfo">书籍信息</button>
-          <button class="rmenu-item" type="button" @click="toggleEditContent">编辑正文</button>
-          <button class="rmenu-item" type="button" @click="readOriginal">查看原文</button>
-          <button class="rmenu-item" type="button" @click="refreshContent">刷新正文</button>
-          <button class="rmenu-item" type="button" @click="toggleAutoReading()">自动阅读</button>
-          <button class="rmenu-item" type="button" @click="showCacheContent">缓存章节</button>
-          <button class="rmenu-item" type="button" @click="toTop(0)">跳到顶部</button>
-          <button class="rmenu-item" type="button" @click="toBottom(0)">跳到底部</button>
-          <button class="rmenu-item" type="button" @click="showToolBar = !showToolBar">隐藏工具栏</button>
+        <div class="rmenu" role="menu" aria-label="更多操作">
+          <!--
+            原来是 9 个按钮平铺、一条分隔都没有。四类完全不同的操作
+            （这本书 / 阅读模式 / 位置 / 工具栏）混成一列，找东西全靠读一遍。
+            按类别加分隔线，并给「自动阅读」加上当前状态。
+          -->
+          <button class="rmenu-item" type="button" role="menuitem" @click="showReadingBookInfo">书籍信息</button>
+          <button class="rmenu-item" type="button" role="menuitem" @click="toggleEditContent">编辑正文</button>
+          <button class="rmenu-item" type="button" role="menuitem" @click="readOriginal">查看原文</button>
+          <button class="rmenu-item" type="button" role="menuitem" @click="refreshContent">刷新正文</button>
+
+          <div class="rmenu-sep" role="separator"></div>
+
+          <button class="rmenu-item" type="button" role="menuitem" :aria-pressed="autoReading ? 'true' : 'false'" @click="toggleAutoReading()">
+            <span>自动阅读</span>
+            <span class="rmenu-state" :class="{ on: autoReading }">{{ autoReading ? "开" : "关" }}</span>
+          </button>
+          <button class="rmenu-item" type="button" role="menuitem" @click="showCacheContent">缓存章节</button>
+
+          <div class="rmenu-sep" role="separator"></div>
+
+          <button class="rmenu-item" type="button" role="menuitem" @click="toTop(0)">跳到顶部</button>
+          <button class="rmenu-item" type="button" role="menuitem" @click="toBottom(0)">跳到底部</button>
+
+          <div class="rmenu-sep" role="separator"></div>
+
+          <button class="rmenu-item" type="button" role="menuitem" @click="showToolBar = !showToolBar">隐藏工具栏</button>
         </div>
         <button class="rbar-btn" type="button" slot="reference"
           title="更多" aria-label="更多">
@@ -5562,10 +5579,34 @@ export default {
   gap: 1px;
 }
 
+/* 分组分隔线：9 项平铺时一条线都没有，四类操作混在一起找不着 */
+.rmenu-sep {
+  height: 1px;
+  margin: 5px 6px;
+  background: var(--c-border-soft);
+}
+
+/* 「自动阅读」右边显示开/关，不用点进去才知道当前状态 */
+.rmenu-state {
+  margin-left: auto;
+  font-size: 11.5px;
+  padding: 0 6px;
+  border-radius: 999px;
+  color: var(--c-text-tertiary);
+  background: var(--c-bg-subtle, rgba(127, 127, 127, 0.14));
+}
+.rmenu-state.on {
+  color: var(--c-primary);
+  background: var(--c-primary-soft, rgba(216, 62, 62, 0.16));
+}
+
 .rmenu-item {
   appearance: none;
   border: 0;
   background: transparent;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   text-align: left;
   font: inherit;
   font-size: 12.5px;
