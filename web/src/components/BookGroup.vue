@@ -247,7 +247,25 @@ export default {
       }).then(
         res => {
           if (res.data.isSuccess) {
-            this.$message.success("删除分组成功");
+            /*
+             * 删掉的分组如果正是书架当前的筛选条件，必须退回到「全部」。
+             *
+             * 否则 showBookGroup 还指着那个已经不存在的 groupId：
+             * 分组 tab 没了、书架按一个空组过滤 —— 用户看到的是**一本都没有**，
+             * 而且没有任何提示，只会以为书被删了。这和「删书源后单一书源搜索
+             * 静默 0 条」「删朗读接口后每次打开都报错」是同一类问题：
+             * 配置里留着一个已经不存在的东西。
+             */
+            const shelfConfig = this.$store.state.shelfConfig || {};
+            if (String(shelfConfig.showBookGroup) === String(row.groupId)) {
+              this.$store.commit("setShelfConfig", {
+                ...shelfConfig,
+                showBookGroup: -1
+              });
+              this.$message.info("当前筛选的分组已被删除，已切回「全部」");
+            } else {
+              this.$message.success("删除分组成功");
+            }
             this.loadBookGroup(true);
           }
         },
