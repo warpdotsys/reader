@@ -177,24 +177,42 @@ export default {
     },
     noop() {},
     showRssArticle() {},
+    /*
+     * 打开一篇 RSS 文章。
+     *
+     * 原来是无条件把接口返回的内容盖到 article.content 上：
+     *     content: res.data.data
+     * 而 `getRssContent`（按规则回源抓正文）在很多源上返回 **ok=true 但空字符串**
+     * —— 实测阮一峰那篇 Atom：接口 0 字，可 feed 自己带的 content 有 14212 字。
+     * 结果就是：feed 里明明有全文，点开弹窗**一片空白**。
+     *
+     * 现在的规则：
+     *   - 先把 feed 自带的内容打开（不等待网络），保证点开就有东西
+     *   - 再去抓一次原网页；**抓到了非空内容**才替换，抓到空就保留 feed 的
+     *   - 抓失败不弹错（feed 内容已经在显示），只在控制台留一条
+     */
     getRssArticleContent(article) {
+      const hasFeedContent = !!(article.content && String(article.content).trim().length > 0);
+      // 先打开：有 feed 内容就直接显示，别让用户对着空白等
+      eventBus.$emit("showRssArticleDialog", { ...article });
+      if (hasFeedContent) {
+        // feed 已有全文，不必再抓
+        return;
+      }
       Axios.post(this.api + "/getRssContent", {
         sourceUrl: this.rssSource.sourceUrl,
         link: article.link,
         origin: article.origin
       }).then(
         res => {
-          if (res.data.isSuccess) {
-            eventBus.$emit("showRssArticleDialog", {
-              ...article,
-              content: res.data.data
-            });
+          const fetched = res.data && res.data.isSuccess ? res.data.data : "";
+          const text = typeof fetched === "string" ? fetched : (fetched && fetched.content) || "";
+          if (String(text).trim().length > 0) {
+            eventBus.$emit("showRssArticleDialog", { ...article, content: text });
           }
         },
         error => {
-          this.$message.error(
-            "加载RSS文章内容失败 " + errText(error)
-          );
+          console.warn("[RSS] 抓原网页正文失败，沿用 feed 内容：", errText(error));
         }
       );
     }
