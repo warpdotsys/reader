@@ -895,7 +895,12 @@ const BookList = {
           <div class="name" slot="reference" :class="showBookEditButton ? 'edit' : ''"> {{ book.name }} </div>
           <div class="sub">
             <div class="author"> {{ book.author || "" }} </div>
-            <div class="dot" v-if="book.totalChapterNum">•</div>
+            <!--
+              分隔点必须**两头都有内容**才显示。
+              原来只判 totalChapterNum，于是没有作者的书渲染成「• 共5章」——
+              点前面空着。实测 9 本里有 3 本是这个情况（山村少年 / 山林野汉 / 乡村 河边 少年）。
+            -->
+            <div class="dot" v-if="book.totalChapterNum && (book.author || '').trim()">•</div>
             <div class="size" v-if="book.totalChapterNum"> 共{{ book.totalChapterNum }}章 </div>
           </div>
           <div class="dur-chapter" v-if="!isSearchResult && book.durChapterTitle"> 已读：{{ book.durChapterTitle }} </div>
@@ -1091,7 +1096,7 @@ const BookVirtualList = {
             <div class="name" slot="reference" :class="showBookEditButton ? 'edit' : ''"> {{ itemData.name }} </div>
             <div class="sub">
               <div class="author"> {{ itemData.author || "" }} </div>
-              <div class="dot" v-if="itemData.totalChapterNum">•</div>
+              <div class="dot" v-if="itemData.totalChapterNum && (itemData.author || '').trim()">•</div>
               <div class="size" v-if="itemData.totalChapterNum"> 共{{ itemData.totalChapterNum }}章 </div>
             </div>
             <div class="dur-chapter" v-if="!isSearchResult && itemData.durChapterTitle"> 已读：{{ itemData.durChapterTitle }} </div>
@@ -6738,7 +6743,16 @@ body.mini-interface .tbi:active {
   box-sizing: border-box;
   border-radius: var(--radius-pill) !important;
   border: 1px solid var(--c-border-soft) !important;
-  background-color: var(--c-surface-hover);
+  /*
+   * **静息态原来也是 --c-surface-hover，和 hover 一模一样。**
+   *
+   * 结果是这四个按钮永远处在「悬停」外观上 —— 截图里就是四个实心灰块，
+   * 视觉重量仅次于书名，把「书架」这个页面标题压住了。
+   *
+   * 「书海 / RSS / 刷新 / 编辑」四个同等重量的**次要操作**，
+   * 不该用主按钮的填充样式。改成描边态，悬停才填充 —— 这是次要按钮的常规做法。
+   */
+  background-color: transparent;
   font-size: 12px;
   line-height: 1;
   font-weight: 500;
