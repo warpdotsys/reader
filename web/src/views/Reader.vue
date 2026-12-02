@@ -6402,7 +6402,16 @@ export default {
 }
 
 .chapter-wrapper.rd-chrome-light .rbar-chap {
-  color: #767676;
+  /*
+   * 原来是 #767676，压在顶栏实底 rgb(253,252,250) 上只有 **4.37**，
+   * 而这行是 11px 正文级字号，按 WCAG 要 4.5 —— 差一点点，实测报 4.43。
+   *
+   * 换成日间主题 --c-text-tertiary 的值 #6a6e74，实测 **4.94**。
+   * 用字面量而不是 var()：这条规则挂在 .rd-chrome-light 下，
+   * 而 .rd-chrome-light 和 body.night-theme 是两个独立维度，
+   * 写 var() 会在「浅色顶栏 + 夜间主题」这种组合里取到夜间的值。
+   */
+  color: #6a6e74;
 }
 
 /* 白天：顶栏用白色 scrim 渐隐到透明，别取主题色
