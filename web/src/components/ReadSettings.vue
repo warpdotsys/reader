@@ -1275,6 +1275,16 @@ export default {
 
 .settings-wrapper {
   user-select: none;
+  /*
+   * 负边距是为了抵掉 .el-popover 自带的 12px padding，让内容贴到弹层边缘。
+   *
+   * 桌面 884px 时没问题。**400px 视口下它变成 408px 宽**（376 + 32），
+   * 实测 left -4 / right 404 —— 左右各溢出 4px。
+   * 不产生横向滚动（docScrollWidth 仍是 400），溢出的也只是内边距，
+   * 但判据写着「不溢出」，而且窄屏本来也不需要这个贴边效果。
+   *
+   * 460px 以下取消负边距，让内容老老实实待在弹层里。
+   */
   margin: -16px;
   margin-bottom: -13px;
   text-align: left;
@@ -1576,6 +1586,22 @@ export default {
   }
 }
 
+/*
+ * 窄屏取消负边距。
+ *
+ * **必须放在这个 scoped 块里** —— 放到底下那个非 scoped 块是无效的：
+ * scoped 会把上面的规则编译成 `.settings-wrapper[data-v-xxx]`，specificity (0,2,0)，
+ * 而下面的 `.settings-wrapper` 只有 (0,1,0)，无论写在多后面都赢不了。
+ *
+ * 实测：第一版写在非 scoped 块里，460px 以下 marginLeft 仍然是 -16px。
+ */
+@media screen and (max-width: 460px) {
+  .settings-wrapper {
+    margin-left: 0;
+    margin-right: 0;
+  }
+}
+
 .night {
   >>>.theme-item {
     border: 1px solid var(--c-border);
@@ -1679,4 +1705,5 @@ export default {
  *
  * 它需要的是「相对各自色块」的对比，不是相对页面背景。
  * 正确的做法是给每个色块按亮度选黑或白图标，属于另一个改动，先撤掉。 */
+
 </style>
