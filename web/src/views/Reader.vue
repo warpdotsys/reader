@@ -4932,7 +4932,10 @@ export default {
         &::before {
           content: "";
           position: absolute;
-          inset: 4px;
+          top: 4px;
+          right: 4px;
+          bottom: 4px;
+          left: 4px;
           border-radius: var(--radius-md);
           background: var(--c-primary-weak);
           opacity: 0;
