@@ -91,13 +91,23 @@
                       等于把一个旋钮丢给用户自己猜，这正是判据里
                       「不接受转嫁成本」那条点名的做法。
 
-                      实测（240 次连续全源搜索、3 客户端并发）：
-                      默认 24 时后端 CPU 峰值 4.4 核、内存峰值 396MiB 后回落，
-                      其他接口全程 52–146ms，**没有退化**。
+                      **数字一直写的是「默认 24」，而 plugins/config.js 里的
+                      默认值是 64。** 文案和注释都是 stale 的。
 
-                      所以这里要说的不是「调小一点」，而是「默认就行」。
+                      实测（plugins/config.js 里记的那轮）：
+                        并发 8  → 57 秒
+                        并发 24 → 70 秒（样本波动）
+                        **并发 64 → 35 秒**  ← 现在就是这个
+                        再往上 128/200 线程占用过高，反而会把后端 API 拖死
+
+                      240 次连续全源搜索、3 客户端并发实测：后端 CPU 峰值 4.4 核、
+                      内存峰值 396MiB 后回落，其他接口全程 52–146ms，没有退化。
+
+                      所以这里要说的不是「调小一点」，而是「默认就是最快的」。
                     -->
-                    <span class="row-desc">同时向几个书源发请求。默认 24 就够用，不用动它</span>
+                    <span class="row-desc"
+                      >同时向几个书源发请求。默认 64 是实测最快的，不用动它</span
+                    >
                   </span>
                   <el-select size="small" v-model="searchConfig.concurrentCount" class="row-select" filterable aria-label="并发线程数" placeholder="请选择"><el-option v-for="(item, index) in concurrentList" :key="'cc-' + index" :label="item + ' 线程'" :value="item"></el-option></el-select>
                 </div>
@@ -1842,7 +1852,13 @@ export default {
        * 这个值可能来自旧版本或导入的配置，不能假定它一定在数组里。
        * 改成 computed：当前值不在列表里就补进去。
        */
-      concurrentListBase: [1, 2, 4, 8, 12, 18, 24, 30, 36, 42, 48, 54, 60],
+      /*
+     * 补上 64：那是 plugins/config.js 里的默认值，也是实测最快的档。
+     * 原来列表最大只到 60 —— 用户把并发改成 30 之后，**根本选不回 64**。
+     * （concurrentList 这个 computed 会把当前值补进去，所以默认值原本能显示，
+     *   但一旦改走就回不去了。）
+     */
+    concurrentListBase: [1, 2, 4, 8, 12, 18, 24, 30, 36, 42, 48, 54, 60, 64],
       localCacheStats: {
         total: "0 Bytes",
         bookSourceList: "0 Bytes",
