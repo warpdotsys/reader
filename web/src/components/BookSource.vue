@@ -490,7 +490,8 @@ export default {
           if (e.data) {
             const result = JSON.parse(e.data);
             if (result && result.errorMsg) {
-              this.$message.error(result.errorMsg);
+              /* 同上：这条 SSE 是「检测书源」，消息里要说出来 */
+              this.$message.error("检测书源失败 —— " + result.errorMsg);
             }
           }
         } catch (error) {

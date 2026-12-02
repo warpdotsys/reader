@@ -165,7 +165,8 @@ export default {
           if (event.data) {
             const data = JSON.parse(event.data);
             if (data && data.errorMsg) {
-              this.$message.error(data.errorMsg);
+              /* 判据「失败」：说清是哪个操作失败了，光有一段后端消息不够 */
+              this.$message.error("上传封面失败 —— " + data.errorMsg);
             }
           }
         } catch (error) {

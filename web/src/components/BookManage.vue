@@ -646,7 +646,8 @@ export default {
             if (e.data) {
               const result = JSON.parse(e.data);
               if (result && result.errorMsg) {
-                self.$message.error(result.errorMsg);
+                /* 同上：这条 SSE 是「缓存章节」，消息里要说出来 */
+                self.$message.error("缓存章节失败 —— " + result.errorMsg);
                 reject(result.errorMsg);
               }
             }
