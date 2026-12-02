@@ -1899,6 +1899,8 @@ export default {
       manageSourceSelection: [],
       isShowFailureBookSource: false,
       checkBookSourceTip: "",
+      /* 检测书源开始时间，用来算剩余时间 */
+      checkBookSourceStartAt: 0,
       isCheckingBookSource: false,
       showNavigation: false,
       navSection: "shelf",
@@ -3281,6 +3283,36 @@ export default {
         }
       );
     },
+    /**
+     * 「检测书源」还要多久。
+     *
+     * 和缓存的 cacheEta 同一套算法：已完成 ÷ 已用秒数 = 速率，再推剩余。
+     *
+     * **守门比分母要紧。**
+     * 第一版只要求「完成 ≥ 5 个、开始 ≥ 3 秒」，实测一组数据就露馅了：
+     *
+     *     60 秒完成 5 / 2885 个  →  约剩 **576 分钟**（9.6 小时）
+     *
+     * 前 5 个样本的速率毫无代表性，**报一个 9.6 小时的数字比不报更糟。**
+     *
+     * 现在三条同时满足才给数字：
+     *   - 已完成 **≥ 30 个**（2885 个里占 1%，样本够了）
+     *   - 已用 **≥ 15 秒**
+     *   - 推算结果 **≤ 2 小时**（超过就说明速率还不可信，别报）
+     */
+    checkBookSourceEta(done, total) {
+      const startAt = this.checkBookSourceStartAt;
+      if (!startAt || done < 30 || total <= done) return null;
+      const elapsed = (Date.now() - startAt) / 1000;
+      if (elapsed < 15) return null;
+      const rate = done / elapsed;
+      if (!(rate > 0)) return null;
+      const remain = Math.round((total - done) / rate);
+      if (!isFinite(remain) || remain <= 0) return null;
+      if (remain > 7200) return null;
+      if (remain >= 90) return Math.round(remain / 60) + " 分钟";
+      return remain + " 秒";
+    },
     async checkBookSource() {
       if (this.isCheckingBookSource) {
         const cancel = await this.$confirm(
@@ -3312,6 +3344,7 @@ export default {
               total +
               " 个。已经在跑的请求会在几秒内自然结束，不用等它"
           );
+          this.checkBookSourceTip = "";
         }
         return;
       }
@@ -3320,14 +3353,26 @@ export default {
         return;
       }
       this.isCheckingBookSource = true;
+      /* 记开始时间，用来算「约剩多少」（和缓存那边同一套做法） */
+      this.checkBookSourceStartAt = Date.now();
       this.$store.commit("setFailureIncludeTimeout", true);
       this.bookSourceChecker = LimitResquest(
         this.checkBookSourceConfig.concurrent,
         handler => {
-          this.checkBookSourceTip =
-            handler.requestCount + "/" + this.bookSourceList.length;
+          /*
+           * 判据「等待」：能看见进度、能估出还要多久。
+           *
+           * 「N/M」原来就有了（按钮文字是「正在检测书源 12/2885」），
+           * 缺的是剩余时间；另外**跑完之后这串数字会一直留在按钮上**，
+           * 从「正在检测 2885/2885」变回一个静态的「检测书源 2885/2885」。
+           */
+          const done = handler.requestCount;
+          const total = this.bookSourceList.length;
+          const eta = this.checkBookSourceEta(done, total);
+          this.checkBookSourceTip = done + "/" + total + (eta ? " · 约剩 " + eta : "");
           if (handler.isEnd()) {
             this.isCheckingBookSource = false;
+            this.checkBookSourceTip = "";
             this.$store.commit("setFailureIncludeTimeout", false);
           }
         }
