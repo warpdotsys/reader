@@ -72,6 +72,27 @@
 
         同样按 listbox 做，不给每一条加 tabindex。
       -->
+      <!--
+        **aria-selected 原来绑的是 `kbdIndex === index` —— 语义错了。**
+
+        listbox 里两件事要分开：
+          aria-selected          这个选项**被选中了吗**（业务状态）
+          aria-activedescendant  键盘光标**现在在哪一项**（导航状态）
+
+        原来 aria-selected 跟的是光标：用户没按方向键时，
+        正在使用的那一个源 aria-selected 也是 "false"。
+
+        实测（换源浮窗，14 个候选）：
+            source-opt-1  class="source-item selected"   ← 视觉：正在用
+                          aria-selected="false"          ← 读屏：未选中
+            selectedCount  0                             ← 一个都没标
+
+        现在改成跟 isSelected(searchBook)，和视觉上的 .selected 一致。
+
+        教训：注释写在标签的属性区里会被 Vue 编译器当成表达式解析 ——
+        实测报 `Property or method "searchBook" is not defined`，
+        整个 .source-list 渲染失败。注释必须写在标签外面。
+      -->
       <div
         class="source-list"
         role="listbox"
@@ -87,7 +108,7 @@
           :key="index"
           :id="'source-opt-' + index"
           role="option"
-          :aria-selected="kbdIndex === index ? 'true' : 'false'"
+          :aria-selected="isSelected(searchBook) ? 'true' : 'false'"
           @click="changeBookSource(searchBook)"
           ref="source"
         >
