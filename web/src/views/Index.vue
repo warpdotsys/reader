@@ -582,9 +582,17 @@
           -->
           <el-table-column label="书架书籍" width="104" align="center">
             <template slot-scope="scope">
+              <!--
+                **默认 hover 在触摸设备上等于不存在。**
+                这一格只显示「N 本」，完整书名全在 tooltip 里 ——
+                墨水屏上没有鼠标悬停，用户永远看不到是哪几本书。
+                （项目里 6 个 el-dropdown 和 7 个 el-popover 都已经按
+                touchable 切了 trigger，只有这一个 tooltip 漏了。）
+              -->
               <el-tooltip
                 v-if="sourceBookNames(scope.row).length"
                 placement="top"
+                :trigger="$store.state.touchable ? 'click' : 'hover'"
                 :open-delay="150"
               >
                 <div slot="content" class="source-book-tip">{{ sourceBookNames(scope.row).join("、") }}</div>
