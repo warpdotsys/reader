@@ -183,7 +183,8 @@ export const networkFirstRequest = async function(requestFunc, cacheKey) {
       .getItem(cacheKey)
       .then(cacheResponse => {
         if (cacheResponse) {
-          return { data: cacheResponse };
+          /* __fromCache 让调用方知道「这是旧数据，不是这次请求的结果」 */
+          return { data: cacheResponse, __fromCache: true };
         }
         /*
          * 网络挂了、本地也没缓存 —— 必须把**原始的网络错误**抛出去。
@@ -201,12 +202,13 @@ export const networkFirstRequest = async function(requestFunc, cacheKey) {
         // 兼容旧逻辑
         const cacheResponse = getCache(cacheKey);
         if (cacheResponse) {
-          return { data: cacheResponse };
+          return { data: cacheResponse, __fromCache: true };
         }
         throw networkError || err;
       });
   });
-  if (res.data && res.data.isSuccess) {
+  if (res.data && res.data.isSuccess && !res.__fromCache) {
+    /* 回退到缓存的响应不写回缓存 —— 它不是这次网络请求的结果 */
     // 使用新的异步存储
     window.$cacheStorage.setItem(cacheKey, res.data).catch(() => {});
   }

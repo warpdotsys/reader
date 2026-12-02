@@ -1263,9 +1263,42 @@ export default {
         "getBookshelf@" + this.currentUserName
       )
         .then(response => {
-          this.$store.commit("setConnected", true);
+          /*
+           * **回退到缓存时不能标「已连接」。**
+           *
+           * networkFirstRequest 在网络失败时会返回缓存，并带上 __fromCache。
+           * 原来这里无条件 setConnected(true)，于是后端停了、界面照样说连上了，
+           * 而 .catch() 永远不触发 —— 用户点「刷新」，6 秒内一个提示都没有。
+           *
+           * 实测（backend 停掉、点刷新）：
+           *     每 250ms 采样 24 次   提示 **[]**
+           *     connected            **true**
+           */
+          if (!response.__fromCache) {
+            this.$store.commit("setConnected", true);
+          }
           if (response.data.isSuccess) {
             this.$store.commit("setShelfBooks", response.data.data);
+          }
+          /*
+           * 用户明确点了「刷新」，却只拿到缓存 —— 这是失败，要说出来。
+           * 「失败」判据要求回答三件事：什么失败了、能不能重试、入口在哪。
+           */
+          if (refresh && response.__fromCache) {
+            /*
+             * 第二个参数传**字符串**就直接当原因用；传 Error 会走 errText()。
+             *
+             * 第一版我传的是 new Error("network unreachable")，
+             * 结果通知里出现了一句英文「network unreachable」——
+             * 中文界面里漏出内部英文串。
+             */
+            this.$retryableError(
+              "刷新书籍信息失败",
+              "后端没有响应，现在显示的是上次缓存的数据",
+              () => {
+                this.loadBookShelf(true).catch(() => {});
+              }
+            );
           }
         })
         .catch(error => {
