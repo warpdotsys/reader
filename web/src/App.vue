@@ -1803,7 +1803,12 @@ export default {
  */
 .el-table__body-wrapper {
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+  /*
+   * 用 token 而不是写死 rgba(255,255,255,…)：白色 thumb 在浅色主题的
+   * 白底上完全看不见 —— 写死颜色等于只修了夜间那一半。
+   * --c-text-tertiary 在深浅两个主题下都是「比正文淡、但仍可见」的一档。
+   */
+  scrollbar-color: var(--c-text-tertiary) transparent;
 }
 
 .el-table__body-wrapper::-webkit-scrollbar {
@@ -1813,15 +1818,54 @@ export default {
 }
 
 .el-table__body-wrapper::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.28);
+  background: var(--c-text-tertiary);
   border-radius: 4px;
 }
 
 .el-table__body-wrapper::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.45);
+  background: var(--c-text-secondary);
 }
 
 .el-table__body-wrapper::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/*
+ * ===== 三个浮窗的滚动容器同样要显出来 =====
+ *
+ * 「切换书籍」「目录」「换源」用的都是 `.data-wrapper`：
+ *
+ *   实测「切换书籍」：
+ *     .shelfbook-list   168 个 option，自身 12473px 高（不裁）
+ *     .data-wrapper     clientH **300** / scrollH **12473** → 12173px 在下面
+ *                       overflow-y: auto，**gutter 0**（滚动条被藏）
+ *
+ * 用户打开「切换书籍」只看到 4 本，不知道下面还有 164 本。
+ * 和表格那个是同一个病 —— 全局隐藏滚动条误伤了所有 `overflow: auto` 的容器。
+ *
+ * 目录和换源共用同一个 `.data-wrapper`，所以一条规则修三个浮窗。
+ */
+.data-wrapper {
+  scrollbar-width: thin;
+  scrollbar-color: var(--c-text-tertiary) transparent;
+}
+
+.data-wrapper::-webkit-scrollbar {
+  display: block !important;
+  width: 6px !important;
+  height: 6px !important;
+}
+
+.data-wrapper::-webkit-scrollbar-thumb {
+  background: var(--c-text-tertiary);
+  border-radius: 3px;
+}
+
+.data-wrapper::-webkit-scrollbar-thumb:hover {
+  background: var(--c-text-secondary);
+}
+
+.data-wrapper::-webkit-scrollbar-track {
   background: transparent;
 }
 
