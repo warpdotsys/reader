@@ -94,7 +94,7 @@
         ></el-table-column>
         <el-table-column align="right" width="140px">
           <template slot="header">
-            <el-input v-model="keyword" size="mini" placeholder="搜索本页" />
+            <el-input v-model="keyword" size="mini" placeholder="搜索本页" :aria-label="'搜索本页文件'" />
           </template>
           <template slot-scope="scope">
             <el-dropdown

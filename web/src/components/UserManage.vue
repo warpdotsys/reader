@@ -18,7 +18,7 @@
           class="search-input"
           size="mini"
           placeholder="输入关键字搜索"
-          v-model="search"
+          v-model="search" :aria-label="'按用户名筛选用户'"
         ></el-input>
       </span>
     </div>

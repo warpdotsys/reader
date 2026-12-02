@@ -18,7 +18,7 @@
           v-model="search"
           size="mini"
           placeholder="输入关键字搜索"
-          class="search-input"
+          class="search-input" :aria-label="'按书名或作者筛选书籍'"
         ></el-input>
       </span>
       <span class="action-zone" v-show="!$store.state.miniInterface">

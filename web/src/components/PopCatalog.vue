@@ -49,7 +49,7 @@
           class="booksource-filter-input"
           size="mini"
           placeholder="搜索目录"
-          v-model="searchKeyword"
+          v-model="searchKeyword" :aria-label="'在目录里搜索章节'"
         ></el-input>
         <span class="span-btn" role="button" tabindex="0" @click="isSearching = !isSearching"
           @keydown.enter.prevent="isSearching = !isSearching"

@@ -17,7 +17,7 @@
           v-model="search"
           size="mini"
           placeholder="输入关键字搜索"
-          class="search-input"
+          class="search-input" :aria-label="'按书名筛选书签'"
         ></el-input>
       </span>
     </div>

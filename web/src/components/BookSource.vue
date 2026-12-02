@@ -49,7 +49,7 @@
           class="booksource-filter-input"
           size="mini"
           placeholder="搜索书源"
-          v-model="searchKeyword"
+          v-model="searchKeyword" :aria-label="'按名称或链接搜索书源'"
         ></el-input>
         <span class="span-btn" @click="isSearching = !isSearching">{{
           isSearching ? "取消" : "搜索"

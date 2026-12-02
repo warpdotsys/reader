@@ -44,7 +44,7 @@
           v-model="typing"
           size="small"
           placeholder="中文/长文本请在这里输入，回车发送到远端"
-          @keyup.enter.native="sendText"
+          @keyup.enter.native="sendText" :aria-label="'要发送到远端的文本'"
         >
           <el-button slot="append" size="small" @click="sendText"> 发送 </el-button>
         </el-input>

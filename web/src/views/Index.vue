@@ -403,7 +403,7 @@
         <div class="title-btn" tabindex="0" role="button" v-if="$store.getters.isNormalPage && !isSearchResult" @click="showRssDialog"> RSS </div>
         <div class="title-btn" tabindex="0" role="button" v-if="!isSearchResult" @click="refreshShelf"><i class="el-icon-loading" v-if="refreshLoading"></i> {{ refreshLoading ? "刷新中..." : "刷新" }} </div>
         <div class="title-btn" tabindex="0" role="button" v-if="$store.getters.isNormalPage && !isSearchResult" @click="showBookEditButton = !showBookEditButton"> {{ showBookEditButton ? "取消" : "编辑" }} </div>
-        <el-input v-if="showBookEditButton" v-model="keyword" placeholder="搜索书架" size="mini"></el-input>
+        <el-input v-if="showBookEditButton" v-model="keyword" placeholder="搜索书架" :aria-label="'搜索书架里的书'" size="mini"></el-input>
       </div>
       <div class="book-group-wrapper" v-if="!isSearchResult">
         <el-tabs class="book-group-tabs" v-model="showBookGroupString" stretch><el-tab-pane v-for="group in bookGroupDisplayList" :label="group.groupName" :name="'' + group.groupId" :key="'bookGroup-' + group.groupId"></el-tab-pane></el-tabs>
@@ -553,6 +553,7 @@
                 filterable
                 clearable
                 :title="'按分组筛选（共 ' + bookSourceShowGroup.length + ' 组）'"
+                :aria-label="'按分组筛选书源（共 ' + bookSourceShowGroup.length + ' 组）'"
                 placeholder="按分组筛选"
                 @clear="showSourceGroup = '全部'"
               >
@@ -608,7 +609,18 @@
           -->
           <el-table-column width="150px" class-name="source-op-cell" v-if="!isShowFailureBookSource">
             <template slot-scope="scope"><el-button type="text" @click="editBookSource(scope.row)">编辑</el-button><el-button type="text" @click="editBookSourceHeader(scope.row)">请求头</el-button></template>
-            <template slot="header"><el-input v-model="bookSourceKeyword" size="mini" placeholder="搜索书源"></el-input></template>
+            <template slot="header"><!--
+              判据点名的一类：**placeholder 当标签**。
+              这个输入框只有 placeholder="搜索书源"，`el-input` 不会给内部
+              `<input>` 任何 aria-label —— 读屏念出来是「文本框，空白」。
+              （项目里其他地方早就用 aria-label 了，这里漏了。）
+            -->
+            <el-input
+              v-model="bookSourceKeyword"
+              size="mini"
+              placeholder="搜索书源"
+              aria-label="按名称或链接搜索书源"
+            ></el-input></template>
           </el-table-column>
         </el-table>
       </div>
