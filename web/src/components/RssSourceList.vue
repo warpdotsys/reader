@@ -249,7 +249,7 @@ export default {
       display: inline-block;
       width: 50px;
       height: 50px;
-      border-radius: 5px;
+      border-radius: var(--radius-md);
     }
     .rss-title {
       margin-top: 5px;

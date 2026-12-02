@@ -256,7 +256,7 @@ export default {
   .rss-article {
     display: flex;
     flex-direction: row;
-    padding: 15px 10px;
+    padding: 16px 10px;
     border-bottom: 1px solid var(--c-border-soft);
     cursor: pointer;
 
@@ -321,7 +321,7 @@ export default {
     max-height: calc(var(--vh, 1vh) * 100 - 54px - 40px) !important;
 
     .rss-article {
-      padding: 15px 5px;
+      padding: 16px 4px;
 
       .rss-article-image {
         width: 100px;

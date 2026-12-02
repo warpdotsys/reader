@@ -362,14 +362,14 @@ export default {
 .web-note {
   margin-top: 24px;
   padding: 12px 14px;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: rgba(64, 158, 255, 0.08);
   font-size: 12px;
   line-height: 2;
 }
 .web-note code {
   padding: 1px 4px;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   background: rgba(0, 0, 0, 0.06);
   font-family: ui-monospace, Menlo, Consolas, monospace;
 }

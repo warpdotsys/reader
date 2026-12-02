@@ -392,6 +392,6 @@ export default {
 
 .shelfbook-list .book-item.kbd-cursor {
   background: rgba(127, 127, 127, 0.18);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
 }
 </style>

@@ -5162,7 +5162,7 @@ export default {
             }
           }
           .ctrl-btn {
-            margin: 0px 15px;
+            margin: 0px 16px;
           }
         }
       }
@@ -5170,7 +5170,7 @@ export default {
       .setting-item {
         display: flex;
         flex-direction: column;
-        padding: 5px 10px;
+        padding: 4px 10px;
 
         .setting-title {
           font-size: 14px;
@@ -5187,7 +5187,7 @@ export default {
           display: flex;
           flex-direction: row;
           overflow-x: auto;
-          padding: 5px 10px;
+          padding: 4px 10px;
 
           .radio-group {
             white-space: nowrap;
@@ -5196,7 +5196,7 @@ export default {
               margin-right: 10px;
 
               .el-radio-button__inner {
-                border-radius: 4px 4px 4px 4px;
+                border-radius: var(--radius-md);
               }
             }
           }
@@ -5208,7 +5208,7 @@ export default {
         }
 
         .progress {
-          padding: 5px 10px;
+          padding: 4px 10px;
 
           .progress-tip {
             margin-left: 0;
@@ -5572,7 +5572,7 @@ export default {
     .tools {
       flex-direction: row;
       justify-content: space-around;
-      padding: 0 15px;
+      padding: 0 16px;
       height: 45px;
       .tool-icon {
         border: none;
@@ -5724,7 +5724,7 @@ export default {
   -webkit-backdrop-filter: blur(24px) saturate(180%);
   backdrop-filter: blur(24px) saturate(180%);
   border: 1px solid var(--c-border-soft);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 6px;
   gap: 2px;
   box-shadow: var(--shadow-lg);
@@ -5739,7 +5739,7 @@ export default {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 .tool-bar .tools .tool-icon .icon-text {
@@ -5779,8 +5779,8 @@ export default {
   -webkit-backdrop-filter: blur(24px) saturate(180%);
   backdrop-filter: blur(24px) saturate(180%);
   border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 999px;
-  padding: 7px 5px;
+  border-radius: var(--radius-pill);
+  padding: 8px 4px;
   box-shadow: var(--shadow-lg);
 }
 
@@ -5790,7 +5790,7 @@ export default {
   width: 34px;
   height: 34px;
   line-height: 34px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   transition: background-color 0.14s var(--ease-soft),
     color 0.14s var(--ease-soft), transform 0.1s var(--ease-soft);
 }
@@ -5808,7 +5808,7 @@ export default {
 .read-bar .progress-tip {
   display: inline-block;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background-color: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.05);
   font-size: 11px;
@@ -5939,7 +5939,7 @@ export default {
   justify-content: center;
   appearance: none;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--radius-lg);
   background: transparent;
   color: var(--c-text-secondary);
   font-size: 16px;
@@ -6006,7 +6006,7 @@ export default {
 /* 分组分隔线：9 项平铺时一条线都没有，四类操作混在一起找不着 */
 .rmenu-sep {
   height: 1px;
-  margin: 5px 6px;
+  margin: 4px 6px;
   background: var(--c-border-soft);
 }
 
@@ -6015,7 +6015,7 @@ export default {
   margin-left: auto;
   font-size: 12px;
   padding: 0 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--c-text-tertiary);
   background: var(--c-bg-subtle, rgba(127, 127, 127, 0.14));
 }
@@ -6037,7 +6037,7 @@ export default {
   line-height: 1.4;
   color: var(--c-text);
   padding: 8px 10px;
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   cursor: pointer;
   transition: background-color 0.12s var(--ease-soft);
 }
@@ -6085,14 +6085,14 @@ export default {
   flex-direction: row;
   align-items: center;
   gap: 1px;
-  padding: 5px;
+  padding: 4px;
   box-sizing: border-box;
   background: var(--c-bg-elevated);
   -webkit-backdrop-filter: blur(18px) saturate(180%);
   backdrop-filter: blur(18px) saturate(180%);
   border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 16px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06), 0 14px 44px rgba(0, 0, 0, 0.18);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -6115,7 +6115,7 @@ export default {
   gap: 1px;
   appearance: none;
   border: 0;
-  border-radius: 11px;
+  border-radius: var(--radius-lg);
   background: transparent;
   color: var(--c-text-secondary);
   font-size: 14px;
@@ -6170,8 +6170,8 @@ export default {
 
 .rfoot-progress {
   flex: 0 0 auto;
-  padding: 3px 8px;
-  border-radius: 999px;
+  padding: 4px 8px;
+  border-radius: var(--radius-pill);
   background-color: rgba(255, 255, 255, 0.06);
   font-size: 11px;
   line-height: 1.4;
@@ -6297,15 +6297,15 @@ export default {
   border-radius: var(--radius-xl, 12px);
   background: var(--c-bg-elevated);
   border: 1px solid rgba(255, 255, 255, 0.07);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.24);
+  box-shadow: var(--shadow-lg);
   font-size: 12px;
   color: var(--c-text-secondary);
   white-space: nowrap;
 }
 
 .cache-content-btn {
-  padding: 4px 9px;
-  border-radius: 8px;
+  padding: 4px 8px;
+  border-radius: var(--radius-lg);
   background-color: rgba(255, 255, 255, 0.06);
   color: var(--c-text);
   font-size: 12px;
@@ -6333,7 +6333,7 @@ export default {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   cursor: pointer;
   color: var(--c-text-tertiary);
   flex: none;
@@ -6370,7 +6370,7 @@ export default {
   .rfoot-btn {
     min-width: 42px;
     height: 40px;
-    padding: 3px 6px;
+    padding: 4px 6px;
   }
 
   .rfoot-btn span {
@@ -6411,7 +6411,7 @@ export default {
   .rfoot-btn {
     min-width: 44px;
     height: 38px;
-    padding: 4px 5px;
+    padding: 4px 4px;
   }
 
   .rfoot-btn span {
@@ -6428,7 +6428,7 @@ export default {
   }
 
   .rfoot-progress {
-    padding: 3px 6px;
+    padding: 4px 6px;
     font-size: 10px;
   }
 
@@ -6645,8 +6645,8 @@ export default {
   -webkit-backdrop-filter: blur(18px) saturate(180%);
   backdrop-filter: blur(18px) saturate(180%);
   border: 1px solid rgba(255, 255, 255, 0.07) !important;
-  border-radius: 16px !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08), 0 18px 48px rgba(0, 0, 0, 0.28) !important;
+  border-radius: var(--radius-xl) !important;
+  box-shadow: var(--shadow-lg) !important;
 }
 
 .read-bar-panel .reader-bar-inner {
@@ -6672,7 +6672,7 @@ export default {
   height: 34px;
   padding: 0 12px;
   box-sizing: border-box;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   border: 1px solid rgba(255, 255, 255, 0.07);
   background-color: rgba(255, 255, 255, 0.04);
   color: var(--c-text-secondary);
@@ -6703,7 +6703,7 @@ export default {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   color: var(--c-text-tertiary);
   cursor: pointer;
 }
@@ -6726,7 +6726,7 @@ html.mobile-scroll-read::-webkit-scrollbar
 
 .voice-list {
   .el-radio-button__inner {
-    border-radius: 4px !important;
+    border-radius: var(--radius-md) !important;
     border-left: 1px solid var(--c-border);
     box-shadow: none;
   }

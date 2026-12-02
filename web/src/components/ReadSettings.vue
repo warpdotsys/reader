@@ -1415,7 +1415,7 @@ export default {
           height: 34px;
           cursor: pointer;
           margin-right: 16px;
-          border-radius: 2px;
+          border-radius: var(--radius-sm);
           text-align: center;
           vertical-align: middle;
           display: inline-block;
@@ -1532,7 +1532,7 @@ export default {
           display: inline-block;
           height: 34px;
           vertical-align: middle;
-          border-radius: 2px;
+          border-radius: var(--radius-sm);
 
           span {
             min-width: 72px;

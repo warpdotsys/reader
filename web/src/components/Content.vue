@@ -910,7 +910,7 @@ h3.reading {
   }
 
   .book-progress {
-    padding: 25px 15px;
+    padding: 24px 16px;
     display: flex;
     flex-direction: row;
     align-items: center;
@@ -934,7 +934,7 @@ h3.reading {
   }
 
   .book-operation {
-    padding: 0px 15px 25px;
+    padding: 0px 16px 24px;
     display: flex;
     flex-direction: row;
     justify-content: space-around;
@@ -948,7 +948,7 @@ h3.reading {
   }
 
   .book-info {
-    padding: 10px 15px;
+    padding: 10px 16px;
     display: flex;
     flex-direction: row;
     align-items: center;

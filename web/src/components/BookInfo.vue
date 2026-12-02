@@ -426,14 +426,14 @@ export default {
     display: block;
     color: red;
     text-align: center;
-    padding: 5px 0;
+    padding: 4px 0;
   }
 
   .book-props {
-    padding: 5px 0;
+    padding: 4px 0;
 
     .book-prop {
-      padding: 3px 0;
+      padding: 4px 0;
 
       &.book-latest {
         display: flex;

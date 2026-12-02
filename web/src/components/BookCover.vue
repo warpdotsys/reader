@@ -285,7 +285,7 @@ export default {
     display: inline-block;
     width: 25%;
     box-sizing: border-box;
-    padding: 3px;
+    padding: 4px;
     text-align: center;
     vertical-align: top;
     margin-bottom: 10px;

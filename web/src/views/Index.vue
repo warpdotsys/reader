@@ -4797,7 +4797,7 @@ export default {
       /* 原来只有 padding-top:16px，等于没有视觉设计。
          现在项之间给一条极淡分隔，垂直节奏也收紧。 */
       .setting-item {
-        padding: 9px 0;
+        padding: 8px 0;
         border-bottom: 1px solid var(--c-border-soft);
 
         &:last-child {
@@ -4809,7 +4809,7 @@ export default {
         margin-right: 7px;
         margin-bottom: 7px;
         cursor: pointer;
-        border-radius: 6px;
+        border-radius: var(--radius-md);
         transition: transform 0.12s ease, border-color 0.12s ease;
 
         /* 原则 1：按下瞬间给反馈，不等 click */
@@ -4940,7 +4940,7 @@ export default {
            手机上手抖点不中。用 padding 把高度撑到 44，
            再用负 margin 把这 8px 的额外高度抵掉，视觉行高不变。 */
         line-height: 28px;
-        padding: 8px 3px;
+        padding: 8px 4px;
         margin-top: -8px;
         margin-bottom: -8px;
         /* float 会让 Tab 顺序跟视觉相反，交给 .shelf-title 的 flex + gap */
@@ -4980,7 +4980,7 @@ export default {
       margin-left: auto;
       margin-right: auto;
       box-sizing: border-box;
-      padding: 5px 0;
+      padding: 4px 0;
       margin-bottom: 10px;
 
       .book-group-tabs {
@@ -5120,7 +5120,7 @@ export default {
 
   .chapter-title {
     font-size: 14px;
-    padding: 5px 0;
+    padding: 4px 0;
     font-weight: 600;
     margin-top: 10px;
   }
@@ -5128,7 +5128,7 @@ export default {
   .chapter-list {
     overflow-y: auto;
     box-sizing: border-box;
-    padding: 0 5px;
+    padding: 0 4px;
 
     p {
       margin-top: 0.4em;
@@ -5140,7 +5140,7 @@ export default {
     display: flex;
     flex-direction: row;
     overflow-x: auto;
-    padding: 5px 0;
+    padding: 4px 0;
 
     .booksource-group-tabs {
       width: 100%;
@@ -5299,7 +5299,7 @@ export default {
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding: 14px 5px 10px;
+  padding: 14px 4px 10px;
   box-sizing: border-box;
   background-color: var(--c-bg-soft);
   border-right: 1px solid var(--c-border-soft);
@@ -5317,15 +5317,15 @@ export default {
 .rail-brand i {
   width: 9px;
   height: 9px;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   background-color: var(--c-primary);
   box-shadow: 0 0 0 4px var(--c-primary-weak);
 }
 
 .rail-item {
   width: 100%;
-  padding: 7px 0 5px;
-  border-radius: 10px;
+  padding: 8px 0 4px;
+  border-radius: var(--radius-lg);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -5373,7 +5373,7 @@ export default {
   width: 100%;
   height: 34px;
   margin-top: 4px;
-  border-radius: 9px;
+  border-radius: var(--radius-lg);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -5457,7 +5457,7 @@ export default {
 }
 
 .panel-heading p {
-  margin: 5px 0 0;
+  margin: 4px 0 0;
   font-size: 12px;
   line-height: 1.5;
   color: var(--c-text-secondary);
@@ -5605,7 +5605,7 @@ export default {
 
 .group-card {
   border: 1px solid var(--c-border-soft);
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   /* 关键：不是实色面板，是叠在近黑画布上的一层极淡白 */
   background-color: var(--c-surface);
   overflow: hidden;
@@ -5617,7 +5617,7 @@ export default {
   gap: 12px;
   width: 100%;
   min-height: 50px;
-  padding: 9px 14px;
+  padding: 8px 14px;
   box-sizing: border-box;
   border: 0;
   border-top: 1px solid var(--c-border-soft);
@@ -5688,7 +5688,7 @@ export default {
   flex: 0 0 auto;
   width: 36px;
   height: 20px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--c-bg-subtle, rgba(127, 127, 127, 0.24));
   position: relative;
   transition: background 0.15s ease;
@@ -5703,7 +5703,7 @@ export default {
   border-radius: 50%;
   background: #fff;
   transition: transform 0.15s ease;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--shadow-sm);
 }
 
 .row-switch.on {
@@ -5736,7 +5736,7 @@ export default {
   flex: 0 0 30px;
   width: 30px;
   height: 30px;
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -5824,7 +5824,7 @@ export default {
   background-color: var(--c-bg);
   color: var(--c-text);
   font-size: 12px;
-  padding: 5px 12px;
+  padding: 4px 12px;
   border-radius: var(--radius-pill);
   cursor: pointer;
   transition: background-color 0.12s var(--ease-soft), transform 0.1s var(--ease-soft);
@@ -5870,7 +5870,7 @@ export default {
   height: 30px;
   line-height: 30px;
   font-size: 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
 }
 
 .panel .right-text {
@@ -6072,7 +6072,7 @@ body.mini-interface .tbi:active {
   transition: margin-left 0.3s;
 }
 .popper-intro {
-  padding: 15px;
+  padding: 16px;
 }
 .book-kind span {
   display: inline-block;
@@ -6125,7 +6125,7 @@ body.mini-interface .tbi:active {
 }
 
 .mini-interface .el-dialog__body {
-  padding: 15px 20px;
+  padding: 16px 20px;
 }
 .book-group-tabs .el-tabs__header {
   margin-bottom: 0px;
@@ -6136,9 +6136,9 @@ body.mini-interface .tbi:active {
   height: 300px;
   padding: 0;
   border: 1px solid var(--c-border);
-  border-radius: 4px;
+  border-radius: var(--radius-md);
   background-color: var(--c-text-inverse);
-  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+  box-shadow: var(--shadow-md);
   box-sizing: border-box;
 }
 .el-popover.el-popper.select-virtual-list-popover .virtual-list {
@@ -6490,7 +6490,7 @@ body.mini-interface .tbi:active {
   display: flex;
   flex-direction: row;
   overflow-x: auto;
-  padding: 5px 0;
+  padding: 4px 0;
 }
 .popup-wrapper .source-group-wrapper .booksource-group-tabs {
   width: 100%;
@@ -6574,10 +6574,7 @@ body.mini-interface .tbi:active {
   overflow: hidden;
   isolation: isolate;
   box-shadow:
-    0 1px 2px rgba(20, 22, 26, 0.22),
-    0 6px 16px -2px rgba(20, 22, 26, 0.2),
-    0 14px 34px -8px rgba(20, 22, 26, 0.24),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+    var(--shadow-lg);
   transition: transform 0.24s cubic-bezier(0.34, 1.2, 0.64, 1),
     box-shadow 0.24s ease;
 }
@@ -6621,10 +6618,7 @@ body.mini-interface .tbi:active {
   .wrapper .book[style*="--book-item-width"]:hover .cover-img {
     transform: translateY(-6px) rotate(-0.4deg);
     box-shadow:
-      0 2px 4px rgba(20, 22, 26, 0.2),
-      0 14px 30px -4px rgba(20, 22, 26, 0.26),
-      0 28px 60px -14px rgba(20, 22, 26, 0.34),
-      inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+      var(--shadow-lg);
   }
 }
 
@@ -6741,7 +6735,7 @@ body.mini-interface .tbi:active {
   padding: 0 12px !important;
   margin: -7px 0 -7px 6px !important;
   box-sizing: border-box;
-  border-radius: 999px !important;
+  border-radius: var(--radius-pill) !important;
   border: 1px solid var(--c-border-soft) !important;
   background-color: var(--c-surface-hover);
   font-size: 12px;

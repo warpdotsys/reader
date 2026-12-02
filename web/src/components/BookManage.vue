@@ -1034,7 +1034,7 @@ export default {
 }
 .source-container {
   .text-button {
-    padding: 3px 5px;
+    padding: 4px 4px;
   }
   .source-pagination {
     margin-top: 5px;

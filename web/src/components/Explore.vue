@@ -352,7 +352,7 @@ export default {
     display: flex;
     flex-direction: row;
     overflow-x: auto;
-    padding: 5px 0;
+    padding: 4px 0;
 
     .source-group-btn {
       margin-right: 10px;

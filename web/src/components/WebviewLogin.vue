@@ -354,7 +354,7 @@ export default {
 .live-screen {
   position: relative;
   background: var(--c-bg-soft);
-  border-radius: 4px;
+  border-radius: var(--radius-md);
   overflow: hidden;
   outline: none;
   min-height: 420px;

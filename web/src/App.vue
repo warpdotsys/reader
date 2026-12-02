@@ -1858,7 +1858,7 @@ export default {
 
 .el-table__body-wrapper::-webkit-scrollbar-thumb {
   background: var(--c-text-tertiary);
-  border-radius: 4px;
+  border-radius: var(--radius-md);
 }
 
 .el-table__body-wrapper::-webkit-scrollbar-thumb:hover {
@@ -1897,7 +1897,7 @@ export default {
 
 .data-wrapper::-webkit-scrollbar-thumb {
   background: var(--c-text-tertiary);
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
 }
 
 .data-wrapper::-webkit-scrollbar-thumb:hover {
