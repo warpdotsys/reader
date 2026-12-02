@@ -11,14 +11,19 @@
     <div class="custom-dialog-title" slot="title">
       <span class="el-dialog__title"
         >RSS订阅({{ rssSourceList.length }})
+        <!--
+          同 FileManager：DOM 顺序要按视觉从左到右写。
+          原来 DOM 是「编辑 → 导入 → 新增」+ float:right，
+          视觉出来是「新增 → 导入 → 编辑」——Tab 反向。
+        -->
+        <span class="float-right span-btn" @click="editRssSource(false)"
+          >新增</span
+        >
+        <span class="float-right span-btn" @click="uploadRssSource">导入</span>
         <span
           class="float-right span-btn"
           @click="showRssSourceEditButton = !showRssSourceEditButton"
           >{{ showRssSourceEditButton ? "取消" : "编辑" }}</span
-        >
-        <span class="float-right span-btn" @click="uploadRssSource">导入</span>
-        <span class="float-right span-btn" @click="editRssSource(false)"
-          >新增</span
         >
       </span>
       <input

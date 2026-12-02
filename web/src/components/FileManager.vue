@@ -14,11 +14,18 @@
     <div class="custom-dialog-title" slot="title">
       <span class="el-dialog__title"
         >{{ this.title }}
-        <span class="float-right span-btn" @click="resolveAndImportBooks"
-          >一键导入</span
-        >
+        <!--
+          DOM 顺序 = 视觉从左到右 = Tab 顺序。
+          原来 DOM 是「一键导入 → 解析书籍」+ float:right，
+          视觉出来是「解析书籍 → 一键导入」——Tab 反向。
+          改成 flex 之后视觉会跟着 DOM 走，所以 DOM 也必须按
+          视觉顺序写：解析书籍在前（先解析、再一键导入，流程顺序）。
+        -->
         <span class="float-right span-btn" @click="resolveBooks"
           >解析书籍</span
+        >
+        <span class="float-right span-btn" @click="resolveAndImportBooks"
+          >一键导入</span
         >
       </span>
     </div>
