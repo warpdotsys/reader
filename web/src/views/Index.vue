@@ -3088,6 +3088,24 @@ export default {
         ).catch(() => false);
         if (cancel) {
           this.bookSourceChecker.cancel();
+          /*
+           * 原来点完「确定」什么都不说 ——
+           * 判据「反馈」要求：从点下去到看见变化不能有超过一秒的空白。
+           *
+           * 而且要说清楚两件事：
+           *   - 已经检测了多少个（用户想知道还要不要重来）
+           *   - 还有几个在途（limit 个已经在路上的请求会在 timeout 内结束，
+           *     所以 isCheckingBookSource 那一刻还是 true）
+           */
+          const done = this.bookSourceChecker.requestCount;
+          const total = (this.bookSourceList || []).length;
+          this.$message.info(
+            "已停止：检测了 " +
+              done +
+              " / " +
+              total +
+              " 个。已经在跑的请求会在几秒内自然结束，不用等它"
+          );
         }
         return;
       }

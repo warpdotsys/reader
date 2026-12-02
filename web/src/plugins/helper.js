@@ -148,9 +148,25 @@ export const LimitResquest = function(limit, process) {
   handler.requestCount = 0;
   handler.leftCount = 0;
   handler.errorCount = 0;
+  /*
+   * 原来只有一句 `requests = []` —— **只清空队列，不中止在途请求**。
+   *
+   * 后果有两个：
+   *   1. 用户点「取消」之后，已经发出去的 limit 个请求照旧跑完
+   *      （失效书源检测的 limit 是 3~15，timeout 最长 15 秒）
+   *   2. 没有任何状态标记，调用方没法区分「取消了」和「跑完了」
+   *
+   * 补一个 cancelled 标记，调用方可以据此立刻给反馈。
+   * 在途请求**不强杀**（axios 的取消需要 AbortController，
+   * 而这里的 fn 是调用方自己包的一层，拿不到它的 signal）——
+   * 它们会在 timeout 内自然结束，run() 的 finally 里队列已空，不会再补发。
+   */
   handler.cancel = () => {
     requests = [];
+    handler.cancelled = true;
+    handler.leftCount = 0;
   };
+  handler.cancelled = false;
   handler.isEnd = () => {
     return !handler.leftCount && !currentSum;
   };
