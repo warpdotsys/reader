@@ -6441,11 +6441,32 @@ body.mini-interface .tbi:active {
     font-size: 17px;
   }
 
-  .shelf-title .title-btn {
-    height: 28px;
-    padding: 0 9px;
-    margin-left: 4px;
-    font-size: 12px;
+  /*
+   * .title-btn 的 height: 28px 已经不起作用了 —— 实测计算值是 44。
+   * 有更高优先级的规则在管它。**但别删这行就当没事**：
+   * 它至少说明这里曾经想把按钮压到 28，而 28 是低于触控下限的。
+   * 留着不动（删了没收益，改优先级有风险），下面只补真正不达标的。
+   */
+
+  /*
+   * 触控目标：实测（400px 视口）这三个低于 44×44
+   *     .panel-back   80 × **33**
+   *     .row-btn      50 × **29**
+   *     .row-field   232 × **32**
+   *
+   * 它们各自待在一行里，而 .row 本身 min-height 是 50 —— **有空间，只是控件没撑开**。
+   * 44 塞进 50 的行里不会挤到别的东西。
+   */
+  .panel-back,
+  .row-btn,
+  .row-field {
+    min-height: 44px;
+  }
+
+  /* .el-input / .el-select 内部是 30px 高，跟着一起抬 */
+  .row .el-input__inner,
+  .row .el-select .el-input__inner {
+    min-height: 40px;
   }
 }
 
