@@ -1921,13 +1921,30 @@ export default {
      :focus          → 不显示（鼠标点击时的观感还是干净的）
      :focus-visible  → 显示（键盘导航时给出清晰焦点）
    浏览器会自己判断是哪种输入方式。 */
+/*
+ * **默认给焦点环，只在支持 :focus-visible 的浏览器上把「鼠标点出来的」去掉。**
+ *
+ * 写成 `*:focus { outline: none }` + `*:focus-visible { outline: ... }` 是错的：
+ * `:focus-visible` 是 Chrome 86+ 才有的。在更老的 WebView 上，
+ * **后一条规则会因为选择器不认识被整条丢弃**，
+ * 而前一条照样生效 —— 结果是**全站没有焦点环**。
+ *
+ * 这台设备是墨水屏低端 WebView，正好是「更老」那一档。
+ *
+ * 正确的顺序是反过来：
+ *     *:focus                  → 有环（所有浏览器都能用）
+ *     *:focus:not(:focus-visible) → 去掉环（只有认识的浏览器才跟这条）
+ *
+ * 不认识 :focus-visible 的浏览器会把第二条当作无效选择器丢弃，
+ * 于是保留第一条的环 —— 鼠标点击时也显示环，这是可接受的降级。
+ */
 *:focus {
-  outline: none;
+  outline: 2px solid var(--c-primary);
+  outline-offset: 2px;
 }
 
-*:focus-visible {
-  outline: 2px solid var(--c-primary) !important;
-  outline-offset: 2px;
+*:focus:not(:focus-visible) {
+  outline: none;
 }
 .el-dialog .el-dialog__header {
   padding: 18px 44px 12px 20px;
