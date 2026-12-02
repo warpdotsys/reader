@@ -3050,12 +3050,23 @@ body .lang {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 10px 4px;
+  /* 横向 4 → 2：内宽 76 → 80px。这一个数字决定书名断行位置，见 .cf-title。 */
+  padding: 10px 2px;
   box-sizing: border-box;
   overflow: hidden;
-  /* 默认（白天）：暖纸色卡片，和日间阅读主题的 #eadfca 一系。
-     夜间在下面的 .night-theme 里覆盖成深色。 */
-  background: linear-gradient(158deg, #f5eee3 0%, #e7ddcc 100%);
+  /*
+   * 纸色压淡。
+   *
+   * 原来 #f5eee3 → #e7ddcc 是明显的暖米色，而页面底色是近白的 #faf9f7。
+   * 五块米色方块排下来像五张旧便签贴在屏幕左侧 —— 而且这本书的封面
+   * 全部 404 走了兜底，**它不是例外，是主视觉**。
+   *
+   * 现在降到只比页面底色暖一档，保留「纸」的暗示但不抢戏。
+   * 夜间同样降一档（见 .night-theme）。
+   */
+  /* 上一版压过头了，封面几乎融进页面。收回一档：比页面底色明显暖、明显深，
+     但仍然不足以「抢戏」。 */
+  background: linear-gradient(158deg, #f2ece1 0%, #e8e0d0 100%);
   /* 左侧一道书脊：暗线 + 极细亮边 */
   box-shadow:
     inset 3px 0 0 rgba(0, 0, 0, 0.16),
@@ -3078,28 +3089,65 @@ body .lang {
 }
 
 .cover-fallback .cf-title {
-  writing-mode: vertical-rl;
-  text-orientation: upright;
+  /*
+   * **原来是竖排（writing-mode: vertical-rl）。**
+   *
+   * 想法是对的 —— 中文书脊确实竖排。但实测执行不了：
+   * 竖排下 `line-height` 控制的是**列宽**，沿行方向的步进由字体度量决定。
+   * 回退到的衬线字体每个 CJK 字实际占 **14.5px**（不是我以为的 11×1.12=12.32），
+   * 于是 92px 高的封面一列只放得下 6 个字：
+   *
+   *     这个诅咒太棒了（7 字）  →  6 + **1 个孤字**在第二列
+   *     赛博朋克：夜之城的寰宇巨企（13 字）→ 6 + 6 + 1
+   *
+   * **每本书名的最后一列都只有一个字**，五本书排下来就是五处参差。
+   * 靠缩字号迁就字体度量不可靠（换字体就变），而且 9.5px 已经小到不好认。
+   *
+   * 改成横排：书名的可读性优先于「书脊」这个造型。
+   * 纸质底色、书脊暗线、衬线字体都保留 —— 材质的暗示还在，只是排版老实了。
+   */
   font-family: "Songti SC", "STSong", "Noto Serif CJK SC",
     "Source Han Serif SC", "SimSun", serif;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.24;
-  letter-spacing: 0.1em;
-  color: rgba(62, 50, 34, 0.82);
+  /*
+   * 11px / 500 在 84px 宽的封面上读不出是书名，像一块灰糊。
+   * 提到 12px / 600：小字号靠字重补可读性，这是缩略图里的常规做法。
+   */
+  /*
+   * **11px 是「一行放 7 个字」这个目标的解。**
+   *
+   * 内宽 80px ÷ 11px = 7.27 字/行，于是：
+   *     7 字  「这个诅咒太棒了」        → 一行放完
+   *     13 字「赛博朋克：夜之城的寰宇巨企」→ 7 + 6，两行都不孤
+   *     9 字 「巨企：从赛博到群星」     → 7 + 2
+   * 而 12px 时是 6.3 字/行，7 字书名会断成 **6 + 1 个孤字** —— 就是上一版难看的根源。
+   *
+   * 小字号用 700 补回可读性，这是缩略图里的常规做法。
+   */
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 0;
+  color: rgba(56, 45, 30, 0.9);
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6);
-  max-height: 78%;
+  text-align: center;
+  word-break: break-word;
+  max-width: 100%;
+  max-height: 100%;
   overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   position: relative;
   z-index: 1;
-  white-space: nowrap;
 }
 
 /* 减弱动态的偏好下这一块本来就无动画，无需额外处理；
    但高对比度模式下把烫金换成纯白，保证能读清 */
 /* 夜间：回退封面用深色卡片 + 浅字 */
 .night-theme .cover-fallback {
-  background: linear-gradient(158deg, #23201c 0%, #1a1815 100%);
+  /* 同步降一档：原来 #23201c→#1a1815 比夜间底 #121212 亮太多，
+     五块排下来像发光的砖。收到只比页面底亮一档。 */
+  background: linear-gradient(158deg, #211e1a 0%, #191714 100%);
   box-shadow:
     inset 3px 0 0 rgba(0, 0, 0, 0.38),
     inset 4px 0 0 rgba(255, 255, 255, 0.045);

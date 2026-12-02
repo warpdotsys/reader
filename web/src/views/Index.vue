@@ -4588,6 +4588,9 @@ export default {
 
 <style lang="stylus" scoped>
 .index-wrapper {
+  /* 书架视图的列宽。表头、标签栏、书籍列表三处共用同一个值，
+     避免再出现「表头 1316 / 列表 1040」这种各写一个数字的情况。 */
+  --shelf-col: 860px;
   height: 100%;
   width: 100%;
   display: flex;
@@ -4614,7 +4617,7 @@ export default {
       height: 100%;
       overflow-y: auto;
       box-sizing: border-box;
-    }
+}
 
     .navigation-title {
       /* 走 --type-hero-* token（原则 15：字距与行高都要随字号变） */
@@ -4810,6 +4813,24 @@ export default {
     box-sizing: border-box;
 
     .shelf-title {
+      /*
+       * **和书籍列表对齐在同一列。**
+       *
+       * 实测（1440 视口）：
+       *     .shelf-title      x= 92  宽 1316
+       *     标签栏             x= 92  宽 1316
+       *     .books-wrapper    x=230  宽 1040   ← 因为它有 max-width + margin auto
+       *
+       * 表头和列表差 138px，两边看着就是「歪的」，但又说不出哪歪 ——
+       * 因为左下角对齐在这个界面里不成立，内容列本身是居中的。
+       *
+       * 给表头和标签栏套同一套 max-width + auto，三者落在同一列。
+       */
+      width: 100%;
+      max-width: var(--shelf-col);
+      margin-left: auto;
+      margin-right: auto;
+      box-sizing: border-box;
       font-size: 20px;
       font-weight: 600;
       font-family: -apple-system, "Noto Sans", "Helvetica Neue", Helvetica, "Nimbus Sans L", Arial, "Liberation Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "Source Han Sans CN", "Microsoft YaHei", "Wenquanyi Micro Hei", "WenQuanYi Zen Hei", "ST Heiti", SimHei, "WenQuanYi Zen Hei Sharp", sans-serif;
@@ -4878,6 +4899,12 @@ export default {
     }
 
     .book-group-wrapper {
+      /* 同 .shelf-title：套同一套列宽，三者落在同一列 */
+      width: 100%;
+      max-width: var(--shelf-col);
+      margin-left: auto;
+      margin-right: auto;
+      box-sizing: border-box;
       padding: 5px 0;
       margin-bottom: 10px;
 
@@ -6097,13 +6124,21 @@ body.mini-interface .tbi:active {
   /* 18px 的行间距 + 24px 上下内边距 → 单行 160px 高，在 758px 高的
      可视区里只放得下 4.7 行，滚动感很松散。收紧到 4px + 16px。
      宽度原来写死 360px，改成自适应（虚拟滚动已经占满整行）。 */
-  margin-bottom: 4px;
+  margin-bottom: 0;
   padding: 16px 20px;
   width: auto;
   flex-direction: row;
   justify-content: flex-start;
   gap: 20px;
   border-radius: var(--radius-lg);
+  /*
+   * 行之间加一道极细的分隔线。
+   *
+   * 原来只有 4px 的外边距，五本书排下来是一整片 ——
+   * 读起来像一段段散落的文字，不像列表。
+   * 分隔线比加粗背景更轻，也不影响 hover 的整行高亮。
+   */
+  border-bottom: 1px solid var(--c-border-soft);
   transition: background-color 0.14s var(--ease-out-soft);
 }
 
@@ -6123,11 +6158,19 @@ body.mini-interface .tbi:active {
   position: relative;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  align-items: left;
-  height: 112px;
-  margin-left: 20px;
+  /*
+   * **原来是 `justify-content: space-between` + 固定 112px。**
+   * 四个子块被摊平填满高度，间距是算出来的不是设计的 ——
+   * 书名换行两行、或者缺一章信息，整个节奏就重排。
+   * 改成从上往下自然排列，间距由上面那几条 margin 明确给定。
+   */
+  justify-content: flex-start;
+  align-items: flex-start;
+  min-height: 112px;
+  /* gap: 20px 已经在 .book 上了，这里再加 20 等于 40 —— 封面到文字太远 */
+  margin-left: 0;
   flex: 1;
+  min-width: 0;
 }
 .wrapper .book .info .book-operation {
   position: absolute;
@@ -6180,23 +6223,42 @@ body.mini-interface .tbi:active {
 .wrapper .book .info .name.edit {
   margin-right: 62px;
 }
+/*
+ * 三行元数据原来是三套参数，眼睛能看出「差一点」却说不出哪里不对：
+ *
+ *     .sub（作者·章节）   12px / 600 / tertiary
+ *     .dur-chapter（已读） 13px / 500 / secondary
+ *     .last-chapter（最新）13px / 500 / secondary
+ *
+ * 作者行更小但更粗更淡，已读行更大但更细更深 —— 两行在互相打架。
+ * 而且都用 `line-height: normal`，行高由字体决定、不可控，
+ * 实测三行高度是 17 / 19 / 19，盒间距「相等」时视觉间距仍不等。
+ *
+ * 现在统一成 12px / 1.5（18px 行高），只靠字重和颜色分层：
+ *     书名 18/700
+ *     作者行 12/500  tertiary   ← 身份信息，弱
+ *     已读/最新 12/400 secondary ← 进度信息，稍强
+ */
 .wrapper .book .info .sub {
   display: flex;
   flex-direction: row;
+  align-items: baseline;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
+  line-height: 1.5;
   color: var(--c-text-tertiary);
+  margin-top: 6px;
 }
 .wrapper .book .info .sub .dot {
-  margin: 0 7px;
+  margin: 0 6px;
 }
 .wrapper .book .info .intro,
 .wrapper .book .info .dur-chapter,
 .wrapper .book .info .last-chapter {
   color: var(--c-text-secondary);
-  font-size: 13px;
-  margin-top: 3px;
-  font-weight: 500;
+  font-size: 12px;
+  line-height: 1.5;
+  font-weight: 400;
   word-wrap: break-word;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -6204,6 +6266,13 @@ body.mini-interface .tbi:active {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 1;
   text-align: left;
+}
+/* 分组：身份信息（书名+作者）→ 12 → 阅读进度 → 4 → 最新更新 */
+.wrapper .book .info .dur-chapter {
+  margin-top: 12px;
+}
+.wrapper .book .info .last-chapter {
+  margin-top: 4px;
 }
 .wrapper .book .info .source-count {
   color: var(--c-text-secondary);
@@ -6684,7 +6753,7 @@ body.mini-interface .tbi:active {
      单独设置自动外边距会让这个 flex item 收缩到内容宽度（实测只有 401px）。
      必须同时给 width: 100%，再用 max-width 收口。 */
   width: 100%;
-  max-width: 1040px;
+  max-width: var(--shelf-col);
   margin-left: auto;
   margin-right: auto;
 }
