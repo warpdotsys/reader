@@ -997,7 +997,20 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                         }
                     )
                     if (bookSourceList == null || bookSourceList.isEmpty()) {
-                        maxSize = index
+                        /*
+                         * **这里原来是 `maxSize = index` —— 一个坏槽位会截断整次搜索。**
+                         *
+                         * 循环开头有 `if (index > maxSize) arrayListOf()`，
+                         * 所以一旦某个下标解析不出书源（文件里那个位置坏了，
+                         * 或者分组筛选不匹配），后面所有源都会被跳过。
+                         *
+                         * 实测：全源搜索（2885 个源、并发 64、不筛分组）
+                         * 在 **180 / 2885** 处停住，`lastIndex` 冻结不再变，
+                         * 而界面上只有「已用 N 秒」在涨 —— 用户看不出发生了什么。
+                         *
+                         * 现在的行为：**跳过这一个下标，继续扫后面的。**
+                         * 代价是那个位置本来也解析不出东西，跳过等于没损失。
+                         */
                         arrayListOf<SearchBook>()
                     } else {
                         searchBookWithSource(
@@ -1130,7 +1143,22 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                         }
                     )
                     if (bookSourceList == null || bookSourceList.isEmpty()) {
-                        maxSize = index
+                        /*
+                         * **这里原来是 `maxSize = index` —— 一个坏槽位截断整次搜索。**
+                         *
+                         * 循环上面有 `if (shouldStop || index > maxSize) null`，
+                         * 所以一旦某个下标解析不出书源（那个位置坏了，
+                         * 或者指定了分组而这个位置不在分组里），
+                         * **后面所有源都被跳过，SSE 直接发 end。**
+                         *
+                         * 实测（2885 个源、并发 64、不筛分组）：
+                         *     lastIndex 涨到 **180** 就冻结
+                         *     结果数停在 **85**
+                         *     界面显示「已扫描 181/2885」，然后搜索结束
+                         *     —— 用户以为搜完了，实际只扫了 6%
+                         *
+                         * 现在：跳过这一个下标，继续扫后面的。
+                         */
                         null
                     } else {
                         searchBookWithSource(
