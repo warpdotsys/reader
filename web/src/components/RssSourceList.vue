@@ -34,21 +34,45 @@
       />
     </div>
     <div class="rss-source-list-container">
+      <!--
+        RSS 源这一整行原来只有 @click —— **键盘用户进不去文章列表**，
+        读屏也只念出一串书名，不知道能点。
+
+        实测（RSS 面板挂载后，1440 视口）：
+            .rss-source   115×98   cursor:pointer
+            role=null  tabindex=null  aria=null
+      -->
       <div
         class="rss-source"
         v-for="(source, index) in rssSourceList"
         :key="'rss-' + index"
+        role="button"
+        tabindex="0"
+        :aria-label="'打开 RSS 源《' + (source.sourceName || '未命名') + '》的文章列表'"
         @click="showRssArticleListDialog(source)"
+        @keydown.enter.stop.prevent="showRssArticleListDialog(source)"
+        @keydown.space.stop.prevent="showRssArticleListDialog(source)"
       >
+        <!-- 编辑模式下的删除 / 修改：破坏性动作，同样要能键盘到达 -->
         <i
           class="el-icon-close"
           v-if="showRssSourceEditButton"
+          role="button"
+          tabindex="0"
+          :aria-label="'删除 RSS 源《' + (source.sourceName || '未命名') + '》'"
           @click.stop="deleteRssSource(source)"
+          @keydown.enter.stop.prevent="deleteRssSource(source)"
+          @keydown.space.stop.prevent="deleteRssSource(source)"
         ></i>
         <i
           class="el-icon-edit"
           v-if="showRssSourceEditButton"
+          role="button"
+          tabindex="0"
+          :aria-label="'编辑 RSS 源《' + (source.sourceName || '未命名') + '》'"
           @click.stop="editRssSource(source)"
+          @keydown.enter.stop.prevent="editRssSource(source)"
+          @keydown.space.stop.prevent="editRssSource(source)"
         ></i>
         <el-image
           :src="getImage(source.sourceIcon, true)"
