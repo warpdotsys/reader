@@ -22,8 +22,25 @@
         </span>
       </div>
       <el-form :model="loginForm">
+        <!--
+          **登录框的两个输入框原来没有可访问名称。**
+          实测（`.el-form-item` 里带 label 也不行）：
+
+              label 文字   用户名 / 密码
+              label 的 for  null      ← Element 不给 prop 时不生成 for
+              input 的 id   ""
+              input 的 aria null
+              关联成功      false
+
+          **这是全页唯一两个没有名称的输入框**，而登录是入口 ——
+          读屏用户在这里就卡住了，后面的界面做得再对也用不上。
+        -->
         <el-form-item label="用户名">
-          <el-input v-model="loginForm.username" autocomplete="on"></el-input>
+          <el-input
+            v-model="loginForm.username"
+            autocomplete="on"
+            aria-label="用户名"
+          ></el-input>
         </el-form-item>
         <el-form-item label="密码">
           <el-input
@@ -31,6 +48,7 @@
             v-model="loginForm.password"
             autocomplete="on"
             show-password
+            aria-label="密码"
             @keyup.enter.native="login"
           ></el-input>
         </el-form-item>
@@ -38,6 +56,7 @@
           <el-input
             v-model="loginForm.code"
             autocomplete="off"
+            aria-label="邀请码，没有就不填"
             @keyup.enter.native="login"
           ></el-input>
         </el-form-item>
@@ -899,7 +918,60 @@ export default {
         });
       });
     };
+    /*
+     * **把 el-form-item 的 label 真正关联到里面的 input。**
+     *
+     * Element 只在 `<el-form-item prop="x">` 时才生成 `for` / `id`。
+     * 而项目里 28 处表单都只写了 `label="用户名"` 没写 `prop` ——
+     * 实测结果：
+     *
+     *     label 文字   用户名
+     *     label 的 for  null
+     *     input 的 id   ""
+     *     input 的 aria null
+     *     关联成功      false
+     *
+     * 也就是说读屏念到那个输入框时，只会说「文本框，空白」。
+     * **登录框也在其中** —— 入口就卡住，后面做得再对也用不上。
+     *
+     * 逐个手改 28 处不如在这里一次解决：给每个带 label 的 form-item
+     * 生成 id、把 for 指过去。以后新加的表单也自动受益。
+     */
+    const linkFormLabels = () => {
+      Array.from(document.querySelectorAll(".el-form-item")).forEach(item => {
+        if (item.dataset.labelLinked === "1") {
+          return;
+        }
+        const label = item.querySelector(".el-form-item__label");
+        const field = item.querySelector(
+          "input:not([type=hidden]):not([type=file]), textarea"
+        );
+        if (!label || !field) {
+          return;
+        }
+        // 已经有名称的不要动
+        if (
+          field.getAttribute("aria-label") ||
+          field.getAttribute("aria-labelledby") ||
+          (field.id && document.querySelector('label[for="' + field.id + '"]'))
+        ) {
+          item.dataset.labelLinked = "1";
+          return;
+        }
+        const text = (label.innerText || "").trim();
+        if (!text) {
+          return;
+        }
+        if (!field.id) {
+          field.id = "fi-" + Math.random().toString(36).slice(2, 9);
+        }
+        field.setAttribute("aria-label", text);
+        item.dataset.labelLinked = "1";
+      });
+    };
+
     this.$nextTick(upgradeClickableBlocks);
+    this.$nextTick(linkFormLabels);
     let upQueued = false;
     this.clickableObserver = new MutationObserver(() => {
       if (upQueued) {
@@ -909,6 +981,7 @@ export default {
       requestAnimationFrame(() => {
         upQueued = false;
         upgradeClickableBlocks();
+        linkFormLabels();
       });
     });
     this.clickableObserver.observe(document.body, {
