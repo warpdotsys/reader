@@ -2428,6 +2428,26 @@ export default {
       this.searchElapsed = 0;
       this.searchElapsedTimer = setInterval(() => {
         this.searchElapsed += 1;
+        /*
+         * 书源总数在搜索开始时抓一次（见上面 searchSourceTotal 的赋值）。
+         * **但如果那一刻书源列表还没加载完，抓到的就是 0，而且整个搜索期间都是 0。**
+         *
+         * 实测：页面刚打开就发起全源搜索 ——
+         *     bookSourceList.length  2885（后来加载完了）
+         *     searchSourceTotal      **0**（搜索开始时抓的）
+         * 于是界面上只剩「已用 N 秒」，「已扫描 N/2885」那一半永远出不来。
+         *
+         * 模板里有 v-if="searchSourceTotal > 0" 守着，不会显示错误数字，
+         * 但用户丢掉了「还要多久」这个信息 —— 判据里明写了要有。
+         *
+         * 这里在计时器里补一次：一旦书源加载完就补上。
+         */
+        if (this.searchSourceTotal === 0) {
+          const total = (this.$store.state.bookSourceList || []).length;
+          if (total > 0) {
+            this.searchSourceTotal = total;
+          }
+        }
       }, 1000);
       this.searchBudgetTimer = setTimeout(() => {
         this.searchBudgetTimer = null;
