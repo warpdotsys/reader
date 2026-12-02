@@ -602,6 +602,17 @@ export default {
       const self = this;
       return new Promise((resolve, reject) => {
         const tryClose = function() {
+          /*
+           * 判据「健壮性」：卡住必须在有限时间内自己解开。
+           *
+           * SSE 的 `error` 只在连接层出错时触发。服务端发一半就沉默、
+           * 连接还开着，`error` / `end` 都不会来 ——
+           * 这本书会永远挂在 cachingBookList 里，界面一直显示「缓存中」。
+           */
+          if (window.cacheStallTimer && window.cacheStallTimer[book.bookUrl]) {
+            clearTimeout(window.cacheStallTimer[book.bookUrl]);
+            delete window.cacheStallTimer[book.bookUrl];
+          }
           try {
             if (
               window.cacheEventSource[book.bookUrl] &&
@@ -640,6 +651,33 @@ export default {
         window.cacheEventSource[book.bookUrl] = new EventSource(url, {
           withCredentials: true
         });
+        /*
+         * **这里用「停滞检测」而不是总时长预算。**
+         *
+         * 缓存 457 章本身就要好几分钟，设一个总预算是错的。
+         * 正确的判据是：**多久没有任何进展**。
+         *
+         * 实测一章约 400ms，所以连续 120 秒收不到一条 message
+         * 就可以判定卡住了。
+         */
+        window.cacheStallTimer = window.cacheStallTimer || {};
+        window.cacheStallTimer[book.bookUrl] = null;
+        const armStall = () => {
+          if (window.cacheStallTimer[book.bookUrl]) {
+            clearTimeout(window.cacheStallTimer[book.bookUrl]);
+          }
+          window.cacheStallTimer[book.bookUrl] = setTimeout(() => {
+            delete window.cacheStallTimer[book.bookUrl];
+            tryClose();
+            self.$retryableError(
+              "缓存「" + book.name + "」停滞了",
+              "连续 120 秒没有收到任何进展。已经停下了，可以点这里重来。",
+              () => self.cacheBookSSE(book)
+            );
+            reject("缓存停滞");
+          }, 120000);
+        };
+        armStall();
         window.cacheEventSource[book.bookUrl].addEventListener("error", e => {
           tryClose();
           try {
@@ -669,6 +707,8 @@ export default {
           }
         });
         window.cacheEventSource[book.bookUrl].addEventListener("message", e => {
+          /* 收到一条进展就重新计时 —— 说明还在动 */
+          armStall();
           try {
             if (e.data) {
               const result = JSON.parse(e.data);
