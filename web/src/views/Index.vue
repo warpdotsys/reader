@@ -816,8 +816,46 @@ const BookList = {
           <BookKind v-if="isSearchResult" :book="book" />
           <div class="last-chapter" v-if="book.latestChapterTitle"> {{ book.lastCheckTime ? dateFormat(book.lastCheckTime) : "最新" }}：{{ book.latestChapterTitle }} </div>
           <div v-if="isSearchResult">
-            <el-tag type="success" :effect="$store.getters.isNight ? 'dark' : 'light'" class="setting-connect" @click.stop="$emit('addBookToShelf', book)"> 加入书架 </el-tag>
-            <span class="source-count" v-if="showSourceCount" @click.stop="$emit('showSearchBookSourceList', book)">{{ book.sourceCount || 1 }} 个书源</span>
+            <!--
+              「加入书架」和「1 个书源」原来都是裸 @click 的 span/tag：
+              **键盘用户按 Tab 到不了，读屏也念不出来。**
+              而「加入书架」正是搜完书之后最想点的那一下。
+
+              实测（400px，搜索结果卡内）：
+                  setting-connect  70×32  focusable **false**
+                  source-count     54×20  focusable **false**
+            -->
+            <!--
+              这里**不能用 el-tag**：实测给它加 role / tabindex / aria-label，
+              渲染出来一个都没落上 ——
+
+                  <span class="setting-connect el-tag el-tag--success el-tag--dark"> 加入书架 </span>
+
+              改成同样 class 的裸 span，样式完全一致（el-tag 那几个类就是样式来源），
+              而属性会正常落到 DOM 上。
+            -->
+            <span
+              class="setting-connect el-tag el-tag--success"
+              :class="$store.getters.isNight ? 'el-tag--dark' : 'el-tag--light'"
+              role="button"
+              tabindex="0"
+              :aria-label="'把《' + book.name + '》加入书架'"
+              @click.stop="$emit('addBookToShelf', book)"
+              @keydown.enter.stop.prevent="$emit('addBookToShelf', book)"
+              @keydown.space.stop.prevent="$emit('addBookToShelf', book)"
+              > 加入书架 </span
+            >
+            <span
+              class="source-count"
+              v-if="showSourceCount"
+              role="button"
+              tabindex="0"
+              :aria-label="'《' + book.name + '》有 ' + (book.sourceCount || 1) + ' 个书源，查看列表'"
+              @click.stop="$emit('showSearchBookSourceList', book)"
+              @keydown.enter.stop.prevent="$emit('showSearchBookSourceList', book)"
+              @keydown.space.stop.prevent="$emit('showSearchBookSourceList', book)"
+              >{{ book.sourceCount || 1 }} 个书源</span
+            >
           </div>
         </div>
       </div>
@@ -952,8 +990,32 @@ const BookVirtualList = {
             <BookKind v-if="isSearchResult" :book="itemData" />
             <div class="last-chapter" v-if="itemData.latestChapterTitle"> {{ itemData.lastCheckTime ? dateFormat(itemData.lastCheckTime) : "最新" }}：{{ itemData.latestChapterTitle }} </div>
             <div v-if="isSearchResult">
-              <el-tag type="success" :effect="$store.getters.isNight ? 'dark' : 'light'" class="setting-connect" @click.stop="$emit('addBookToShelf', itemData)"> 加入书架 </el-tag>
-              <span class="source-count" v-if="showSourceCount" @click.stop="$emit('showSearchBookSourceList', itemData)">{{ itemData.sourceCount || 1 }} 个书源</span>
+              <!--
+                这是**真正渲染搜索结果卡**的那一处（VirtList 的插槽）。
+                上面 828 行附近还有一份一模一样的（在组件 template 字符串里），
+                那是死代码 —— 我第一次改的就是那一份，改完页面上毫无变化。
+                同一个文件里两处同名控件，改之前得先确认哪一处是活的。
+              -->
+              <span
+                class="setting-connect el-tag el-tag--success"
+                :class="$store.getters.isNight ? 'el-tag--dark' : 'el-tag--light'"
+                role="button"
+                tabindex="0"
+                :aria-label="'把《' + itemData.name + '》加入书架'"
+                @click.stop="$emit('addBookToShelf', itemData)"
+                @keydown.enter.stop.prevent="$emit('addBookToShelf', itemData)"
+                @keydown.space.stop.prevent="$emit('addBookToShelf', itemData)"
+                > 加入书架 </span>
+              <span
+                class="source-count"
+                v-if="showSourceCount"
+                role="button"
+                tabindex="0"
+                :aria-label="'《' + itemData.name + '》有 ' + (itemData.sourceCount || 1) + ' 个书源，查看列表'"
+                @click.stop="$emit('showSearchBookSourceList', itemData)"
+                @keydown.enter.stop.prevent="$emit('showSearchBookSourceList', itemData)"
+                @keydown.space.stop.prevent="$emit('showSearchBookSourceList', itemData)"
+                >{{ itemData.sourceCount || 1 }} 个书源</span>
             </div>
           </div>
         </template>
@@ -6481,6 +6543,19 @@ body.mini-interface .tbi:active {
   .row-btn,
   .row-field {
     min-height: 44px;
+  }
+
+  /*
+   * 搜索结果卡里的两个动作。实测高度只有 32 / 20 ——
+   * 手机上这两个是最想点的（加入书架、看有哪些源）。
+   */
+  .setting-connect,
+  .source-count {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding-top: 0;
+    padding-bottom: 0;
   }
 
   /* .el-input / .el-select 内部是 30px 高，跟着一起抬 */
