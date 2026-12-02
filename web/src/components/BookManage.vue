@@ -78,7 +78,8 @@
           <template slot-scope="scope">
             <span>共 {{ scope.row.totalChapterNum }} 章</span><br />
             <span v-if="scope.row.origin !== 'loc_book'">
-              服务器缓存： {{ scope.row.cachedChapterCount || 0 }} 章 <br />
+              服务器缓存： {{ scope.row.cachedChapterCount || 0 }} /
+              {{ scope.row.totalChapterNum }} 章 <br />
             </span>
             <span>浏览器缓存： {{ scope.row.localCacheCount }} 章</span>
           </template>
@@ -105,8 +106,17 @@
               @command="cacheBook(scope.row, $event)"
             >
               <el-button class="text-button" type="text" size="medium">
+                <!--
+                  判据「等待」：能看见进度、能估出还要多久。
+                  原来只有「缓存中」三个字加一个转圈 —— 没有任何数字。
+                  下面那一行在缓存过程中会从 0 涨到 N，但用户得自己盯着算。
+                -->
                 <span v-if="isCaching(scope.row)">
-                  <i class="el-icon-loading"></i> 缓存中
+                  <i class="el-icon-loading"></i>
+                  缓存中 {{ scope.row.cachedChapterCount || 0 }}/{{ scope.row.totalChapterNum }}
+                  <template v-if="cacheEta(scope.row) !== null">
+                    · 约剩 {{ cacheEta(scope.row) }}
+                  </template>
                 </span>
                 <span v-else>
                   缓存<i class="el-icon-arrow-down el-icon--right"></i>
@@ -509,6 +519,38 @@ export default {
         !!(window.cacheRequestHandle && window.cacheRequestHandle[book.bookUrl])
       );
     },
+    /**
+     * 「还要多久」。
+     *
+     * 判据「等待」要求能估出剩余时间。这里按**已完成章数 ÷ 已用秒数**算速率，
+     * 再推剩余章数需要多久。
+     *
+     * 已经完成的章数少于 3 时不估算 —— 前两章的速率波动太大，
+     * 报一个错得离谱的数字比不报更糟。
+     */
+    cacheEta(book) {
+      const startAt = (window.cacheStartAt || {})[book.bookUrl];
+      const done = book.cachedChapterCount || 0;
+      const total = book.totalChapterNum || 0;
+      if (!startAt || done < 3 || total <= done) return null;
+      const elapsed = (Date.now() - startAt) / 1000;
+      if (elapsed < 3) return null;
+      const rate = done / elapsed;
+      if (!(rate > 0)) return null;
+      const remain = Math.round((total - done) / rate);
+      if (!isFinite(remain) || remain <= 0) return null;
+      /*
+       * **单位在这里统一加，模板里不再拼。**
+       *
+       * 第一版这里返回数字、模板写「约剩 {{ }} 秒」，
+       * 而超过一小时时返回字符串「19 分钟」——
+       * 渲染出来是「约剩 19 分钟 秒」。实测发现的。
+       *
+       * 阈值也从 3600 改成 90：半小时显示成「约剩 1800 秒」没人能读懂。
+       */
+      if (remain >= 90) return Math.round(remain / 60) + " 分钟";
+      return remain + " 秒";
+    },
     cacheBook(book, command) {
       this[command](book);
     },
@@ -648,6 +690,9 @@ export default {
         const url = buildURL(self.api + "/cacheBookSSE", params);
         tryClose();
         self.cachingBookList = self.cachingBookList.concat([book]);
+        /* 记下开始时间，用来算「约剩多少秒」 */
+        window.cacheStartAt = window.cacheStartAt || {};
+        window.cacheStartAt[book.bookUrl] = Date.now();
         window.cacheEventSource[book.bookUrl] = new EventSource(url, {
           withCredentials: true
         });
