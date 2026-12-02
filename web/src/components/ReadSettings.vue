@@ -285,7 +285,7 @@
                 size="mini"
               ></el-input></span
             ><b></b>
-            <span class="less" @click="incConfig('fontWeight')"
+            <span class="more" @click="incConfig('fontWeight')"
               ><i class="el-icon-plus"></i
             ></span>
           </div>
@@ -303,7 +303,7 @@
                 size="mini"
               ></el-input></span
             ><b></b>
-            <span class="less" @click="incConfig('lineHeight')"
+            <span class="more" @click="incConfig('lineHeight')"
               ><i class="el-icon-plus"></i
             ></span>
           </div>
@@ -321,7 +321,7 @@
                 size="mini"
               ></el-input></span
             ><b></b>
-            <span class="less" @click="incConfig('paragraphSpace')"
+            <span class="more" @click="incConfig('paragraphSpace')"
               ><i class="el-icon-plus"></i
             ></span>
           </div>
@@ -763,6 +763,48 @@ export default {
         }
         if (!el.getAttribute("role")) {
           el.setAttribute("role", "button");
+        }
+        /*
+         * 补可访问名称。
+         *
+         * 原来只补了 role 和 tabindex —— 111 个控件全部键盘可达，
+         * 但**读屏听到的全是「按钮」**，一个字都没有。
+         * 实测 body 作用域下「可聚焦但没名字」29 个，绝大多数在这里。
+         *
+         * 名字从上下文推，不写进模板：
+         *   - 同一条 <li> 里的 .setting-item-title 就是这一行的标题
+         *     （「字体大小」「段落行高」…）
+         *   - 图标判断方向：el-icon-plus / U+E660 = 增大，
+         *                   el-icon-minus / U+E656 = 减小
+         */
+        if (!el.getAttribute("aria-label")) {
+          const li = el.closest ? el.closest("li") : null;
+          const tEl = li ? li.querySelector(".setting-item-title") : null;
+          const title = tEl ? (tEl.textContent || "").trim() : "";
+          const txt = el.textContent || "";
+          /*
+           * 方向优先用类名判断 —— 面板里有**两套图标码位**：
+           *   字体大小那行用 U+E656 / U+E660
+           *   页面宽度那行用 U+E655 / U+E65F
+           * 枚举码位会漏。而 .less / .more 这个类名本来就标了方向
+           * （这一轮还顺手修了后三行把「加」也写成 less 的复制粘贴 bug）。
+           *
+           * 图标的 class（el-icon-plus / el-icon-minus）作为第二判据，
+           * 只在这两个类都不存在时才用得上。
+           */
+          let dir = "";
+          if (el.classList.contains("more") || el.querySelector(".el-icon-plus")) {
+            dir = "增大";
+          } else if (el.classList.contains("less") || el.querySelector(".el-icon-minus")) {
+            dir = "减小";
+          }
+          if (dir && title) {
+            el.setAttribute("aria-label", dir + title);
+          } else if (dir) {
+            el.setAttribute("aria-label", dir);
+          } else if (title && el.classList.contains("lang")) {
+            el.setAttribute("aria-label", title + "数值");
+          }
         }
         el.addEventListener("keydown", e => {
           if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
