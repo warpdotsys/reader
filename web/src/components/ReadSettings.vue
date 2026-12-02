@@ -6,12 +6,19 @@
   >
     <div class="settings-title">
       设置
-      <div class="title-btn" tabindex="0" role="button" @click="resetConfig">重置</div>
-      <div class="title-btn" tabindex="0" role="button" @click="restoreConfig">同步</div>
-      <div class="title-btn" tabindex="0" role="button" @click="backupConfig">保存</div>
+      <!--
+        DOM 顺序 = 视觉从左到右 = Tab 顺序。
+        原来是 重置/同步/保存/取消自动同步 + 各自 float:right，
+        而 float:right 是「DOM 里第一个浮到最右」——
+        于是视觉出来是 取消自动同步/保存/同步/重置，
+        **而 Tab 跟 DOM 走，等于从右往左跳。**
+      -->
       <div class="title-btn" tabindex="0" role="button" @click="toggleNotAutoSync">
         {{ notAutoSync ? "自动同步" : "取消自动同步" }}
       </div>
+      <div class="title-btn" tabindex="0" role="button" @click="backupConfig">保存</div>
+      <div class="title-btn" tabindex="0" role="button" @click="restoreConfig">同步</div>
+      <div class="title-btn" tabindex="0" role="button" @click="resetConfig">重置</div>
     </div>
     <div class="setting-list">
       <ul>
@@ -1273,11 +1280,17 @@ export default {
      * BookShelf.vue 里已经踩过同一个坑并写了注释，这处没跟上。
      */
     color: var(--c-text-secondary);
+    display: flex;
+    align-items: center;
     font-family: -apple-system, "Noto Sans", "Helvetica Neue", Helvetica, "Nimbus Sans L", Arial, "Liberation Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "Source Han Sans CN", "Microsoft YaHei", "Wenquanyi Micro Hei", "WenQuanYi Zen Hei", "ST Heiti", SimHei, "WenQuanYi Zen Hei Sharp", sans-serif;
     font-weight: 400;
 
     .title-btn {
-      float: right;
+      /* float 会让 Tab 顺序跟视觉相反，交给容器的 flex */
+      &:first-of-type {
+        /* 「设置」是直接文字（匿名 flex item），没法给它 margin —— 让第一个按钮负责推开 */
+        margin-left: auto;
+      }
       font-size: 14px;
       color: var(--c-primary);
       cursor: pointer;
