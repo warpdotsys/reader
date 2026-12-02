@@ -1787,6 +1787,44 @@ export default {
   scrollbar-width: none; /* Firefox 64+ / Chromium 121+ */
 }
 
+/*
+ * ===== 表格体的滚动条要显出来 =====
+ *
+ * 全局把滚动条藏了（阅读页要清爽），但**表格不是阅读页**。
+ *
+ * 实测「书源管理」对话框：
+ *   DOM 里 25 行（分页 25 条/页）
+ *   .el-table__body-wrapper 高 257，scrollHeight 1225 → **968px 在下面**
+ *   overflow-y: auto，能滚
+ *   **scrollbarWidth: 0** —— 滚动条宽度为零
+ *
+ * 用户看到 5 行 + 一条横线，没有任何线索说明下面还有 20 行。
+ * 这是「能用但不知道能用」——和判据里「能读、能点」是两回事。
+ */
+.el-table__body-wrapper {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+}
+
+.el-table__body-wrapper::-webkit-scrollbar {
+  display: block !important;
+  width: 8px !important;
+  height: 8px !important;
+}
+
+.el-table__body-wrapper::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.28);
+  border-radius: 4px;
+}
+
+.el-table__body-wrapper::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.el-table__body-wrapper::-webkit-scrollbar-track {
+  background: transparent;
+}
+
 *::-webkit-scrollbar {
   display: none;
   width: 0 !important;
