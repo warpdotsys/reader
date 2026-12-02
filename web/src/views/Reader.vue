@@ -5297,7 +5297,7 @@ export default {
 
     .content {
       font-size: 18px;
-      line-height: 1.8;
+      line-height: 1.6;
       overflow: hidden;
       font-family: 'Microsoft YaHei', PingFangSC-Regular, HelveticaNeue-Light, 'Helvetica Neue Light', sans-serif;
 
@@ -5744,7 +5744,7 @@ export default {
 
 .tool-bar .tools .tool-icon .icon-text {
   font-size: 10px;
-  line-height: 1.1;
+  line-height: 1.2;
 }
 
 @media (max-width: 750px) {
@@ -5822,7 +5822,7 @@ export default {
 .chapter .content .content-inner h3 {
   font-size: 20px;
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.5;
   letter-spacing: -0.02em;
   margin: 0 0 1.4em;
   text-align: center;
@@ -5832,7 +5832,7 @@ export default {
 /* 正文：行高和段距都略放开，长段落更好读 */
 .chapter .content .content-inner p {
   margin: 0 0 1em;
-  line-height: 1.85;
+  line-height: 1.6;
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
@@ -5977,8 +5977,8 @@ export default {
 
 .rbar-book {
   font-size: 13px;
-  font-weight: 510;
-  line-height: 1.3;
+  font-weight: 500;
+  line-height: 1.35;
   letter-spacing: -0.01em;
   color: var(--c-text);
   overflow: hidden;
@@ -5988,7 +5988,7 @@ export default {
 
 .rbar-chap {
   font-size: 11px;
-  line-height: 1.3;
+  line-height: 1.35;
   color: var(--c-text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -6034,7 +6034,7 @@ export default {
   text-align: left;
   font: inherit;
   font-size: 12px;
-  line-height: 1.4;
+  line-height: 1.5;
   color: var(--c-text);
   padding: 8px 10px;
   border-radius: var(--radius-md);
@@ -6136,7 +6136,7 @@ export default {
    * 抬到 11px，落回整数刻度。
    */
   font-size: 11px;
-  line-height: 1.1;
+  line-height: 1.2;
   letter-spacing: 0.02em;
 }
 
@@ -6174,7 +6174,7 @@ export default {
   border-radius: var(--radius-pill);
   background-color: rgba(255, 255, 255, 0.06);
   font-size: 11px;
-  line-height: 1.4;
+  line-height: 1.5;
   font-variant-numeric: tabular-nums;
   color: var(--c-text-secondary);
   cursor: pointer;
@@ -6240,7 +6240,7 @@ export default {
 .chapter .content .content-inner h3 {
   font-size: 20px;
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.5;
   letter-spacing: -0.02em;
   margin: 0 0 1.5em;
   text-align: center;
@@ -6249,7 +6249,7 @@ export default {
 
 .chapter .content .content-inner p {
   margin: 0 0 1em;
-  line-height: 1.9;
+  line-height: 2;
 }
 
 /* ---------------- 左右翻页提示 ---------------- */

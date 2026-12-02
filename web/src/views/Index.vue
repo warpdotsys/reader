@@ -5450,7 +5450,7 @@ export default {
 .panel-heading h2 {
   margin: 0;
   font-size: 24px;
-  line-height: 1.15;
+  line-height: 1.2;
   letter-spacing: -0.032em;
   font-weight: 600;
   color: var(--c-text);
@@ -5525,7 +5525,7 @@ export default {
 .stat-num {
   font-size: 24px;
   font-weight: 700;
-  line-height: 1.1;
+  line-height: 1.2;
   letter-spacing: -0.03em;
   color: var(--c-text);
   font-variant-numeric: tabular-nums;
@@ -5536,7 +5536,7 @@ export default {
 
 .stat-lbl {
   font-size: 11px;
-  line-height: 1.3;
+  line-height: 1.35;
   letter-spacing: 0.04em;
   color: var(--c-text-tertiary);
 }
@@ -5762,7 +5762,7 @@ export default {
 
 .row-title {
   font-size: 14px;
-  font-weight: 510;
+  font-weight: 500;
   line-height: 1.35;
   letter-spacing: -0.005em;
   overflow: hidden;
@@ -5852,7 +5852,7 @@ export default {
   background: transparent;
   color: var(--c-text);
   font-size: 14px;
-  line-height: 1.4;
+  line-height: 1.5;
   padding: 6px 0;
   outline: none;
 }
@@ -6631,7 +6631,7 @@ body.mini-interface .tbi:active {
   text-align: left;
   font-size: 12px;
   font-weight: 600;
-  line-height: 1.32;
+  line-height: 1.35;
   letter-spacing: -0.008em;
   max-height: none;
   margin-top: 8px;
@@ -6643,7 +6643,7 @@ body.mini-interface .tbi:active {
   margin-top: 3px;
   padding: 0 1px;
   font-size: 11px;
-  line-height: 1.3;
+  line-height: 1.35;
   color: var(--c-text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
