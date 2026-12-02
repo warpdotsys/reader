@@ -3546,7 +3546,7 @@ body .el-notification .el-notification__closeBtn:hover {
 .el-message-box__btns .el-button--primary {
   background-color: var(--c-primary-active);
   border-color: var(--c-primary-active);
-  color: #fff;
+  color: var(--c-text-inverse);
 }
 
 /* 上一轮只改了基色，hover 仍走 Element 默认蓝 #66b1ff。
@@ -3560,7 +3560,7 @@ body .el-notification .el-notification__closeBtn:hover {
 .el-message-box__btns .el-button--primary:active {
   background-color: #c9182f;
   border-color: #c9182f;
-  color: #fff;
+  color: var(--c-text-inverse);
 }
 
 /* $prompt 里的输入框还是 Element 默认的 4px 圆角，和其他输入框的 6px 不一致 */

@@ -5701,7 +5701,8 @@ export default {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #fff;
+  /* 开关旋钮永远是白的（白天/夜间都一样），走 inverse token */
+  background: var(--c-text-inverse);
   transition: transform 0.15s ease;
   box-shadow: var(--shadow-sm);
 }
