@@ -1287,7 +1287,18 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                         }
                     )
                     if (bookSourceList == null || bookSourceList.isEmpty()) {
-                        maxSize.element = index
+                        /*
+                         * **和 searchBookMulti 那两处同一个 bug。**
+                         *
+                         * 上面有 `if (index > maxSize.element) arrayListOf()`，
+                         * 所以 `maxSize.element = index` 会让后面所有源被静默跳过。
+                         *
+                         * 这是「换源」路径（searchBookSource / searchBookSourceSSE）：
+                         * **一个解析不出的槽位会让换源少掉后面全部候选源。**
+                         * 用户看到的是「只有 14 个源」，而实际可能有几十个。
+                         *
+                         * 改成跳过这一个下标。
+                         */
                         arrayListOf<SearchBook>()
                     } else {
                         searchBookWithSource(
@@ -1421,7 +1432,18 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                         }
                     )
                     if (bookSourceList == null || bookSourceList.isEmpty()) {
-                        maxSize.element = index
+                        /*
+                         * **和 searchBookMulti 那两处同一个 bug。**
+                         *
+                         * 上面有 `if (index > maxSize.element) arrayListOf()`，
+                         * 所以 `maxSize.element = index` 会让后面所有源被静默跳过。
+                         *
+                         * 这是「换源」路径（searchBookSource / searchBookSourceSSE）：
+                         * **一个解析不出的槽位会让换源少掉后面全部候选源。**
+                         * 用户看到的是「只有 14 个源」，而实际可能有几十个。
+                         *
+                         * 改成跳过这一个下标。
+                         */
                         arrayListOf<SearchBook>()
                     } else {
                         searchBookWithSource(
