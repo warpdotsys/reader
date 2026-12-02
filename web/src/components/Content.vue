@@ -811,8 +811,30 @@ export default {
       this.$emit("nextChapter");
     },
     onError(event) {
-      // console.log(arguments);
-      this.$message.error(event.toString());
+      /*
+       * 判据「失败」：任何失败都必须回答三件事 ——
+       * 什么失败了、能不能重试、重试入口在哪。
+       *
+       * 这里原来写的是 `this.$message.error(event.toString())`。
+       * **对一个 DOM Event，`toString()` 的结果是 `[object Event]`** ——
+       * 比 error.toString() 还没有信息，用户看到的就是六个英文字符。
+       *
+       * 真正的信息在 `event.target.error`（MediaError）：
+       *   code    1 中止 / 2 网络 / 3 解码 / 4 格式不支持
+       *   message 浏览器给的补充说明
+       */
+      const media = (event && event.target && event.target.error) || null;
+      const CODE = {
+        1: "播放被中止",
+        2: "网络中断，音频没下完",
+        3: "音频解码失败（文件可能损坏）",
+        4: "这个格式播放不了，或者地址失效了"
+      };
+      const what = media && CODE[media.code] ? CODE[media.code] : "音频播放失败";
+      const more = media && media.message ? "（" + media.message + "）" : "";
+      this.$message.error(
+        what + more + " —— 可以点「朗读」重新开始，或者换一个语音"
+      );
       this.playing = false;
     },
     onSeeked() {},
