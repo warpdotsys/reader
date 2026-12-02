@@ -4359,7 +4359,27 @@ export default {
         this.cachingContentTip = "正在缓存章节  " + done + "/" + total + eta;
         if (handler.isEnd()) {
           const secs = Math.max(1, Math.round((Date.now() - this.cachingStartAt) / 1000));
-          this.$message.success("缓存完成，共 " + total + " 章，用了 " + secs + " 秒");
+          /*
+           * **取消之后不能报「缓存完成」。**
+           *
+           * cancel() 只清队列、不杀在途请求，所以 leftCount 很快变 0，
+           * 但 currentSum 要等在途那几个跑完才归零 —— isEnd() 那时才变 true。
+           * 于是就走到这里，弹出「缓存完成，共 54 章」。
+           *
+           * 实测（50/54 时点取消）：
+           *     点取消后立刻   done 50  cancelled true  left 0  isCaching false
+           *     4 秒后         **「缓存完成，共 54 章，用了 2 秒」**
+           *     最终 done      **52**（不是 54）
+           *
+           * 用户点了停止，却被告知全部成功。
+           */
+          if (handler.cancelled && handler.requestCount < total) {
+            this.$message.info(
+              "已停止：缓存了 " + handler.requestCount + " / " + total + " 章"
+            );
+          } else {
+            this.$message.success("缓存完成，共 " + total + " 章，用了 " + secs + " 秒");
+          }
           this.isCachingContent = false;
           this.cachingContentTip = "";
         }
