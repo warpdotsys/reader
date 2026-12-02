@@ -22,11 +22,24 @@
       ></el-tab-pane>
     </el-tabs>
     <div class="rss-article-list-container" ref="rssArticleListRef">
+      <!--
+        文章行、以及底部的「加载更多」原来都只有 @click ——
+        **键盘用户打不开文章、也翻不了下一页。**
+
+        实测（RSS 文章列表挂载后，1440 视口）：
+            .rss-article     460×106  role/tabindex/aria 全空
+            .load-more-rss   460×40   role/tabindex 全空
+      -->
       <div
         class="rss-article"
         v-for="(article, index) in rssArticleList"
         :key="'rss-article-' + index"
+        role="button"
+        tabindex="0"
+        :aria-label="'打开文章《' + (article.title || '未命名') + '》'"
         @click="getRssArticleContent(article)"
+        @keydown.enter.stop.prevent="getRssArticleContent(article)"
+        @keydown.space.stop.prevent="getRssArticleContent(article)"
       >
         <div class="rss-article-info">
           <div class="rss-article-title">{{ article.title }}</div>
@@ -48,7 +61,17 @@
       </div>
       <div
         class="load-more-rss"
+        role="button"
+        tabindex="0"
+        :aria-disabled="hasMoreRssArticles ? 'false' : 'true'"
+        :aria-label="hasMoreRssArticles ? '加载更多文章' : '没有更多文章了'"
         @click="hasMoreRssArticles && getRssArticles(page + 1)"
+        @keydown.enter.stop.prevent="
+          hasMoreRssArticles && getRssArticles(page + 1)
+        "
+        @keydown.space.stop.prevent="
+          hasMoreRssArticles && getRssArticles(page + 1)
+        "
       >
         {{ hasMoreRssArticles ? "加载更多" : "没有更多啦" }}
       </div>
