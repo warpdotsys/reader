@@ -6368,8 +6368,22 @@ export default {
    上一章/下一章被挤到屏幕外，得横滑才能点到。
    420px 以下去掉文字标签，只留图标。 */
 @media (max-width: 420px) {
+  /*
+   * 34 → 44。
+   *
+   * 上面那条注释写的「去掉文字标签，只留图标」是对的 ——
+   * 原来的问题是**文字标签**把内容撑到 450px，挤进 359px 的胶囊里。
+   * 去掉标签之后按钮只剩图标，min-width 34 就够了，**但 34 太窄**：
+   * 触控目标的通行下限是 44×44。
+   *
+   * 实测（400px 视口）：底部胶囊只占 253px，右边留了 131px 空白 ——
+   * **不是没地方，是 min-width 把按钮卡在 34。**
+   *
+   * 7 个按钮 × 44 = 308，加内边距 8 + 边框 2 = 318，
+   * 而胶囊上限是 calc(100% - 16px) = 384。装得下。
+   */
   .rfoot-btn {
-    min-width: 34px;
+    min-width: 44px;
     height: 38px;
     padding: 4px 5px;
   }
@@ -6379,7 +6393,7 @@ export default {
   }
 
   .rfoot-chap {
-    min-width: 28px;
+    min-width: 44px;
     padding: 4px 4px;
   }
 
