@@ -191,6 +191,16 @@
               :class="{ selected: config.font == index }"
               @click="setConfig('font', index)"
               >{{ font }}
+              <!--
+                上传自定义字体的角标。
+                原来只有 @click，是个鼠标专用的 <i>：
+                  role / tabindex / aria-label 全是 null
+                  键盘可达 0/5，读屏有名字 0/5，尺寸 20×20
+                判据里「三问」要求键盘能用、焦点能到、读屏能读，三条全不过。
+
+                之前那轮「键盘到不了 0 处」没抓到它，因为那次只扫 #app ——
+                这个浮窗是挂到 <body> 上的，不在扫描范围内。
+              -->
               <i
                 :class="{
                   'el-icon-upload': true,
@@ -199,7 +209,20 @@
                     config.customFontsMap &&
                     config.customFontsMap[customFonts[index]]
                 }"
+                role="button"
+                tabindex="0"
+                :aria-label="
+                  '为「' +
+                  font +
+                  '」上传自定义字体文件' +
+                  (config.customFontsMap && config.customFontsMap[customFonts[index]]
+                    ? '（已上传）'
+                    : '')
+                "
+                :title="'为「' + font + '」上传自定义字体文件'"
                 @click.stop="uploadFontFile(customFonts[index], font)"
+                @keydown.enter.stop.prevent="uploadFontFile(customFonts[index], font)"
+                @keydown.space.stop.prevent="uploadFontFile(customFonts[index], font)"
               ></i>
             </span>
             <input
