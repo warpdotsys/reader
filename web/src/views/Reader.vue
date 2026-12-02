@@ -1035,7 +1035,28 @@ export default {
       const avail = this.$store.state.windowSize.width;
       const reserve = avail < 900 ? 48 : 140;
       const limit = Math.max(320, avail - reserve);
-      return Math.min(this.$store.getters.config.readWidth, limit);
+      /*
+       * 用户原话：「调大页面宽度的时候，文字段落总体宽度没有跟随页面宽度提升」。
+       *
+       * 根因在这里：原来是 `Math.min(config.readWidth, limit)`。
+       * config.readWidth 的默认值是 **800**（plugins/config.js），
+       * 于是：
+       *   视口 1440 → min(800, 1300) = 800 → 正文 800-130 = **670px**
+       *   视口 2400 → min(800, 2260) = 800 → 正文 **still 670px**
+       * limit 变大了没用，因为 min 的另一头是个固定数字。
+       *
+       * 改成：视口的 62% 与配置值取**较大者**，再整体受 limit 和 1130 约束。
+       *   视口 1000 → max(800, 620) = 800  → 正文 670（和原来一样，窄屏不受影响）
+       *   视口 1440 → max(800, 893) = 893  → 正文 763（32 字/行）
+       *   视口 1920 → 收在 1130          → 正文 1000（41 字/行）
+       *
+       * 上限 1130 是刻意的：再宽一行就超过 41 个汉字，中文长行读起来会串行。
+       * 用户仍然可以用阅读设置里的加减按钮把宽度调到比这个更大 ——
+       * 因为取的是 max()，配置值更大时以配置为准。
+       */
+      const proportional = Math.round(avail * 0.62);
+      const capped = Math.min(proportional, 1130);
+      return Math.min(Math.max(this.$store.getters.config.readWidth, capped), limit);
     },
     popperWidth() {
       if (!this.$store.state.miniInterface) {
@@ -5024,7 +5045,19 @@ export default {
     padding: 0 65px;
     min-height: 100vh;
     min-height: calc(var(--vh, 1vh) * 100);
-    width: 670px;
+    /*
+     * 这里原来是 `width: 670px` —— **这才是正文不跟窗口走的真正闸门**。
+     *
+     * 内层 `.content-inner` 的 max-width 是 34em（612px），
+     * 即使我把它改成 clamp(34em, 54vw, 46em)，父级只有 670，
+     * 它也只能长到 670。实测：maxWidth 算出来 777.6px，实际宽度 670px。
+     *
+     * 改成 auto：配合 `margin: 0 auto` + `padding: 0 65px`，
+     * 章节区撑满父级，正文宽度完全交给内层的 clamp 决定。
+     *
+     * 背景是平铺的纸纹 PNG（background-repeat: repeat），加宽不会露边。
+     */
+    width: auto;
     margin: 0 auto;
     background-size: cover;
     position: relative;
@@ -5932,7 +5965,27 @@ export default {
 
 /* ---------------- 正文 ---------------- */
 .chapter .content .content-inner {
-  max-width: 34em;
+  /*
+   * 用户原话：「调大页面宽度的时候，文字段落总体宽度没有跟随页面宽度提升」。
+   *
+   * 根因：`34em` 是相对于本元素的 font-size（18px）算的 ——
+   * 34 × 18 = **612px，是个固定值，和视口宽度毫无关系**。
+   * 窗口拉到 2400 宽，正文还是 612px，两边一片空白。
+   *
+   * 改成 clamp：
+   *   下限 34em（612px）—— 比现在窄的窗口里宽度不变
+   *   中间 54vw         —— **跟随视口**，窗口变宽它就变宽
+   *   上限 46em（828px）—— 再宽就停住，一行约 34 个汉字，仍在校量内
+   *
+   * 1440 视口：54vw = 778px（比原来的 612 宽 166px）
+   * 1920 视口：54vw = 1037 > 828，收在上限
+   */
+  /*
+   * 宽度只留一个来源：`.chapter` 的内联 width（由 readWidthConfig 算）。
+   * 这里如果再写 max-width，会和它打架 —— 实测曾经出现
+   * 「maxWidth 算出来 777.6px，实际宽度 670px」这种两套数字并存的情况。
+   */
+  max-width: 100%;
   margin-left: auto;
   margin-right: auto;
   padding: 0 0 132px;
