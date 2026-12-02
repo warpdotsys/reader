@@ -5047,9 +5047,24 @@ export default {
 .navigation-inner-wrapper::-webkit-scrollbar {
   width: 0 !important;
 }
->>> .el-table__body-wrapper::-webkit-scrollbar {
-  width: 0 !important;
-}
+/*
+ * **这条删了。**
+ *
+ * 它和 App.vue 里 `.el-table__body-wrapper::-webkit-scrollbar { width: 8px }`
+ * 互相矛盾，而且特异度更高（`[data-v-x] .cls` (0,2,0) > `.cls` (0,1,0)）。
+ *
+ * 实测（dev，书源管理对话框，25 行）：
+ *     scrollbarWidth        "thin"        ← 标准属性生效
+ *     实际滚动条宽度        **10px**      ← 浏览器的 thin 默认值
+ *     App.vue 那条 8px      **没生效**
+ *     同时存在这条 width:0  → 在**不支持 scrollbar-width 的旧 WebView 上，
+ *                            它是唯一生效的那条**，滚动条宽度变成 0。
+ *
+ * 也就是说：当初「表格只显示 5 行、看不出还能往下滚」那个 bug，
+ * **在支持 scrollbar-width 的新浏览器上是修好了，在用户的墨水屏设备上一直没好。**
+ *
+ * 删掉这条，让 App.vue 的 8px 在旧 WebView 上生效。
+ */
 >>> .el-dialog__wrapper::-webkit-scrollbar {
   width: 0 !important;
 }
