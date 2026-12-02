@@ -30,10 +30,29 @@ const getCurrentUserName = state => {
 export default new Vuex.Store({
   state: {
     connected: false,
+    /*
+     * 默认接口地址 = 当前 host + 去掉 index.html 和尾部斜杠的路径 + /reader3
+     *
+     * **原来只去掉一个尾斜杠**（`/\/$/`），而页面以 `/index.html/` 这种
+     * 带尾斜杠的形式打开时：
+     *
+     *     "/index.html/".replace("index.html","")   →  "//"
+     *              .replace(/\/$/,"")               →  "/"
+     *              + "/reader3"                     →  **"//reader3"**
+     *
+     * 实测：http://localhost:4396/index.html/ 下 store.state.api
+     * 就是 "localhost:4396//reader3"。
+     *
+     * 这里能跑（Vert.x 会把 // 归一成 /），但换个反代/Nginx 就未必 ——
+     * 而封面的 src 也带这个前缀，`//assets/...` 在浏览器里会被当成
+     * **协议相对 URL** 解析到 http://assets/… 这个不存在的主机。
+     *
+     * 改成 `/\/+$/`：去掉**所有**尾部斜杠。
+     */
     api:
       getCache("api_prefix") ||
       location.host +
-        location.pathname.replace("index.html", "").replace(/\/$/, "") +
+        location.pathname.replace("index.html", "").replace(/\/+$/, "") +
         "/reader3",
     shelfBooks: [],
     readingBook: {},
