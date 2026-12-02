@@ -269,6 +269,24 @@ export default {
       this.refreshLoading = true;
       this.$emit("refresh");
     },
+    /**
+     * 让父组件在刷新结束（成功或失败）时调一次，把按钮复位。
+     *
+     * **原来的复位只挂在 `catalog` 的 watcher 上** ——
+     * 也就是「catalog 变了才复位」。可刷新失败时 catalog 不会变，
+     * 于是按钮永久停在「刷新中...」。实测这条路径：
+     *
+     *     点刷新 → refreshLoading = true
+     *            → 父组件 loadCatalog 失败 → 弹一条可点重试的通知
+     *            → catalog 没变 → watcher 不触发
+     *            → **按钮一直「刷新中...」，而且再点也不会重发**
+     *              （refreshChapter 没有守卫，但用户看到的是转圈，以为在跑）
+     *
+     * 父组件 Reader.vue 的 refreshCatalog 现在改成在 `.finally()` 里调这个方法。
+     */
+    doneRefreshing() {
+      this.refreshLoading = false;
+    },
     async changeRule() {
       const res = await this.$msgbox({
         title: "修改目录规则",

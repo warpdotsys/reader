@@ -1725,7 +1725,20 @@ export default {
       );
     },
     refreshCatalog() {
-      return this.loadCatalog(true);
+      /*
+       * 刷新结束时一定让目录浮层把「刷新中...」复位 —— **成功和失败都要**。
+       *
+       * 原来只靠 PopCatalog 里 `catalog` 的 watcher 复位，
+       * 而失败时 catalog 不变，按钮就永久卡在「刷新中...」。
+       */
+      const done = () => {
+        const c = this.$refs.popCata;
+        if (c && typeof c.doneRefreshing === "function") c.doneRefreshing();
+      };
+      return Promise.resolve(this.loadCatalog(true)).then(done, err => {
+        done();
+        throw err;
+      });
     },
     getBookContent(chapterIndex, options, refresh, cache) {
       return this.$root.$children[0].getBookContent(
