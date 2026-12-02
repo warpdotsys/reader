@@ -1092,7 +1092,26 @@ export default {
        * 因为取的是 max()，配置值更大时以配置为准。
        */
       const proportional = Math.round(avail * 0.62);
-      const capped = Math.min(proportional, 1130);
+      /*
+       * 上限不能拍一个固定 px —— 要按**字号**算。
+       *
+       * 我第一版写的是「视口的 62%，上限 1130」，理由是「24px 字号下约 32 字/行」。
+       * **那个 24px 是我做字号实验时写进 dev config 的，不是默认值。**
+       * plugins/config.js 里 fontSize 默认是 **18**。
+       *
+       * 部署实例实测（1440 视口、默认 18px）：
+       *     .content-inner 763 宽 / 18px = **42 个汉字一行**
+       * 中文舒适区间是 30~40，42 已经超了。原来的设计是 670 宽 = 37 字，反而更好。
+       *
+       * 所以：**按 40 字为上限**，随字号走。
+       *     18px → 720 正文（40 字）
+       *     24px → 960 正文（40 字）
+       * 这样「窗口变宽 → 正文变宽」仍然成立（670 → 720），
+       * 但不会在默认字号下变成一堵墙。
+       */
+      const fs = this.$store.getters.config.fontSize || 18;
+      const charCap = Math.round(fs * 40) + 130;   // +130 是 .chapter 两侧 65px padding
+      const capped = Math.min(proportional, charCap, 1130);
       return Math.min(Math.max(this.$store.getters.config.readWidth, capped), limit);
     },
     popperWidth() {
