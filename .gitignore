@@ -92,3 +92,6 @@ src/main/resources/web/js/setting.*.js
 src/main/resources/web/css/*.css
 src/main/resources/web/index.html
 src/main/resources/web/service-worker.js
+
+# 设计对比截图，只在本地
+.design/

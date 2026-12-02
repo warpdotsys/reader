@@ -304,7 +304,7 @@ export default {
   border: 1px solid var(--c-border-soft, rgba(0,0,0,.08));
   background: var(--c-surface, #f7f8fa);
   color: var(--c-text-secondary, #606266);
-  font-size: 12.5px;
+  font-size: 12px;
   cursor: pointer;
   user-select: none;
 }

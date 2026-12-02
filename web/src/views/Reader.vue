@@ -5144,7 +5144,7 @@ export default {
         align-items: center;
 
         .close-btn, .collapse-btn {
-          font-size: 22px;
+          font-size: 20px;
           height: 35px;
           cursor: pointer;
         }
@@ -5811,7 +5811,7 @@ export default {
   border-radius: 999px;
   background-color: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.05);
-  font-size: 10.5px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
   color: var(--c-text-secondary);
 }
@@ -5820,7 +5820,7 @@ export default {
 .chapter .content .content-inner h1,
 .chapter .content .content-inner h2,
 .chapter .content .content-inner h3 {
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 600;
   line-height: 1.4;
   letter-spacing: -0.02em;
@@ -6013,7 +6013,7 @@ export default {
 /* 「自动阅读」右边显示开/关，不用点进去才知道当前状态 */
 .rmenu-state {
   margin-left: auto;
-  font-size: 11.5px;
+  font-size: 12px;
   padding: 0 6px;
   border-radius: 999px;
   color: var(--c-text-tertiary);
@@ -6033,7 +6033,7 @@ export default {
   gap: 8px;
   text-align: left;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.4;
   color: var(--c-text);
   padding: 8px 10px;
@@ -6118,14 +6118,24 @@ export default {
   border-radius: 11px;
   background: transparent;
   color: var(--c-text-secondary);
-  font-size: 15px;
+  font-size: 14px;
   cursor: pointer;
   transition: background-color 0.14s var(--ease-soft),
     color 0.14s var(--ease-soft), transform 0.1s var(--ease-soft);
 }
 
 .rfoot-btn span {
-  font-size: 9.5px;
+  /*
+   * 9.5px 是唯一一个还留着小数的字号，而且偏小 ——
+   * 墨水屏上小字更容易糊，底栏这几个字是每天都看的。
+   *
+   * 实测（385 宽的底栏、46x44 的按钮）：
+   *     9.5px  两字宽 19px
+   *     11px   两字宽 22px    按钮内宽 46 - 8 padding = 38，**放得下**
+   *
+   * 抬到 11px，落回整数刻度。
+   */
+  font-size: 11px;
   line-height: 1.1;
   letter-spacing: 0.02em;
 }
@@ -6163,7 +6173,7 @@ export default {
   padding: 3px 8px;
   border-radius: 999px;
   background-color: rgba(255, 255, 255, 0.06);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.4;
   font-variant-numeric: tabular-nums;
   color: var(--c-text-secondary);
@@ -6228,7 +6238,7 @@ export default {
 .chapter .content .content-inner h1,
 .chapter .content .content-inner h2,
 .chapter .content .content-inner h3 {
-  font-size: 21px;
+  font-size: 20px;
   font-weight: 600;
   line-height: 1.4;
   letter-spacing: -0.02em;
@@ -6298,7 +6308,7 @@ export default {
   border-radius: 8px;
   background-color: rgba(255, 255, 255, 0.06);
   color: var(--c-text);
-  font-size: 11.5px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -6308,7 +6318,7 @@ export default {
 }
 
 .caching-tip {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--c-text-secondary);
 }
 
@@ -6347,7 +6357,7 @@ export default {
   .rbar-btn {
     width: 32px;
     height: 32px;
-    font-size: 15px;
+    font-size: 14px;
   }
 
   .rfoot {
@@ -6364,7 +6374,7 @@ export default {
   }
 
   .rfoot-btn span {
-    font-size: 9px;
+    font-size: 10px;
   }
 
   .chapter .content .content-inner {
@@ -6666,7 +6676,7 @@ export default {
   border: 1px solid rgba(255, 255, 255, 0.07);
   background-color: rgba(255, 255, 255, 0.04);
   color: var(--c-text-secondary);
-  font-size: 12.5px;
+  font-size: 12px;
   cursor: pointer;
   transition: background-color 0.14s var(--ease-soft), color 0.14s var(--ease-soft);
 }
@@ -6682,7 +6692,7 @@ export default {
   align-items: center;
   gap: 10px;
   padding: 6px 8px;
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--c-text-secondary);
 }
 

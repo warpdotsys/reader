@@ -453,7 +453,7 @@
   --type-body-lh: 1.65;
   --type-body-ls: 0.005em;
 
-  --type-caption-size: 0.78125rem; /* 12.5px */
+  --type-caption-size: 0.75rem; /* 12px —— 原来是 0.78125rem(12.5)，半像素值 */
   --type-caption-lh: 1.45;
   --type-caption-ls: 0.02em;      /* 小字加正字距 */
 

@@ -284,5 +284,5 @@ export default {
    扫读时分不出哪个是字段名哪个是内容。 */
 .license-item .license-name { display:inline-block;width:65px;margin-right:5px;font-weight:600;color:var(--c-text-tertiary) }
 .license-item .license-value { color:var(--c-text) }
-.license-item .span-btn { display:inline-block;cursor:pointer;font-size:15px;margin-left:10px }
+.license-item .span-btn { display:inline-block;cursor:pointer;font-size:14px;margin-left:10px }
 </style>

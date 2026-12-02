@@ -362,7 +362,7 @@ export default {
     border-radius: var(--radius-pill) !important;
     border: 1px solid var(--c-border-soft);
     background-color: var(--c-surface);
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 500;
     line-height: 1;
     color: var(--c-text-secondary);

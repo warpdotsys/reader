@@ -3787,7 +3787,7 @@ body .el-notification .el-notification__closeBtn:hover {
    所以这里用 !important 保证覆盖。
    ------------------------------------------------------------------ */
 .popper-component .popup-wrapper .title {
-  font-size: 15px !important;
+  font-size: 14px !important;
   font-weight: 600 !important;
   letter-spacing: -0.01em;
   color: var(--c-text) !important;
@@ -3854,7 +3854,7 @@ body .el-notification .el-notification__closeBtn:hover {
     border-radius: var(--radius-pill);
     border: 1px solid var(--c-border-soft);
     background-color: var(--c-surface);
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 500;
     line-height: 1;
     color: var(--c-text-secondary);

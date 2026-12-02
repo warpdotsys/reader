@@ -767,6 +767,31 @@ const BookList = {
     getBookCoverUrl(book) {
       return book.customCoverUrl || book.coverUrl;
     },
+
+    /**
+     * 这本书有没有「能真显示出来」的封面。
+     *
+     * 光看 `getBookCoverUrl(book)` 不够 —— 有些书的 coverUrl 字段是有的，
+     * 但过 `getImagePath()` 之后变成空，`getCover()` 就退回 noCover.jpeg。
+     * 实测 9 张卡里有 3 张是这个情况（山村少年 / 山林野汉 / 乡村 河边 少年），
+     * 它们照样渲染出一张静态占位图，盖住下面设计好的书名块。
+     *
+     * 判据放在最终结果上：拿到的地址不是那张占位图。
+     */
+    /*
+     * 封面加载失败：把自己藏起来，露出下面的书名兜底块。
+     * 不这么做的话浏览器会画一个破图图标 —— 实测 3 本书的封面地址全 404。
+     */
+    hideBrokenCover(e) {
+      if (e && e.target) e.target.style.visibility = "hidden";
+    },
+    showLoadedCover(e) {
+      if (e && e.target) e.target.style.visibility = "visible";
+    },
+    hasRealCover(book) {
+      const resolved = this.getCover(this.getBookCoverUrl(book), true);
+      return !!resolved && resolved.indexOf("noCover") < 0;
+    },
     dateFormat(t) {
       let time = new Date().getTime();
       let int = parseInt((time - t) / 1000);
@@ -817,7 +842,48 @@ const BookList = {
             无论 el-image 卡在哪个状态，用户至少能看到是哪本书。
           -->
           <div class="cover-fallback behind"><span class="cf-title">{{ book.name }}</span></div>
-          <el-image ref="bookCoverList" class="cover" alt="" :src="getCover(getBookCoverUrl(book), true)" fit="cover"></el-image>
+          <!--
+            **没有真封面时不要渲染 el-image。**
+
+            注意：这段模板是 JS 模板字符串，注释里不能出现反引号 ——
+            getCover(url, true) 在 url 为空时返回的是 noCover.jpeg 本身 ——
+            一张静态占位图。它盖在设计好的书名兜底块上面，于是：
+
+                有封面        9 本里 5 本 → img: null，兜底块正常
+                无封面字段    9 本里 4 本 → src = img/noCover.jpeg，**盖住兜底块**
+
+            实测那 4 张的 naturalWidth 是 194（文件是好的），所以不是加载失败，
+            就是真的拿占位图当封面显示。视觉上是一块灰扑扑的方片压在纸上，
+            比什么都没有更难看。
+
+            加 v-if 之后：没有封面 → 不渲染 img → 露出下面的书名块。
+            （$refs.bookCoverList 的消费方已经处理了「不是数组 / undefined」，
+              见 4278 行那段注释，少几个实例不会报错。）
+          -->
+          <!--
+            error 插槽**必须给**，而且必须留空。
+
+            el-image 加载失败时如果没写 error 插槽，浏览器会渲染自己的
+            「破图」图标 —— 就是那道小裂痕。实测 3 本书的封面地址
+            （/assets/covers/xxx.jpg）全部 404，于是列表里挂着三个破图。
+
+            给一个空插槽之后：加载失败 → 插槽渲染一个空 div → 透明
+            → 下面设计好的书名块露出来。
+          -->
+          <!--
+            用原生 img + @error，不再用 el-image。
+            el-image 的 error 插槽实测没生效，加载失败时浏览器照样画破图。
+            这里失败就把自己藏掉，露出下面设计好的书名块。
+          -->
+          <img
+            v-if="hasRealCover(book)"
+            ref="bookCoverList"
+            class="cover"
+            alt=""
+            :src="getCover(getBookCoverUrl(book), true)"
+            @error="hideBrokenCover"
+            @load="showLoadedCover"
+          />
         </div>
         <div class="info" tabindex="0" role="button" :aria-label="'阅读《' + book.name + '》'" @click.stop="$emit('toDetail', book)" @keydown.enter.prevent.stop="$emit('toDetail', book)" @keydown.space.prevent.stop="$emit('toDetail', book)">
           <div class="book-operation">
@@ -4588,9 +4654,18 @@ export default {
 
 <style lang="stylus" scoped>
 .index-wrapper {
-  /* 书架视图的列宽。表头、标签栏、书籍列表三处共用同一个值，
-     避免再出现「表头 1316 / 列表 1040」这种各写一个数字的情况。 */
-  --shelf-col: 860px;
+  /*
+   * 全站内容列宽。**和设置页的 .panel-head-inner 保持一致（1180）** ——
+   * 原来书架用 860、设置用 1180，切换面板时整个内容会横向跳 160px。
+   *
+   * 实测（1440 视口）：
+   *     设置页  内容盒 x=92 宽 1316，内层 max-width 1180 居中 → **x=160**
+   *     书架页  同 padding，但列宽写 860                  → **x=320**
+   *
+   * 表头、标签栏、书籍列表三处共用这一个值，
+   * 避免再出现「表头 1316 / 列表 1040」那种各写一个数字的情况。
+   */
+  --shelf-col: 1180px;
   height: 100%;
   width: 100%;
   display: flex;
@@ -5044,7 +5119,7 @@ export default {
   }
 
   .chapter-title {
-    font-size: 15px;
+    font-size: 14px;
     padding: 5px 0;
     font-weight: 600;
     margin-top: 10px;
@@ -5314,7 +5389,7 @@ export default {
 }
 
 .rail-action i {
-  font-size: 17px;
+  font-size: 16px;
   line-height: 1;
 }
 
@@ -5374,7 +5449,7 @@ export default {
 
 .panel-heading h2 {
   margin: 0;
-  font-size: 26px;
+  font-size: 24px;
   line-height: 1.15;
   letter-spacing: -0.032em;
   font-weight: 600;
@@ -5383,7 +5458,7 @@ export default {
 
 .panel-heading p {
   margin: 5px 0 0;
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.5;
   color: var(--c-text-secondary);
 }
@@ -5406,7 +5481,7 @@ export default {
   border: 1px solid var(--c-border);
   background-color: var(--c-bg-elevated);
   color: var(--c-text);
-  font-size: 12.5px;
+  font-size: 12px;
   padding: 6px 14px;
   border-radius: var(--radius-pill);
   cursor: pointer;
@@ -5668,7 +5743,7 @@ export default {
   background-color: var(--c-surface);
   border: 1px solid var(--c-border-soft);
   color: var(--c-text-secondary);
-  font-size: 15px;
+  font-size: 14px;
 }
 
 .row-act:hover .row-ic {
@@ -5686,7 +5761,7 @@ export default {
 }
 
 .row-title {
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 510;
   line-height: 1.35;
   letter-spacing: -0.005em;
@@ -5696,7 +5771,7 @@ export default {
 }
 
 .row-desc {
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.35;
   color: var(--c-text-tertiary);
   overflow: hidden;
@@ -5794,7 +5869,7 @@ export default {
 .row-select >>> .el-input__inner {
   height: 30px;
   line-height: 30px;
-  font-size: 12.5px;
+  font-size: 12px;
   border-radius: 8px;
 }
 
@@ -5834,7 +5909,7 @@ export default {
   }
 
   .panel-heading h2 {
-    font-size: 19px;
+    font-size: 18px;
   }
 
   .panel-heading p {
@@ -5852,7 +5927,7 @@ export default {
   }
 
   .stat-num {
-    font-size: 17px;
+    font-size: 16px;
   }
 
   .panel-body {
@@ -5886,7 +5961,7 @@ export default {
   }
 
   .tbi i {
-    font-size: 17px;
+    font-size: 16px;
     line-height: 1;
   }
 
@@ -5919,7 +5994,7 @@ body.mini-interface .panel-body {
     padding-right: 16px;
 }
 body.mini-interface .panel-heading h2 {
-    font-size: 19px;
+    font-size: 18px;
 }
 body.mini-interface .panel-heading p {
     display: none;
@@ -5933,7 +6008,7 @@ body.mini-interface .stat {
     padding: 10px 12px;
 }
 body.mini-interface .stat-num {
-    font-size: 17px;
+    font-size: 16px;
 }
 body.mini-interface .panel-body {
     padding: 12px 16px 32px;
@@ -5963,7 +6038,7 @@ body.mini-interface .tbi {
     -webkit-tap-highlight-color: transparent;
 }
 body.mini-interface .tbi i {
-    font-size: 17px;
+    font-size: 16px;
     line-height: 1;
 }
 body.mini-interface .tbi.on {
@@ -6560,7 +6635,7 @@ body.mini-interface .tbi:active {
 
 .wrapper .book[style*="--book-item-width"] .name {
   text-align: left;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.32;
   letter-spacing: -0.008em;
@@ -6606,7 +6681,7 @@ body.mini-interface .tbi:active {
   margin: 0;
   padding: 0;
   line-height: inherit;
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.02em;
   color: var(--c-text);
@@ -6669,7 +6744,7 @@ body.mini-interface .tbi:active {
   border-radius: 999px !important;
   border: 1px solid var(--c-border-soft) !important;
   background-color: var(--c-surface-hover);
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1;
   font-weight: 500;
   color: var(--c-text-secondary);
@@ -6697,7 +6772,7 @@ body.mini-interface .tbi:active {
 
 @media (max-width: 750px) {
   .shelf-title .shelf-name {
-    font-size: 17px;
+    font-size: 16px;
   }
 
   /*
@@ -6776,7 +6851,7 @@ body.mini-interface .tbi:active {
   border-radius: var(--radius-sm);
   background: var(--c-surface-hover);
   border: 1px solid var(--c-border-soft);
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--c-text-secondary);
 }
 
@@ -6803,7 +6878,7 @@ body.mini-interface .tbi:active {
 
 .search-state-ic {
   flex: 0 0 auto;
-  font-size: 22px;
+  font-size: 20px;
   color: var(--c-text-tertiary);
 }
 
@@ -6832,7 +6907,7 @@ body.mini-interface .tbi:active {
   border: 1px solid var(--c-border-soft);
   background-color: var(--c-surface);
   color: var(--c-text-secondary);
-  font-size: 12.5px;
+  font-size: 12px;
   cursor: pointer;
 }
 
