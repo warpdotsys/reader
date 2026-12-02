@@ -499,7 +499,7 @@
       </div>
     </el-dialog>
     <el-dialog :visible.sync="showBookSourceManageDialog" :width="dialogWidth" :top="dialogTop" @closed="isShowFailureBookSource = false; showSourceGroup = '全部';" :fullscreen="collapseMenu" :class="isWebApp && !isNight ? 'status-bar-light-bg-dialog' : ''" v-if="$store.getters.isNormalPage">
-      <div class="custom-dialog-title" slot="title"><span class="el-dialog__title">{{ isShowFailureBookSource ? "失效书源管理" : "书源管理" }} <span v-if="!isShowFailureBookSource" class="float-right span-btn" @click="deleteAllBookSource()">清空</span><span v-if="!isShowFailureBookSource" class="float-right span-btn" @click="deleteBookSourceFile()">恢复默认</span><span v-if="!isShowFailureBookSource" class="float-right span-btn" @click="exportBookSource()">导出</span><span v-if="!isShowFailureBookSource" class="float-right span-btn" @click="editBookSource(false)">新增</span></span></div>
+      <div class="custom-dialog-title" slot="title"><span class="el-dialog__title">{{ isShowFailureBookSource ? "失效书源管理" : "书源管理" }} <span v-if="!isShowFailureBookSource" class="float-right span-btn" @click="editBookSource(false)">新增</span><span v-if="!isShowFailureBookSource" class="float-right span-btn" @click="exportBookSource()">导出</span><span v-if="!isShowFailureBookSource" class="float-right span-btn" @click="deleteBookSourceFile()">恢复默认</span><span v-if="!isShowFailureBookSource" class="float-right span-btn" @click="deleteAllBookSource()">清空</span></span></div>
       <div class="source-container table-container">
         <div class="check-form" v-if="isShowFailureBookSource">
           <span class="check-form-label">搜索词：</span>

@@ -3702,6 +3702,35 @@ body .el-notification .el-notification__closeBtn:hover {
   float: right;
 }
 .custom-dialog-title {
+  /*
+   * 标题里的操作按钮原来是 `.float-right`（= float: right）。
+   *
+   * float:right 的规则是「DOM 里第一个浮到最右」，于是「书源管理」那个对话框：
+   *   DOM   清空 → 恢复默认 → 导出 → 新增
+   *   视觉  新增 → 导出 → 恢复默认 → 清空
+   * **Tab 跟 DOM 走，等于从右往左跳。**
+   *
+   * 改成 flex 正常流：DOM 顺序 = 视觉顺序 = Tab 顺序。
+   * 四个按钮的 DOM 已在 Index.vue 里按视觉从左到右重排。
+   *
+   * 注意：只反 DOM 不换布局是不行的 —— float:right 下反 DOM 会把视觉也翻过来。
+   */
+  .el-dialog__title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .el-dialog__title .float-right {
+    float: none;
+  }
+
+  /* 标题文字是直接文字节点（匿名 flex item），没法给它 margin，
+     让第一个按钮负责把整组推到右边。 */
+  .el-dialog__title .float-right:first-of-type {
+    margin-left: auto;
+  }
+
   /* 原来是一排 15px 裸文字，没有底色和圆角，跟新外壳的胶囊语言脱节。
      这个类被书源管理、登录注册切换等多处共用，一次改全部统一。 */
   .span-btn {
