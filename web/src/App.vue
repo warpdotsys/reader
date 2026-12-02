@@ -2889,8 +2889,18 @@ body .lang {
    *
    * 再往上堆 body 只是打平，与其继续比长度，不如直接声明优先级。
    */
-  background: transparent !important;
-  color: transparent !important;
+  /*
+   * 只把颜色设成透明是治标 —— 元素仍在 DOM、仍占位、**读屏仍会念**。
+   *
+   * 实测：书架 9 张卡里有 6 个 `.el-image__error`，
+   * color 是 rgba(0,0,0,0)、肉眼看不见，但 `display: flex`、
+   * `getClientRects().length > 0`、文字还在无障碍树里。
+   * 读屏用户进书架会听到 6 遍「加载失败」。
+   *
+   * 改成 display: none —— 同时从布局和无障碍树里移除。
+   * 视觉上由下面的书名兜底承担，不需要 Element 再喊一句。
+   */
+  display: none !important;
 }
 
 .cover-fallback {
