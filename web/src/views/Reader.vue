@@ -137,6 +137,17 @@
     <!-- ============================================================
          底栏：悬浮胶囊 —— 目录 / 设置 / 主题 / 搜索 / 朗读 ｜ 上一章·进度·下一章
          ============================================================ -->
+    <!--
+      底栏的渐变遮罩。
+      截图实测：.rfoot 是个 384px 宽的居中胶囊（position: fixed, bottom: 18px），
+      而正文段落是 763px 宽 —— **正文在它左右两侧的同高度上仍然露着**，
+      于是屏幕底部的一行字会变成「见势不妙，」[胶囊]「内：「时间」」，
+      一句话被切成两半。
+
+      胶囊自己虽然有 backdrop-filter: blur(18px)，但那只作用于它自己的 384px。
+      加一条全宽渐变，让正文在接近底栏时淡出到背景色，视线就不会被切断。
+    -->
+    <div class="rfoot-scrim" aria-hidden="true"></div>
     <div class="rfoot">
       <el-popover
         placement="top-start"
@@ -5840,6 +5851,27 @@ export default {
 }
 
 /* ---------------- 底栏胶囊 ---------------- */
+/*
+ * 底栏渐变遮罩：全宽、固定、不接鼠标事件、在胶囊下面。
+ * 高度 96px 是从实测来的 —— 胶囊 bottom 18 + 高 56 = 顶部在 74px 处，
+ * 再往上留 22px 的过渡区，正文淡出得自然。
+ */
+.rfoot-scrim {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 96px;
+  z-index: 44; /* 比 .rfoot 的 45 低一层，在正文之上、胶囊之下 */
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    var(--c-bg) 0%,
+    var(--c-bg) 52%,
+    rgba(0, 0, 0, 0) 100%
+  );
+}
+
 .rfoot {
   position: fixed;
   left: 50%;

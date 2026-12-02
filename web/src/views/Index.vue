@@ -5163,6 +5163,22 @@ export default {
   min-width: 0;
 }
 
+/*
+ * 面板是 CSS 多列布局（.panel-body { column-width: 520px }）：
+ * 1180 的容器 + 520 列宽 + 28 间距 → 自动排成两列，每列 576。
+ *
+ * 两个以上 group 时两列都能填满（设置 2 个、搜索 2 个、我的 3 个都正常）。
+ *
+ * **但「书源」面板只有 1 个 group** —— 它落在左列，右边 604px 全是空的。
+ * 截图上一眼就能看出：整块内容挤在左边一半，右边一片黑。
+ *
+ * 单 group 时让它跨所有列。
+ * column-span 不支持的老浏览器上这条无效，退化成现在的样子 —— 不会更糟。
+ */
+.group:only-child {
+  column-span: all;
+}
+
 .group-lbl {
   display: flex;
   align-items: baseline;
