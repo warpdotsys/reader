@@ -144,7 +144,20 @@ export default {
       return book.bookUrl == this.$store.getters.readingBook.bookUrl;
     },
     getBookshelf(refresh) {
-      if (this.shelfBooks.length) {
+      /*
+       * **早退条件漏了 `!refresh`，于是刷新按钮会永久卡在「刷新中...」。**
+       *
+       * 调用链：
+       *     refreshShelf()  →  this.refreshLoading = true
+       *                     →  this.getBookshelf(true)
+       *                     →  `if (this.shelfBooks.length) return;`   ← 有书就直接返回
+       *
+       * `refreshLoading` 再也没人复位，按钮一直显示「刷新中...」，请求根本没发。
+       * **而书架有书是正常状态 —— 也就是说这个刷新按钮从来没工作过。**
+       *
+       * 这个组件是阅读页「切换书籍」浮层，挂在 Reader.vue 里。
+       */
+      if (this.shelfBooks.length && !refresh) {
         return;
       }
       networkFirstRequest(
@@ -154,7 +167,17 @@ export default {
               refresh: refresh ? 1 : 0
             }
           }),
-        "getBookshelf" +
+        /*
+         * **缓存 key 和 App.vue 对齐。**
+         *
+         * 这里原来是 `"getBookshelf" + username`（= `getBookshelftranswarp`），
+         * 而 App.vue 用的是 `"getBookshelf@" + currentUserName`（= `getBookshelf@transwarp`）。
+         * **同一份数据写了两个 key**：
+         *   - 两边各存一份，IndexedDB 里重复
+         *   - 更糟的是**离线回退互相看不到对方的缓存** ——
+         *     后端停了，App.vue 能拿到缓存，这个浮层拿不到
+         */
+        "getBookshelf@" +
           ((this.$store.state.userInfo || {}).username || "default")
       ).then(
         res => {
