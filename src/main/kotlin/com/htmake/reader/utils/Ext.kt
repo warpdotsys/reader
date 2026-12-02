@@ -436,7 +436,14 @@ fun saveStorage(vararg name: String, value: Any, pretty: Boolean = false, ext: S
         } catch (ignore: Exception) {
             // 清理失败就算了，不能盖掉真正的错误
         }
-        throw Exception("保存文件失败: " + file.absolutePath)
+        /*
+         * 同 getStorage：原来把原因盖掉了。
+         * 实测过一次「换源直接失败，报保存文件失败」，
+         * 真实原因是 moveWithFallback 的 NoSuchFileException（目录重复一层）。
+         * 保留原因，下次一眼就能看出来。
+         */
+        val reason = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+        throw Exception("保存文件失败: " + file.absolutePath + "（" + reason + "）")
     } finally {
         if (acquired) {
             lock.writeLock().unlock()
@@ -551,7 +558,26 @@ fun getStorage(vararg name: String, ext: String = ".json"): String? {
         }
     } catch (e: Exception) {
         logger.error("读取文件失败: ", e)
-        throw Exception("读取文件失败: " + file.absolutePath)
+        /*
+         * 原来这里把原因整个盖掉了：
+         *
+         *     throw Exception("读取文件失败: " + file.absolutePath)
+         *
+         * 上面的 try 里至少有三类完全不同的失败：
+         *   - 读锁 10 秒超时（"读取文件超时"）
+         *   - users.json 的完整性校验不通过（"用户数据被篡改，请联系开发者修复"）
+         *   - 真正的 IO 错误
+         *
+         * 三者被统一成「读取文件失败: /storage/data/users.json」，
+         * 日志里看不出是哪一类，用户看到的也只是一句「服务器处理这个请求时出错了」。
+         *
+         * 实测：2026-12-02 08:35 出现过一次，事后查校验键又是对的 ——
+         * 说明是瞬时的，但当时完全没有线索能判断是哪一类。
+         *
+         * 保留原因，格式：读取文件失败: <path>（<原因>）
+         */
+        val reason = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+        throw Exception("读取文件失败: " + file.absolutePath + "（" + reason + "）")
     } finally {
         if (acquired) {
             lock.readLock().unlock()
