@@ -3141,9 +3141,14 @@ body .lang {
      但仍然不足以「抢戏」。 */
   background: linear-gradient(158deg, #f2ece1 0%, #e8e0d0 100%);
   /* 左侧一道书脊：暗线 + 极细亮边 */
+  /*
+   * 书脊：暗线 + 极细亮边。
+   * 原来 0.16 在 #f2ece1 上几乎看不见 —— 实测截图里那块就是一片纯色方块，
+   * 没有任何「这是一本书」的暗示。加到 0.24，亮边也从 0.55 提到 0.7。
+   */
   box-shadow:
-    inset 3px 0 0 rgba(0, 0, 0, 0.16),
-    inset 4px 0 0 rgba(255, 255, 255, 0.55);
+    inset 3px 0 0 rgba(0, 0, 0, 0.24),
+    inset 4px 0 0 rgba(255, 255, 255, 0.7);
 }
 
 /* 细噪点：布面质感，压到几乎看不见 */
@@ -3200,7 +3205,14 @@ body .lang {
   font-weight: 700;
   line-height: 1.35;
   letter-spacing: 0;
-  color: rgba(56, 45, 30, 0.9);
+  /*
+   * 半透明改成实色。
+   *
+   * 截图里 11px + rgba(...,0.9) 的组合读起来像水印，而不是书名 ——
+   * 因为它和旁边 18px 粗体的真书名摆在一起时，前者明显「退到后面」了。
+   * 小字号本来就更难读，不该再叠一层透明度。
+   */
+  color: #3b3021;
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6);
   text-align: center;
   word-break: break-word;
@@ -3222,12 +3234,13 @@ body .lang {
      五块排下来像发光的砖。收到只比页面底亮一档。 */
   background: linear-gradient(158deg, #211e1a 0%, #191714 100%);
   box-shadow:
-    inset 3px 0 0 rgba(0, 0, 0, 0.38),
-    inset 4px 0 0 rgba(255, 255, 255, 0.045);
+    inset 3px 0 0 rgba(0, 0, 0, 0.5),
+    inset 4px 0 0 rgba(255, 255, 255, 0.07);
 }
 
 .night-theme .cover-fallback .cf-title {
-  color: rgba(226, 214, 192, 0.8);
+  /* 白天那处已经改实色，这里同步 —— 半透明的 11px 小字读起来像水印 */
+  color: #ddd0b4;
   text-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
 }
 
