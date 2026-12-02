@@ -151,7 +151,6 @@ export default {
       loadingMore: false,
       /* 「检测书源」这条 SSE 的客户端预算，见 searchBookSourceByEventStream */
       sourceBudgetTimer: null,
-      checkPaused: false,
       isSearching: false,
       searchKeyword: "",
       /* 方向键虚拟光标（和「切换书籍」同一套做法） */
@@ -508,7 +507,6 @@ export default {
         this.sourceBudgetTimer = null;
         if (!this.loadingMore) return;
         this.loadingMore = false;
-        this.checkPaused = true;
         tryClose();
         this.$retryableError(
           "检测书源超时",
