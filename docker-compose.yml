@@ -13,9 +13,9 @@ services:
   # ---------------------------------------------------------------------------
   reader:
     # 用远端镜像；想从本仓库源码构建就注释掉 image，改用下面两行 build
-    image: ${READER_IMAGE:-ghcr.io/warpdotsys/reader:latest}
-    # build: .
-    # image: reader:local
+    # 2026-12-02 在 D 盘重建：从本仓库源码构建（远端镜像没有这些天的界面改动）
+    build: .
+    image: ${READER_IMAGE:-reader:local}
     container_name: reader
     # 除手动 stop 外总是重启，机器重启后自动起
     restart: unless-stopped
