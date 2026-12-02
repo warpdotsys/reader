@@ -1494,8 +1494,28 @@ export default {
          * 和下面目录失败的分支（1474 行附近）保持一致：先设 originalContent，
          * 再同步 content。
          */
-        const tip = "这本书的缓存信息丢失了。\n\n它可能已经被删除，或者换了存储位置 —— 重试不会变好。\n\n点左上角「返回书架」，或者用右上角「切换书籍」换一本。";
+        /*
+         * 找不到 URL 里那本书 —— 但**原因有两种，不能混成一句**。
+         *
+         * 实测（路由带着 .../60788/ 打开，而书架没加载出来）：
+         *     书架数            **0**
+         *     readingBook       手术直播间   ← 上一本书，从 readingRecent 恢复的
+         *     routeBookUrl      .../60788/
+         * 结果：页头显示「手术直播间」，正文说「这本书的缓存信息丢失了」——
+         * **两处矛盾，而且提示的原因根本不是真实原因**（书架压根没加载）。
+         */
+        const shelfEmpty = !(this.$store.getters.shelfBooks || []).length;
+        const tip = shelfEmpty
+          ? "书架还没加载出来，所以找不到这本书。\n\n这通常是后端没连上，不是这本书坏了。\n\n点左上角「返回书架」重试一次；书架也是空的话，先检查后端。"
+          : "这本书不在书架上了。\n\n它可能被删除了，或者书架数据换了来源 —— 重试不会变好。\n\n点左上角「返回书架」，或者用右上角「切换书籍」换一本。";
         this.$message.error(tip);
+        /*
+         * 清掉上一本书。
+         *
+         * 不清的话页头会一直显示上一本的标题，和正文里的错误提示对不上 ——
+         * 用户会以为自己打开的是那一本。
+         */
+        this.$store.commit("setReadingBook", {});
         this.title = "";
         this.originalContent = tip;
         this.content = tip;
@@ -1767,6 +1787,26 @@ export default {
       }
       this.getContent(index);
     },
+    /*
+     * 章节加载失败时把阅读位置退回上一章。
+     *
+     * 只在「index 还是刚才乐观提交的那个」时候回滚 ——
+     * 用户可能已经在失败之前又翻到别处了，那就别动。
+     */
+    rollbackChapterIndex(prevIndex, prevTitle) {
+      if (prevIndex === undefined || prevIndex === null) {
+        return;
+      }
+      const cur = this.$store.getters.readingBook || {};
+      if (cur.index === prevIndex) {
+        return;
+      }
+      const book = { ...cur, index: prevIndex };
+      this.$store.commit("setReadingBook", book);
+      if (prevTitle) {
+        this.title = prevTitle;
+      }
+    },
     getContent(index, refresh) {
       //展示进度条
       this.show = false;
@@ -1781,6 +1821,22 @@ export default {
         });
       }
       let bookUrl = this.$store.getters.readingBook.bookUrl;
+      /*
+       * 记下进入前的章节，失败时退回去。
+       *
+       * 下面那个 setReadingBook 是**乐观提交** —— 在请求发出之前就把 index 改了。
+       * 原来的失败分支只显示「获取章节内容失败！」，**但 index 已经前进了**。
+       *
+       * 实测（后端停掉、从 403 翻下一章）：
+       *     chapterIndex          403 → **404**
+       *     durChapterIndex       **404**
+       *     durChapterTitle       「第三十三章 最终的兽潮」   ← 这一章从没加载出来
+       *     readingRecent 里的    403
+       *
+       * 后果：用户关掉重开，会落在没读过的 404，403 的位置丢了。
+       */
+      const prevIndex = this.$store.getters.readingBook.index;
+      const prevTitle = this.title;
       try {
         // 保存阅读进度
         let book = { ...this.$store.getters.readingBook };
@@ -1858,6 +1914,8 @@ export default {
             this.loading.close();
             /* 说清了原因，还要给「重试」的入口 —— 否则用户只能自己
                猜该点哪里。重试就是再拉一次这一章。 */
+            /* 回滚：这一章没加载出来，别把阅读位置停在它上面 */
+            this.rollbackChapterIndex(prevIndex, prevTitle);
             this.$retryableError("这一章没加载出来", reason, () =>
               this.getContent(index, true)
             );
@@ -1888,6 +1946,8 @@ export default {
           this.loading.close();
           /* 原来只有一条 2 秒就消失的 toast。离线或后端挂掉时这是最常见的
              失败，必须留一个能点的重试入口。 */
+          /* 网络失败同样回滚 */
+          this.rollbackChapterIndex(prevIndex, prevTitle);
           this.$retryableError(
             "这一章没加载出来",
             errText(error) + (navigator.onLine === false ? "（当前处于离线状态，只有缓存过的章节能看）" : ""),
