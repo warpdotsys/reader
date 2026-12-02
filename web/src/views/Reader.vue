@@ -5686,10 +5686,34 @@ export default {
   padding-top: calc(10px + constant(safe-area-inset-top));
   padding-top: calc(10px + env(safe-area-inset-top));
   box-sizing: border-box;
+  /*
+   * 顶栏的渐变原来在它自己的 64px 高度内走完：
+   *   0% → 55%（35px）实心，35 → 64px 淡出。
+   *
+   * 问题是正文是**从下面滚上来**的 —— 在 35~64px 这一段，
+   * 文字已经淡到能看清却没被挡住。截图实测：mini 阅读页第一行
+   * 正文就压在标题「这个诅咒太棒了」下面，两行字叠在一起。
+   *
+   * 改成让渐变**延伸出顶栏自身范围**（32px 的额外过渡），
+   * 文字在进入可视区之前就已经淡到背景色。
+   *
+   * 用 ::before 而不是加大 background 尺寸，是因为 background 会被
+   * 顶栏的 64px 盒子裁掉。
+   */
+  background: var(--c-bg);
+}
+
+.rbar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 32px;
+  pointer-events: none;
   background: linear-gradient(
     180deg,
     var(--c-bg) 0%,
-    var(--c-bg) 55%,
     rgba(0, 0, 0, 0) 100%
   );
 }
@@ -6320,22 +6344,20 @@ export default {
 
 /* 白天：顶栏用白色 scrim 渐隐到透明，别取主题色
    （主题的 content 在预设模式下拿不到 backgroundColor，会落到深色兜底） */
+/* 浅色同理：实底 + .rbar::after 负责过渡 */
 .chapter-wrapper.rd-chrome-light .rbar {
-  background: linear-gradient(
-    180deg,
-    rgba(253, 252, 250, 0.96) 0%,
-    rgba(253, 252, 250, 0.86) 55%,
-    rgba(253, 252, 250, 0) 100%
-  );
+  background: rgb(253, 252, 250);
 }
 
+/*
+ * 深色主题原来在这 64px 里自己走完渐变：
+ *   rgba(8,9,10,0.92) → 0.8 → 透明
+ * 于是 35~64px 这一段只有 80% 不透明，正文从下面滚上来时会被看清。
+ *
+ * 改成实底，向下那 32px 的过渡交给 .rbar::after。
+ */
 .chapter-wrapper.rd-chrome-dark .rbar {
-  background: linear-gradient(
-    180deg,
-    rgba(8, 9, 10, 0.92) 0%,
-    rgba(8, 9, 10, 0.8) 55%,
-    rgba(8, 9, 10, 0) 100%
-  );
+  background: rgb(8, 9, 10);
 }
 
 .chapter-wrapper.rd-chrome-light .hz {
