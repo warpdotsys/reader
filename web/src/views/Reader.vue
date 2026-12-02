@@ -695,15 +695,12 @@ export default {
     this.saveBookProgress();
     this.startSavePosition = false;
     this.lastReadingBook = this.$store.getters.readingBook;
-    this.timer && clearInterval(this.timer);
-    window.removeEventListener("keydown", this.keydownHandler);
-    window.removeEventListener("scroll", this.scrollHandler);
-    this.unwatchFn && this.unwatchFn();
-    this.releaseWakeLockFn && this.releaseWakeLockFn();
-    this.$Lazyload.$off("loaded", this.lazyloadHandler);
+    this.releaseReadingResources();
     this.setMobileScrollBarHidden(false);
   },
   beforeDestroy() {
+    /* 销毁时也要收 —— 不能只靠 deactivated */
+    this.releaseReadingResources();
     this.setMobileScrollBarHidden(false);
   },
   watch: {
@@ -1373,6 +1370,43 @@ export default {
     }
   },
   methods: {
+    /*
+     * 释放这个页面占用的外部资源。
+     *
+     * **必须放在 methods 里** —— 第一版我写在 deactivated / beforeDestroy 之间，
+     * 那在 Vue 2 里是「组件选项」，`this.releaseReadingResources` 是 undefined，
+     * 一调就抛 TypeError。
+     *
+     * 要点：deactivated（keep-alive 切走）和 beforeDestroy（真销毁）都要调。
+     * 原来 beforeDestroy 里只有一句 setMobileScrollBarHidden(false)，
+     * 下面这 6 样一个都没释放：
+     *   每 5 秒的 timer、keydown、scroll 监听、store watcher、
+     *   WakeLock、$Lazyload 监听。
+     *
+     * 只要有一次销毁没走 deactivated（router-view 换掉、v-if 移除、
+     * 或者 keep-alive 被关掉），这些就永久留在内存里，
+     * 而且 timer 还会继续在已销毁的组件上调 formatTime。
+     */
+    releaseReadingResources() {
+      if (this.timer) {
+        clearInterval(this.timer);
+        this.timer = null;
+      }
+      window.removeEventListener("keydown", this.keydownHandler);
+      window.removeEventListener("scroll", this.scrollHandler);
+      if (this.unwatchFn) {
+        this.unwatchFn();
+        this.unwatchFn = null;
+      }
+      if (this.releaseWakeLockFn) {
+        this.releaseWakeLockFn();
+        this.releaseWakeLockFn = null;
+      }
+      if (this.$Lazyload && this.lazyloadHandler) {
+        this.$Lazyload.$off("loaded", this.lazyloadHandler);
+      }
+    },
+
     init(refresh) {
       const readingBook = this.$store.getters.readingBook || {};
       const bookUrl =
