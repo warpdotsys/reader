@@ -952,20 +952,42 @@ const BookVirtualList = {
           </div>
           <div class="info" tabindex="0" role="button" :aria-label="'阅读《' + itemData.name + '》'" @click.stop="$emit('toDetail', itemData)" @keydown.enter.prevent.stop="$emit('toDetail', itemData)" @keydown.space.prevent.stop="$emit('toDetail', itemData)">
             <div class="book-operation">
+              <!--
+                这三个是破坏性动作（删书 / 改书），原来只有 @click ——
+                **键盘用户完全够不到，读屏也念不出来。**
+                它们只在「编辑」模式或搜索结果里出现，所以平时看不出来。
+
+                加 aria-label 时要说清是哪本书 —— 否则读屏只会念「按钮」。
+              -->
               <i
                 class="el-icon-close"
                 v-if="!isSearchResult && showBookEditButton"
+                role="button"
+                tabindex="0"
+                :aria-label="'从书架删除《' + itemData.name + '》'"
                 @click.stop="$emit('deleteBook', itemData)"
+                @keydown.enter.stop.prevent="$emit('deleteBook', itemData)"
+                @keydown.space.stop.prevent="$emit('deleteBook', itemData)"
               ></i>
               <i
                 class="el-icon-edit"
                 v-if="!isSearchResult && showBookEditButton"
+                role="button"
+                tabindex="0"
+                :aria-label="'编辑《' + itemData.name + '》的信息'"
                 @click.stop="$emit('editBook', itemData)"
+                @keydown.enter.stop.prevent="$emit('editBook', itemData)"
+                @keydown.space.stop.prevent="$emit('editBook', itemData)"
               ></i>
               <i
                 class="el-icon-edit"
                 v-if="isSearchResult"
+                role="button"
+                tabindex="0"
+                :aria-label="'编辑《' + itemData.name + '》的信息'"
                 @click.stop="$emit('editBook', itemData, true)"
+                @keydown.enter.stop.prevent="$emit('editBook', itemData, true)"
+                @keydown.space.stop.prevent="$emit('editBook', itemData, true)"
               ></i>
               <el-badge
                 class="unread-num-badge"
