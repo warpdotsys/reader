@@ -214,7 +214,23 @@
         <i class="el-icon-arrow-left" aria-hidden="true"></i>
       </button>
 
-      <span class="rfoot-progress" @click="showCacheContent" :title="formatProgressTip()">{{ readingProgress }}</span>
+      <!--
+        进度数字：点了会弹缓存内容。
+        **我上一轮在下面那段注释里写它是「纯读数，不需要」——那是错的。**
+        同一个面板里 cursor:pointer 但不可聚焦的只剩它一个，
+        而它有 @click 处理函数，是真操作。
+      -->
+      <span
+        class="rfoot-progress"
+        role="button"
+        tabindex="0"
+        :aria-label="'阅读进度 ' + readingProgress + '，查看已缓存内容'"
+        @click="showCacheContent"
+        @keydown.enter.stop.prevent="showCacheContent"
+        @keydown.space.stop.prevent="showCacheContent"
+        :title="formatProgressTip()"
+        >{{ readingProgress }}</span
+      >
 
       <button class="rfoot-btn rfoot-chap" type="button" @click="toNextChapter()"
         title="下一章" aria-label="下一章">
@@ -501,10 +517,23 @@
           `第${currentPage}/${totalPages}页 ${readingProgress}`
         }}</span>
         <span v-if="isSlideRead">{{ timeStr }}</span>
+        <!--
+          「加载下一章」是真操作（点了就翻到下一章），但原来只是个
+          `<span @click>` —— cursor: pointer、鼠标能点、**键盘完全到不了**。
+
+          实测：`body` 作用域下「cursor:pointer 但不可聚焦」的两个之一
+          （另一个是 .rfoot-progress —— 当时我以为它是纯读数，
+            查了模板才发现它有 @click="showCacheContent"，也是真操作，一并修了）。
+        -->
         <span
           class="bottom-btn"
           v-if="show && !isSlideRead && !error && !isScrollRead"
+          role="button"
+          tabindex="0"
+          aria-label="加载下一章"
           @click="toNextChapter()"
+          @keydown.enter.stop.prevent="toNextChapter()"
+          @keydown.space.stop.prevent="toNextChapter()"
           >加载下一章</span
         >
       </div>
