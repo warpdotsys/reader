@@ -495,7 +495,23 @@
         <el-checkbox border size="medium" class="float-left checkbox-btn" @change="handleCheckJSChange">JavaScript 源</el-checkbox>
         <span class="check-tip">已选择 {{ checkedSourceIndex.length }} 个</span>
         <el-button size="medium" @click="showImportSourceDialog = false; checkedSourceIndex = [];">取消</el-button>
-        <el-button size="medium" type="primary" @click="saveSourceList">确定</el-button>
+        <!--
+          一次 POST 全部选中的源，timeout 是 300 秒。
+          原来这个按钮既没有 loading 也没有禁用 —— 点下去之后最长 5 分钟里
+          屏幕上什么都不变。判据「反馈」要求从点下去到看见变化不能超过一秒空白。
+        -->
+        <el-button
+          size="medium"
+          type="primary"
+          :loading="importingSources"
+          :disabled="importingSources"
+          @click="saveSourceList"
+          >{{
+            importingSources
+              ? "正在导入…已 " + importingElapsed + " 秒"
+              : "确定"
+          }}</el-button
+        >
       </div>
     </el-dialog>
     <el-dialog :visible.sync="showBookSourceManageDialog" :width="dialogWidth" :top="dialogTop" @closed="isShowFailureBookSource = false; showSourceGroup = '全部';" :fullscreen="collapseMenu" :class="isWebApp && !isNight ? 'status-bar-light-bg-dialog' : ''" v-if="$store.getters.isNormalPage">
@@ -1776,6 +1792,10 @@ export default {
       popExploreVisible: false,
       loadingMore: false,
       importSourceList: [],
+      /* 导入书源的进行中状态。一次 POST 可能跑 5 分钟，必须有东西在动。 */
+      importingSources: false,
+      importingElapsed: 0,
+      _importTimer: null,
       showImportSourceDialog: false,
       isImportRssSource: false,
       checkAll: false,
@@ -2987,6 +3007,27 @@ export default {
       const sourceList = this.checkedSourceIndex.map(
         v => this.importSourceList[v]
       );
+      /*
+       * 起计时。这是「等待」这条判据要求的：
+       *   能看见（按钮转圈 + 秒数在跳）
+       *   能估（秒数一直在涨，用户能自己判断还要不要等）
+       */
+      this.importingSources = true;
+      this.importingElapsed = 0;
+      if (this._importTimer) clearInterval(this._importTimer);
+      this._importTimer = setInterval(() => {
+        this.importingElapsed += 1;
+      }, 1000);
+
+      const finishImport = () => {
+        this.importingSources = false;
+        this.importingElapsed = 0;
+        if (this._importTimer) {
+          clearInterval(this._importTimer);
+          this._importTimer = null;
+        }
+      };
+
       Axios.post(
         this.api +
           (this.isImportRssSource ? "/saveRssSources" : "/saveBookSources"),
@@ -3008,8 +3049,10 @@ export default {
             this.isImportRssSource = false;
             this.checkedSourceIndex = [];
           }
+          finishImport();
         },
         error => {
+          finishImport();
           this.$message.error(
             (this.isImportRssSource ? "导入RSS源失败 " : "导入书源失败 ") +
               errText(error)
