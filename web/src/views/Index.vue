@@ -389,10 +389,10 @@
         <div class="title-btn" tabindex="0" role="button" v-if="$store.getters.isNormalPage && isSearchResult" @click="backToShelf"> 书架 </div>
         <div class="title-btn" tabindex="0" role="button" v-if="$store.getters.isNormalPage && isSearchResult && !isShowSearchBookSourceListDesc" @click="loadMore"><i class="el-icon-loading" v-if="loadingMore"></i> {{ loadingMore ? "加载中..." : "加载更多" }} </div>
         <div class="title-btn" tabindex="0" role="button" v-if="$store.getters.isNormalPage && isSearchResult && isShowSearchBookSourceListDesc" @click="displaySearchResult"> {{ "返回搜索" }} </div>
-        <div class="title-btn" tabindex="0" role="button" v-if="$store.getters.isNormalPage && !isSearchResult" @click="showBookEditButton = !showBookEditButton"> {{ showBookEditButton ? "取消" : "编辑" }} </div>
-        <div class="title-btn" tabindex="0" role="button" v-if="!isSearchResult" @click="refreshShelf"><i class="el-icon-loading" v-if="refreshLoading"></i> {{ refreshLoading ? "刷新中..." : "刷新" }} </div>
-        <div class="title-btn" tabindex="0" role="button" v-if="$store.getters.isNormalPage && !isSearchResult" @click="showRssDialog"> RSS </div>
         <div class="title-btn" tabindex="0" role="button" @click="showExplorePop" v-if="$store.getters.isNormalPage && !(isSearchResult && !isExploreResult)"> 书海 </div>
+        <div class="title-btn" tabindex="0" role="button" v-if="$store.getters.isNormalPage && !isSearchResult" @click="showRssDialog"> RSS </div>
+        <div class="title-btn" tabindex="0" role="button" v-if="!isSearchResult" @click="refreshShelf"><i class="el-icon-loading" v-if="refreshLoading"></i> {{ refreshLoading ? "刷新中..." : "刷新" }} </div>
+        <div class="title-btn" tabindex="0" role="button" v-if="$store.getters.isNormalPage && !isSearchResult" @click="showBookEditButton = !showBookEditButton"> {{ showBookEditButton ? "取消" : "编辑" }} </div>
         <el-input v-if="showBookEditButton" v-model="keyword" placeholder="搜索书架" size="mini"></el-input>
       </div>
       <div class="book-group-wrapper" v-if="!isSearchResult">
@@ -4558,10 +4558,9 @@ export default {
         padding: 8px 3px;
         margin-top: -8px;
         margin-bottom: -8px;
-        float: right;
+        /* float 会让 Tab 顺序跟视觉相反，交给 .shelf-title 的 flex + gap */
         cursor: pointer;
         user-select: none;
-        margin-left: 10px;
         border-radius: var(--radius-sm);
         transition: background-color 0.14s var(--ease-out-soft);
 
@@ -4845,9 +4844,9 @@ export default {
       padding-top: constant(safe-area-inset-top) !important;
       padding-top: env(safe-area-inset-top) !important;
 
-      .shelf-title {
-        padding: 20px 24px 0 24px;
-      }
+
+
+
 
       .book-group-wrapper {
         margin-left: 24px;
@@ -6241,6 +6240,30 @@ body.mini-interface .tbi:active {
   letter-spacing: 0;
   color: var(--c-text-tertiary);
   font-variant-numeric: tabular-nums;
+  /* 撑开，把右边的按钮推过去 */
+  margin-right: auto;
+}
+
+/*
+ * 书架标题栏：原来是 block + 四个 .title-btn 各自 float: right。
+ *
+ * float:right 的规则是「DOM 里第一个浮到最右」，于是
+ *   DOM 顺序  编辑 → 刷新 → RSS → 书海
+ *   视觉顺序  书海 → RSS  → 刷新 → 编辑（左→右）
+ * **Tab 跟 DOM 走，等于从右往左跳。**
+ *
+ * 改成 flex 正常流：DOM 顺序 = 视觉顺序 = Tab 顺序。
+ * 四个按钮的 DOM 已按视觉从左到右重排。
+ *
+ * 注意：这条必须在**顶层**。第一版我误写进了
+ * `@media screen and (max-width: 750px)` 里 ——
+ * 只在手机宽度生效，1440 下 display 还是 block，
+ * 而 CSSOM 里根本查不到这条规则。
+ */
+.shelf-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .shelf-title .title-btn {
