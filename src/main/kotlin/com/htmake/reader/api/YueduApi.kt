@@ -666,8 +666,38 @@ open class YueduApi : RestVerticle() {
             is AssertionError ->
                 "数据不完整，这一步做不了"
             else -> {
-                val cls = e.javaClass.simpleName
-                "服务器处理这个请求时出错了（$cls）。可以点重试"
+                /*
+                 * 兜底之前，先看异常自己有没有带一句人话。
+                 *
+                 * getStorage / saveStorage 抛的是
+                 *   Exception("读取文件失败: /storage/data/users.json（用户数据被篡改，请联系开发者修复）")
+                 * —— **message 本来就是写给人看的**。
+                 *
+                 * 但兜底分支把它整个丢掉，只输出异常类名，于是用户看到
+                 *   「服务器处理这个请求时出错了（Exception）。可以点重试」
+                 * 既不知道是哪个文件，也不知道为什么，重试也没用。
+                 *
+                 * 判据「失败」要求回答三件事：什么失败了、为什么、怎么重试。
+                 * 这一条原来三件事只答了半件。
+                 *
+                 * 判断「是不是人话」用了三条：
+                 *   - 非空
+                 *   - 不以 java. / kotlin. 开头（那是类名堆栈，不是给人看的）
+                 *   - 不等于异常类名本身
+                 *   - 含非 ASCII 字符（本项目的中文提示都满足，英文技术信息不满足）
+                 */
+                val m = e.message?.trim()
+                val humanLike = !m.isNullOrEmpty() &&
+                    !m.startsWith("java.") &&
+                    !m.startsWith("kotlin.") &&
+                    m != e.javaClass.simpleName &&
+                    m.any { it.code > 127 }
+                if (humanLike) {
+                    m!!
+                } else {
+                    val cls = e.javaClass.simpleName
+                    "服务器处理这个请求时出错了（$cls）。可以点重试"
+                }
             }
         }
     }
