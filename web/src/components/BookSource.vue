@@ -149,6 +149,9 @@ export default {
       loading: false,
       expand: false,
       loadingMore: false,
+      /* 「检测书源」这条 SSE 的客户端预算，见 searchBookSourceByEventStream */
+      sourceBudgetTimer: null,
+      checkPaused: false,
       isSearching: false,
       searchKeyword: "",
       /* 方向键虚拟光标（和「切换书籍」同一套做法） */
@@ -450,6 +453,19 @@ export default {
     },
     searchBookSourceByEventStream() {
       const tryClose = () => {
+        /*
+         * 判据「健壮性」：任何「卡住」都必须在有限时间内自己解开或明确报错。
+         *
+         * SSE 的 `error` 事件**只在连接层出错时触发**。如果服务端发完一半就沉默、
+         * 但连接仍然开着，`error` 永远不会来、`end` 也永远不会来 ——
+         * 「加载更多」的转圈就一直转下去。
+         *
+         * 原来这里没有任何客户端超时。这里补一个。
+         */
+        if (this.sourceBudgetTimer) {
+          clearTimeout(this.sourceBudgetTimer);
+          this.sourceBudgetTimer = null;
+        }
         try {
           if (
             this.searchEventSource &&
@@ -483,6 +499,23 @@ export default {
       this.searchEventSource = new EventSource(url, {
         withCredentials: true
       });
+      /*
+       * 「换源」要把 2885 个书源按并发 64 刷一遍，正常情况下是几十秒。
+       * 给 180 秒的预算：到点无论服务端说什么都收掉，并明确告诉用户。
+       * 这个 180 和搜索那边用同一个数字，不多设一个魔法值。
+       */
+      this.sourceBudgetTimer = setTimeout(() => {
+        this.sourceBudgetTimer = null;
+        if (!this.loadingMore) return;
+        this.loadingMore = false;
+        this.checkPaused = true;
+        tryClose();
+        this.$retryableError(
+          "检测书源超时",
+          "180 秒内没有检测完，已经停下了。可以点这里重来，或者把范围缩小到某个分组。",
+          () => this.searchBookSourceByEventStream()
+        );
+      }, 180000);
       this.searchEventSource.addEventListener("error", e => {
         this.loadingMore = false;
         tryClose();

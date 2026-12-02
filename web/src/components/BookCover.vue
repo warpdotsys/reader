@@ -67,6 +67,8 @@ export default {
       coverList: [],
       lastIndex: -1,
       loadingMore: false,
+      /* 「搜书源」这条 SSE 的客户端预算，见 searchBookSourceByEventStream */
+      sourceBudgetTimer: null,
       noCover: require("../assets/imgs/noCover.jpeg")
     };
   },
@@ -129,6 +131,19 @@ export default {
     },
     searchBookSourceByEventStream() {
       const close = () => {
+        /*
+         * 判据「健壮性」：卡住必须在有限时间内自己解开。
+         *
+         * SSE 的 `error` 只在连接层出错时触发。服务端发一半就沉默、连接还开着，
+         * `error` 和 `end` 都不会来 —— 转圈会一直转。这里补一个客户端预算。
+         *
+         * 注意：BookSource.vue 里有一个**同名方法**（也是搜书源），
+         * 两处都要有；只改一处会被「找错对象」骗过去。
+         */
+        if (this.sourceBudgetTimer) {
+          clearTimeout(this.sourceBudgetTimer);
+          this.sourceBudgetTimer = null;
+        }
         try {
           if (
             this.searchEventSource &&
@@ -158,6 +173,18 @@ export default {
       this.searchEventSource = new EventSource(url, {
         withCredentials: true
       });
+      /* 180 秒预算，和搜索、检测书源用同一个数字 */
+      this.sourceBudgetTimer = setTimeout(() => {
+        this.sourceBudgetTimer = null;
+        if (!this.loadingMore) return;
+        this.loadingMore = false;
+        close();
+        this.$retryableError(
+          "搜索书源超时",
+          "180 秒内没有搜完，已经停下了。可以点这里重来，或者换一本有更多书源的书。",
+          () => this.searchBookSourceByEventStream()
+        );
+      }, 180000);
       this.searchEventSource.addEventListener("error", event => {
         this.loadingMore = false;
         close();
