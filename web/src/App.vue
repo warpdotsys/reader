@@ -1487,8 +1487,14 @@ export default {
                 return true;
               }
             },
-            () => {
-              this.$message.error("导入书籍失败");
+            /*
+             * 原来这个拒绝回调连参数都没接：
+             *     () => { this.$message.error("导入书籍失败"); return false; }
+             * 错误对象就在手边，却被直接丢掉。
+             * errText 已经把这个文件里十几处都覆盖了，唯独这里没跟上。
+             */
+            error => {
+              this.$message.error("导入书籍失败 · " + errText(error));
               return false;
             }
           );

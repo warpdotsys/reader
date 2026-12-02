@@ -1013,7 +1013,14 @@ export default {
         res => {
           if (res.data.isSuccess) {
             if (!res.data.data.length) {
-              this.$message.error("上传文件失败");
+              /*
+               * 后端返回 isSuccess:true，但 data 是空数组 —— 没有 error 对象可显示。
+               * 「上传文件失败」说了等于没说。
+               */
+              this.$message.error(
+                "背景图没有上传成功：服务器返回成功但没有文件地址，" +
+                  "可能是格式不支持或文件太大"
+              );
               return;
             }
             let config = { ...this.config };
@@ -1093,7 +1100,14 @@ export default {
         res => {
           if (res.data.isSuccess) {
             if (!res.data.data.length) {
-              this.$message.error("上传文件失败");
+              /*
+               * 后端返回 isSuccess:true，但 data 是空数组 —— 没有 error 对象可显示。
+               * 「上传文件失败」说了等于没说。
+               */
+              this.$message.error(
+                "字体文件没有上传成功：服务器返回成功但没有文件地址，" +
+                  "可能是格式不支持或文件太大"
+              );
               return;
             }
             let config = { ...this.config };
