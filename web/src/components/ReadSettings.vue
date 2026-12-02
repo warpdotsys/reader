@@ -95,10 +95,18 @@
               class="theme-item"
               v-for="(themeColor, index) in themeColors"
               :key="index"
-              :style="themeColor"
+              :style="{ background: themeColor.background }"
               ref="themes"
               @click="setConfig('theme', index)"
               :class="{ selected: config.theme === index }"
+              role="button"
+              tabindex="0"
+              :aria-label="
+                '阅读主题 ' + themeColor.name + (config.theme === index ? '（当前）' : '')
+              "
+              :aria-pressed="config.theme === index ? 'true' : 'false'"
+              @keydown.enter.stop.prevent="setConfig('theme', index)"
+              @keydown.space.stop.prevent="setConfig('theme', index)"
               ><em v-if="index != 6" class="iconfont">&#58980;</em
               ><em v-else class="moon-icon">{{ moonIcon }}</em></span
             >
@@ -621,31 +629,24 @@ export default {
   name: "ReadSettings",
   data() {
     return {
+      /*
+       * 每个主题色带一个 name —— 只给读屏用。
+       *
+       * 实测：这 8 个圆点有 role="button" + tabindex="0"，键盘能到，
+       * 但**没有任何可访问名称**，读屏用户听到的是七个一模一样的「按钮」。
+       * （第 7 个夜间因为里面有 moon-icon 才没被算进那七个。）
+       *
+       * name 不参与显示，只喂给 aria-label。
+       */
       themeColors: [
-        {
-          background: "rgba(250, 245, 235, 0.8)"
-        },
-        {
-          background: "rgba(245, 234, 204, 0.8)"
-        },
-        {
-          background: "rgba(230, 242, 230, 0.8)"
-        },
-        {
-          background: "rgba(228, 241, 245, 0.8)"
-        },
-        {
-          background: "rgba(245, 228, 228, 0.8)"
-        },
-        {
-          background: "rgba(224, 224, 224, 0.8)"
-        },
-        {
-          background: "rgba(0, 0, 0, 0.5)"
-        },
-        {
-          background: "rgba(255, 255, 255, 0.8)"
-        }
+        { background: "rgba(250, 245, 235, 0.8)", name: "米白" },
+        { background: "rgba(245, 234, 204, 0.8)", name: "米黄" },
+        { background: "rgba(230, 242, 230, 0.8)", name: "浅绿" },
+        { background: "rgba(228, 241, 245, 0.8)", name: "浅蓝" },
+        { background: "rgba(245, 228, 228, 0.8)", name: "浅粉" },
+        { background: "rgba(224, 224, 224, 0.8)", name: "浅灰" },
+        { background: "rgba(0, 0, 0, 0.5)", name: "夜间" },
+        { background: "rgba(255, 255, 255, 0.8)", name: "纯白" }
       ],
       builtinBG: [
         { src: "bg/山水画.jpg" },
