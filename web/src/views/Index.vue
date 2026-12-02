@@ -1883,6 +1883,26 @@ export default {
     navSection() {
       this.updateDocumentTitle();
     },
+    /*
+     * isSearchResult 一变就要刷标题。
+     *
+     * 光有 navSection 的 watcher 不够：**搜索结果时 navSection 被有意设成 'shelf'**
+     * （结果渲染在 .shelf-wrapper 里，它只在 navSection === 'shelf' 时可见），
+     * 所以标题的「搜索」必须由 isSearchResult 决定。
+     *
+     * 而这个标记有 **四处** 会变：
+     *     searchBook / searchBookByEventStream / continueSearch   置 true
+     *     showSearchList                                            置 true
+     *     backToShelf                                               置 false
+     *
+     * 实测：修好 updateDocumentTitle 之后，backToShelf 把 isSearchResult 置回
+     * false，标题却**卡在「搜索 - 阅读」**——因为这些赋值点都没刷新标题。
+     *
+     * 用 watcher 而不是逐个补调用点：以后新增的赋值点自动覆盖。
+     */
+    isSearchResult() {
+      this.updateDocumentTitle();
+    },
     searchConfig: {
       handler(val) {
         this.$store.commit("setSearchConfig", val);
@@ -2007,7 +2027,30 @@ export default {
         settings: "设置",
         me: "我的"
       };
-      const name = labels[this.navSection] || "";
+      /*
+       * 搜索结果不该显示成「书架」。
+       *
+       * searchBook() 会把 navSection 强制设成 'shelf' —— 那是必要的：
+       * 结果渲染在 .shelf-wrapper 里，而它只在 navSection === 'shelf' 时可见，
+       * 否则结果全落进 display:none 的容器，页面一片空白。
+       *
+       * 但**页面大标题这时候显示的是「搜索」**（isSearchResult 驱动的），
+       * 于是标签页写「书架 - 阅读」、页面写「搜索」—— 两处对不上。
+       *
+       * 实测（部署实例，搜「诡秘之主」）：
+       *     document.title   "书架 - 阅读"
+       *     .shelf-name      "搜索"
+       *     rail 高亮        「书架」
+       *
+       * 这里只修标题。导航高亮保持「书架」是有意的：
+       * 那一项点下去是真的能回到书架，而高亮「搜索」会让用户以为
+       * 点它能留在结果页，实际会切走。
+       */
+      let section = this.navSection;
+      if (this.isSearchResult && section === "shelf") {
+        section = "search";
+      }
+      const name = labels[section] || "";
       document.title = name ? name + " - 阅读" : "阅读";
     },
     /* 失效书源的分类 tab 直接用后端的错误串当标签，例如
