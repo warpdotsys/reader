@@ -363,6 +363,44 @@ docker run -d --name reader \
   reader:3.3.0
 ```
 
+## 资源需求与实测基线（v3.3.0）
+
+> 测量环境：Docker Desktop `29.9.3`（Linux 容器，宿主机分配 `1.91 GiB` RAM / 32 逻辑核心），`JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+UseG1GC"`。除注明“线上”外，压测均在隔离临时容器中完成。
+
+### 最低与推荐配置（含磁盘）
+
+| 部署形态 | 最低 CPU / 内存 | 推荐 CPU / 内存 | 磁盘参考 | 说明 |
+|---|---|---|---|---|
+| 仅 `reader` 主服务（轻量 / 单用户） | `0.5 vCPU` / `256 MiB` | `1 vCPU` / `512 MiB` | JAR `84.6 MB`（镜像 `786 MB`）+ 数据卷 | `128 MiB` 启动失败退出；`192 MiB` 可启动但余量极小（85.4%）；`512 MiB` 可覆盖大文件与并发搜索 |
+| 仅 `reader` 主服务（多用户 / 大书源 / 大 TXT） | `1 vCPU` / `512 MiB` | `2 vCPU` / `1 GiB` | 镜像 `786 MB` + 数据卷（实测生产库 `3.70 GB`） | `-Xmx384m`（约等于 `512 MiB` 容器限额）已通过 60 MiB TXT 与 120 路并发搜索 |
+| `readerwebview` 渲染服务（`MAX_CONCURRENT=1–2`） | `0.5 vCPU` / `512 MiB` | `1–2 vCPU` / `1 GiB` | 镜像 `1.75 GB` | 每个活跃 WebKit 上下文约增 `200–250 MiB` 与 `~100 PIDs` |
+| `readerwebview` 渲染服务（默认 `MAX_CONCURRENT=4`） | `1 vCPU` / `1.25 GiB` | `2 vCPU` / `1.5–2 GiB` | 镜像 `1.75 GB` | 轻量内联页峰值 `961.5 MiB`；真实复杂页面建议预留 `1.5–2 GiB` |
+| **整套 `docker compose`（`reader` + `readerwebview` 默认 4 并发）** | **`1 vCPU` / `1.5 GiB`** | **`2–4 vCPU` / `2–3 GiB`** | **镜像合计 `~2.54 GB` + 数据卷（建议预留 ≥ `5–10 GB`）** | 若主机只有 `1–2 GiB` 内存，建议把 `WEBVIEW_MAX_CONCURRENT` 降为 `1–2` |
+
+### `reader` 主服务容器分档实测（`ghcr.io/warpdotsys/reader:3.3.0`）
+
+| 限额（RAM / CPU） | 启动耗时（Spring / 端到端） | 20 并发 `/getUserInfo` | 内存占用（空闲 / 并发后） | 峰值 CPU | PIDs（空闲→并发后） | 结果 |
+|---|---|---|---|---|---|---|
+| `128 MiB` / `0.5C` | — | — | — | — | — | **失败**（`8.4s` 内退出，无法稳定启动） |
+| `192 MiB` / `0.5C` | `7.70s` / `10.86s` | `20/20` | `163.9 MiB` / `163.9 MiB`（`85.4%`） | `0.45%` | `28 → 43` | 可启动但几乎无突发余量 |
+| `256 MiB` / `0.5C` | `6.31s` / `9.51s` | `20/20` | `165.9 MiB` / `161.7 MiB`（`63.2–64.8%`） | `0.57%` | `28 → 43` | 轻量单用户最低可用 |
+| `384 MiB` / `1.0C` | `3.47s` / `5.33s` | `20/20` | `188.4 MiB` / `187.9 MiB`（`48.9–49.1%`） | `0.31%` | `28 → 43` | 稳健起步档 |
+| `512 MiB` / `1.0C` | `3.07s` / `4.55s` | `20/20` | `166.6 MiB` / `168.8 MiB`（`32.6–33.0%`） | `0.34%` | `28 → 43` | 推荐单/小团队档 |
+| **线上实例（2 用户 / 3,313 书源，空闲）** | **`1.82s` / `2.27s`** | — | **`225.8 MiB`**（`VmRSS 226.3 MB`） | **`0.21%`** | **`56`** | `healthy` |
+
+- **大文件与高并发压力基线（`r124` 验证，`-Xmx384m`）**：上传并解析 `62.9 MB`（60 MiB）TXT 拆分为 **6,189 章**耗时 `3.18s`（首/中/尾章可读）；**120 路**并发搜索 `120/120` 成功、0 串单、耗时 `2.36s`、`serverErrors: 0`。
+
+### `readerwebview` 渲染服务实测（`reader-webview:latest`，内联 HTML/JS 夹具）
+
+| 并发数 | 峰值内存 | 渲染后回落内存 | 峰值 CPU | PIDs（峰值 / 回落） |
+|---|---|---|---|---|
+| 冷启动空闲 | `56.4–71.2 MiB` | — | `0.00–0.03%` | `7` |
+| `1` 路并发 | `221.0 MiB` | `78.0 MiB` | `0.27%` | `118 / 18` |
+| `2` 路并发 | `583.7 MiB` | `295.0 MiB` | `0.64%` | `215 / 18` |
+| `4` 路并发 | `961.5 MiB` | `300.8 MiB` | `0.91%` | `413 / 18` |
+
+> 上述为轻量内联 HTML/JS 夹具测得；真实外部站点加载复杂 JS/CSS 时内存会更高，建议按 `每路并发 350–400 MiB` 规划容器上限，并保证容器 `pids_limit` ≥ `512`（默认 4 路并发实测峰值 `413 PIDs`）。
+
 ### 测试基线（v3.3.0 / r132）
 
 | 层 | 命令 | 结果 |
@@ -397,9 +435,11 @@ JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75 -XX:+UseG1GC
 
 `.github/workflows/build.yml`：
 
-- **触发**：push tag `v*`，或手动 `workflow_dispatch`（可选是否推镜像）
-- **步骤**：preflight（凭据扫描）→ build-jar → build-image
-- **镜像**：`ghcr.io/<owner>/reader:<tag>`，附带 `legacy` / `latest` 别名
+- **触发**：push tag `v*`，或手动 `workflow_dispatch`（可选 `push_image=true`）
+- **步骤**：`preflight`（禁止目录与凭据扫描）→ `build-jar` + `build-image`（主服务）并行 `build-webview-image`（渲染服务）
+- **镜像**：
+  - `ghcr.io/<owner>/reader:<tag>`（附带 `legacy` / `latest`）
+  - `ghcr.io/<owner>/reader-webview:<tag>`（附带 `legacy` / `latest`）
 - **权限**：`packages:write`（内置 `GITHUB_TOKEN`）
 
 发版：
