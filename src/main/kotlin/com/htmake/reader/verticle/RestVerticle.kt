@@ -1,5 +1,6 @@
 package com.htmake.reader.verticle
 
+import com.htmake.reader.api.ReturnData
 import com.htmake.reader.utils.error
 import com.htmake.reader.utils.globalHandler
 import com.htmake.reader.utils.success
@@ -25,10 +26,56 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.slf4j.MDCContext
 import mu.KLogger
 import mu.KotlinLogging
+import java.io.IOException
 import java.net.URLDecoder
+import java.net.SocketException
+import java.nio.channels.ClosedChannelException
 import java.util.concurrent.Executors
 
 private val logger: KLogger = KotlinLogging.logger { }
+
+/*
+ * BodyHandler 默认只有 10 MiB，但许可证默认允许上传 100 MiB。
+ * 给 multipart 边界留 10 MiB 余量，使合法大文件能进入控制器自己的
+ * 许可证/存储配额校验，而不是提前被 Vert.x 截断。
+ */
+private const val MAX_HTTP_BODY_BYTES = 110L * 1024L * 1024L
+private const val MULTIPART_IDLE_TIMEOUT_MS = 10_000L
+private const val MULTIPART_TIMER_KEY = "__multipart_idle_timer__"
+
+/**
+ * Netty 的 multipart 解码上限（默认 128 个表单字段）与客户端截断请求
+ * 会以解码异常进入全局 failureHandler。它们属于客户端输入错误，不能走
+ * ctx.error() 变成带异常类名的 500，而应返回项目统一的 HTTP 200 人话错误。
+ */
+private fun multipartBodyErrorMessage(error: Throwable?): String? {
+    var current = error
+    val seen = HashSet<Throwable>()
+    while (current != null && seen.add(current)) {
+        val className = current.javaClass.name
+        if (className.endsWith("TooManyFormFieldsException")) {
+            return "上传文件数量过多，请分批上传后重试"
+        }
+        if (className.endsWith("TooLongFormFieldException")) {
+            return "上传内容过长，请缩减文件或字段后重试"
+        }
+        if (className.contains("HttpPostRequestDecoder") || className.contains("MultipartDecoder")) {
+            return "上传内容格式错误，请检查文件后重试"
+        }
+        if (className == "io.vertx.core.impl.NoStackTraceThrowable" &&
+            current.message?.contains("Streaming aborted", ignoreCase = true) == true
+        ) {
+            return "上传内容格式错误，请检查文件后重试"
+        }
+        if (className == "io.vertx.core.VertxException" &&
+            current.message?.contains("Pipe closed", ignoreCase = true) == true
+        ) {
+            return "上传内容格式错误，请检查文件后重试"
+        }
+        current = current.cause
+    }
+    return null
+}
 
 /**
  * API 请求处理专用的调度器。
@@ -137,6 +184,14 @@ abstract class RestVerticle : CoroutineVerticle() {
             it.next()
         }
         router.route().globalHandler { it: RoutingContext ->
+            val requestPath = it.request().path()
+            val webdavMarker = "/reader3/webdav"
+            val markerIndex = requestPath.indexOf(webdavMarker, ignoreCase = true)
+            val markerEnd = if (markerIndex >= 0) markerIndex + webdavMarker.length else -1
+            if (markerEnd >= 0 && (markerEnd == requestPath.length || requestPath[markerEnd] == '/')) {
+                it.next()
+                return@globalHandler
+            }
             it.addHeadersEndHandler { _ ->
                 val origin = it.request().getHeader("Origin")
                 if (origin != null && origin.isNotEmpty()) {
@@ -155,13 +210,79 @@ abstract class RestVerticle : CoroutineVerticle() {
             if (origin != null && origin.isNotEmpty() &&
                 it.request().method() == HttpMethod.OPTIONS
             ) {
-                it.removeCookie(cookieName)
                 it.success("")
                 return@globalHandler
             }
             it.next()
         }
-        router.route().globalHandler(BodyHandler.create())
+        val bodyHandler = BodyHandler.create()
+            .setHandleFileUploads(true)
+            .setDeleteUploadedFilesOnEnd(true)
+            .setBodyLimit(MAX_HTTP_BODY_BYTES)
+        val cancelMultipartTimer: (RoutingContext) -> Unit = { ctx ->
+            ctx.get<Long>(MULTIPART_TIMER_KEY)?.let { timerId ->
+                vertx.cancelTimer(timerId)
+                ctx.put(MULTIPART_TIMER_KEY, null)
+            }
+        }
+        router.route().globalHandler { ctx ->
+            val method = ctx.request().method()
+            val contentType = ctx.request().getHeader("Content-Type").orEmpty()
+            val isMultipart = (method == HttpMethod.POST ||
+                method == HttpMethod.PUT ||
+                method == HttpMethod.PATCH) &&
+                contentType.startsWith("multipart/form-data", ignoreCase = true)
+            if (isMultipart) {
+                /*
+                 * 无闭合 boundary 的截断 multipart 会让 Vert.x BodyHandler 的
+                 * uploadCount 永远不归零，既不 next 也不 fail。以 bytesRead 做
+                 * 空闲检测：只要仍在流入数据就不打断合法大文件上传；停止
+                 * 10 秒后主动返回可读错误并收尾。
+                 */
+                var lastBytes = ctx.request().bytesRead()
+                var lastProgressAt = System.currentTimeMillis()
+                val timerId = vertx.setPeriodic(1000L) { id ->
+                    if (ctx.response().ended() || ctx.response().closed()) {
+                        vertx.cancelTimer(id)
+                        return@setPeriodic
+                    }
+                    val now = System.currentTimeMillis()
+                    val bytes = ctx.request().bytesRead()
+                    if (bytes != lastBytes) {
+                        lastBytes = bytes
+                        lastProgressAt = now
+                    } else if (now - lastProgressAt >= MULTIPART_IDLE_TIMEOUT_MS) {
+                        vertx.cancelTimer(id)
+                        ctx.put(MULTIPART_TIMER_KEY, null)
+                        if (!ctx.response().headWritten()) {
+                            ctx.cancelAndCleanupFileUploads()
+                            logger.info(
+                                "multipart 上传空闲超时: {} {}",
+                                ctx.request().method(),
+                                ctx.request().path()
+                            )
+                            ctx.response().setStatusCode(200)
+                            ctx.success(
+                                ReturnData().setErrorMsg("上传内容不完整或连接已中断，请检查网络后重试")
+                            )
+                        }
+                    }
+                }
+                ctx.put(MULTIPART_TIMER_KEY, timerId)
+                // 无论后续走 next()、failureHandler 还是连接中断，都在响应结束时兜底取消计时器
+                ctx.addEndHandler { cancelMultipartTimer(ctx) }
+            }
+            try {
+                bodyHandler.handle(ctx)
+            } catch (error: Throwable) {
+                cancelMultipartTimer(ctx)
+                throw error
+            }
+        }
+        router.route().globalHandler { ctx ->
+            cancelMultipartTimer(ctx)
+            ctx.next()
+        }
         /*
          * 访问日志自己写，不用 LoggerHandler.create(LoggerFormat.DEFAULT)。
          *
@@ -211,7 +332,51 @@ abstract class RestVerticle : CoroutineVerticle() {
         }
         initRouter(router)
         router.route().last().failureHandler { ctx ->
-            ctx.error(ctx.failure()!!)
+            cancelMultipartTimer(ctx)
+            val failure = ctx.failure()
+            val multipartMessage = multipartBodyErrorMessage(failure)
+            if (multipartMessage != null) {
+                // Vert.x 在取消 multipart 上传后仍可能为已清理的临时文件报送迟到的
+                // Pipe closed；此时响应已结束，不能再 ctx.error 重复写 500。
+                if (!ctx.response().ended()) {
+                    logger.info(
+                        "multipart 请求参数错误: {} {}",
+                        ctx.request().method(),
+                        ctx.request().path()
+                    )
+                    if (!ctx.response().headWritten()) {
+                        ctx.response().setStatusCode(200)
+                        ctx.success(ReturnData().setErrorMsg(multipartMessage))
+                    } else {
+                        ctx.response().end(multipartMessage)
+                    }
+                }
+            } else if (failure != null) {
+                if (!ctx.response().ended()) {
+                    if (!ctx.response().headWritten()) {
+                        ctx.error(failure)
+                    } else {
+                        ctx.response().end()
+                    }
+                }
+            } else if (!ctx.response().headWritten()) {
+                val status = ctx.statusCode()
+                val message = when (status) {
+                    413 -> "上传文件过大，请控制在许可证允许的大小内"
+                    404 -> "接口不存在"
+                    else -> "请求处理失败，请检查参数后重试"
+                }
+                /*
+                 * BodyHandler 用 ctx.fail(statusCode) 拒绝超限请求时不会携带
+                 * Throwable，原实现 ctx.failure()!! 会二次抛 NPE 并把本应可读的
+                 * 413 变成 500。统一还原成本项目既有的 HTTP 200
+                 * {isSuccess:false,errorMsg} 契约，前端才能直接显示中文原因。
+                 */
+                ctx.response().setStatusCode(200)
+                ctx.success(ReturnData().setErrorMsg(message))
+            } else {
+                ctx.response().end()
+            }
         }
         val contextPath = contextPath
         val mainRouter = if (contextPath.length > 0) {
@@ -233,6 +398,11 @@ abstract class RestVerticle : CoroutineVerticle() {
         val httpServer = vertx.createHttpServer(
             io.vertx.core.http.HttpServerOptions()
                 .setCompressionSupported(true)
+                // WebKit 对 Sec-WebSocket-Extensions 的协商校验比 Chrome 严格；
+                // 代理只转发打字/截图类小 JSON，关闭 WS 压缩可避免无效扩展响应，
+                // 同时保留普通 HTTP 响应压缩。
+                .setPerMessageWebSocketCompressionSupported(false)
+                .setPerFrameWebSocketCompressionSupported(false)
         )
             .requestHandler(mainRouter)
             .exceptionHandler { error -> onException(error) }
@@ -240,7 +410,7 @@ abstract class RestVerticle : CoroutineVerticle() {
         // 浏览器直通走 WebSocket。放在 router 之外是必须的：
         // 全局 BodyHandler 会消费请求体，导致 router 里的 toWebSocket 失败。
         httpServer.webSocketHandler { ws ->
-            if (ws.path().startsWith("/api/webview/live")) {
+            if (ws.path() == WebviewLiveProxy.PATH) {
                 WebviewLiveProxy.handleUpgrade(vertx, ws)
             } else {
                 runCatching { ws.reject() }
@@ -265,7 +435,29 @@ abstract class RestVerticle : CoroutineVerticle() {
     abstract val contextPath: String
 
     open fun onException(error: Throwable) {
+        if (isClientDisconnect(error)) {
+            logger.debug("client connection closed: {}", error.message ?: error.javaClass.simpleName)
+            return
+        }
         logger.error("vertx exception: {}", error)
+    }
+
+    private fun isClientDisconnect(error: Throwable): Boolean {
+        val seen = HashSet<Throwable>()
+        var current: Throwable? = error
+        while (current != null && seen.add(current)) {
+            if (current is ClosedChannelException) return true
+            if (current is SocketException || current is IOException) {
+                val message = current.message.orEmpty().lowercase()
+                if (message.contains("connection reset") ||
+                    message.contains("broken pipe")
+                ) {
+                    return true
+                }
+            }
+            current = current.cause
+        }
+        return false
     }
 
     open fun onStartError() {

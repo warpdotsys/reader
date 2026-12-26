@@ -2,11 +2,15 @@ package com.htmake.reader.api.controller
 
 import com.htmake.reader.api.ReturnData
 import com.htmake.reader.entity.User
+import com.htmake.reader.license.LicensePayload
+import com.htmake.reader.license.LicenseService
+import com.htmake.reader.license.LocalBookPolicy
 import com.htmake.reader.utils.toIntOr
 import com.htmake.reader.utils.SpringContextUtils
 import com.htmake.reader.utils.UserMutex
 import com.htmake.reader.utils.deleteRecursively
 import com.htmake.reader.utils.getWorkDir
+import com.htmake.reader.utils.withStorageReadLock
 import com.htmake.reader.utils.jsonEncode
 import com.htmake.reader.utils.toDataClass
 import com.htmake.reader.utils.toMap
@@ -17,6 +21,8 @@ import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.TxtTocRule
 import io.legado.app.exception.TocEmptyException
 import io.legado.app.help.DefaultData
+import io.legado.app.model.localBook.EpubFile
+import io.legado.app.model.localBook.EpubResourcePath
 import io.legado.app.model.localBook.LocalBook
 import io.legado.app.model.webBook.WebBook
 import io.legado.app.model.analyzeRule.AnalyzeUrl
@@ -43,6 +49,8 @@ import kotlinx.coroutines.slf4j.MDCContext
 import mu.KLogger
 import mu.KotlinLogging
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicBoolean
 import java.awt.Dimension
 import java.awt.Graphics2D
 import java.awt.Image
@@ -63,10 +71,16 @@ import io.legado.app.data.entities.HttpTTS
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.SearchResult
 import io.legado.app.help.BookHelp
+import io.legado.app.help.ImageDecoder
+import io.legado.app.help.http.HttpTtsEngine
 import io.legado.app.model.Debug
 import io.legado.app.model.Debugger
+import io.legado.app.model.SourceCallBack
+import io.legado.app.utils.DataUriUtils
 import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.NetworkUtils
+import io.legado.app.utils.ZipExtractionException
+import io.legado.app.utils.ZipFailureReason
 import io.legado.app.utils.ZipUtils
 import io.vertx.core.MultiMap
 import io.vertx.core.http.HttpServerResponse
@@ -85,10 +99,17 @@ import me.ag2s.epublib.domain.MediaTypes
 import me.ag2s.epublib.domain.Resource
 import me.ag2s.epublib.epub.EpubWriter
 import org.apache.pdfbox.pdmodel.PDDocument
+import org.apache.pdfbox.pdmodel.PDPage
+import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException
 import org.apache.pdfbox.rendering.PDFRenderer
 import java.awt.image.BufferedImage
+import java.awt.RenderingHints
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.InputStream
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.text.SimpleDateFormat
 import java.util.Base64
 import java.util.Locale
@@ -99,6 +120,7 @@ import com.htmake.reader.utils.saveStorage
 import com.htmake.reader.utils.fillData
 import com.htmake.reader.utils.getStorage
 import com.htmake.reader.utils.getStorageFile
+import com.htmake.reader.utils.replaceFileAtomically
 import com.fasterxml.jackson.databind.node.ObjectNode
 import kotlin.math.max
 import kotlin.jvm.internal.Ref
@@ -109,7 +131,6 @@ import com.fasterxml.jackson.core.JsonParser
 import com.fasterxml.jackson.core.JsonToken
 import com.fasterxml.jackson.databind.JsonNode
 import kotlin.io.use
-import io.legado.app.model.analyzeRule.AnalyzeRule
 import kotlinx.coroutines.ensureActive
 import okhttp3.Response
 import java.net.ConnectException
@@ -120,8 +141,244 @@ import kotlinx.coroutines.CancellationException
 import io.legado.app.exception.NoStackTraceException
 import com.htmake.reader.utils.success
 import java.nio.charset.Charset
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.isActive
 
 private val logger: KLogger = KotlinLogging.logger { }
+private val pdfRenderLocks = Array(64) { Any() }
+private val archiveAccessLocks = Array(64) { Any() }
+private val imageSuffixRegex = Regex("^[a-z0-9]{1,5}$")
+private const val PDF_PAGE_TOO_LARGE_MESSAGE = "PDF 页面尺寸过大，无法渲染"
+private data class SourceActionTarget(
+    val book: Book,
+    val source: BookSource,
+    val chapter: BookChapter?
+)
+private val pdfRenderPool = Executors.newFixedThreadPool(
+    (System.getProperty("reader.pdf.renderThreads")?.toIntOrNull() ?: 2).coerceIn(1, 8)
+) { runnable ->
+    Thread(runnable, "pdf-renderer").apply { isDaemon = true }
+}.asCoroutineDispatcher()
+private val pdfBookLocks = ConcurrentHashMap<String, Mutex>()
+private val userBackupLocks = ConcurrentHashMap<String, Mutex>()
+private val pdfMaxCacheBytes = System.getProperty("reader.pdf.maxCacheBytes")
+    ?.toLongOrNull()?.coerceAtLeast(0L) ?: 128L * 1024 * 1024
+private val pdfMaxCacheFiles = System.getProperty("reader.pdf.maxCacheFiles")
+    ?.toIntOrNull()?.coerceAtLeast(0) ?: 512
+private val pdfMaxPixels = System.getProperty("reader.pdf.maxPixels")
+    ?.toLongOrNull()?.coerceAtLeast(1_000_000L) ?: 64_000_000L
+
+private fun pdfRenderLock(path: String): Any {
+    return pdfRenderLocks[(path.hashCode() and Int.MAX_VALUE) % pdfRenderLocks.size]
+}
+
+private fun pdfBookMutex(userNameSpace: String, bookUrl: String): Mutex {
+    val key = (userNameSpace.ifBlank { "default" }) + "|" + bookUrl
+    return pdfBookLocks.computeIfAbsent(key) { Mutex() }
+}
+
+private fun userBackupMutex(userNameSpace: String): Mutex {
+    return userBackupLocks.computeIfAbsent(userNameSpace.ifBlank { "default" }) { Mutex() }
+}
+
+private fun isAllowedPdfImageWidth(width: Float): Boolean {
+    return BookConfigPatchPolicy.isAllowedPdfImageWidth(width)
+}
+
+private fun normalizePdfImageWidth(width: Float): Float {
+    return BookConfigPatchPolicy.normalizePdfImageWidth(width)
+}
+
+private fun pdfDisplaySize(page: PDPage): Pair<Float, Float> {
+    val box = page.cropBox
+    val rotation = ((page.rotation % 360) + 360) % 360
+    val swapped = rotation == 90 || rotation == 270
+    return if (swapped) box.height to box.width else box.width to box.height
+}
+
+private fun pdfTargetDimension(page: PDPage, targetWidth: Float): Dimension {
+    if (!isAllowedPdfImageWidth(targetWidth)) {
+        throw IllegalArgumentException("pdf图片宽度错误")
+    }
+    val (displayWidth, displayHeight) = pdfDisplaySize(page)
+    val widthPx = Math.max(1, targetWidth.toInt())
+    val scaledHeight = if (displayWidth.isFinite() && displayWidth > 0f &&
+        displayHeight.isFinite() && displayHeight > 0f
+    ) {
+        displayHeight * targetWidth / displayWidth
+    } else {
+        targetWidth
+    }
+    val heightPx = Math.max(1, Math.round(scaledHeight))
+    if (widthPx.toLong() * heightPx.toLong() > pdfMaxPixels) {
+        throw IllegalArgumentException(PDF_PAGE_TOO_LARGE_MESSAGE)
+    }
+    return Dimension(widthPx, heightPx)
+}
+
+private fun pdfImageHasDimensions(file: File, expected: Dimension): Boolean {
+    if (!file.exists() || file.length() <= 0L) return false
+    return try {
+        ImageIO.createImageInputStream(file)?.use { input ->
+            val readers = ImageIO.getImageReaders(input)
+            if (!readers.hasNext()) {
+                false
+            } else {
+                val reader = readers.next()
+                try {
+                    reader.input = input
+                    reader.getWidth(0) == expected.width && reader.getHeight(0) == expected.height
+                } finally {
+                    reader.dispose()
+                }
+            }
+        } ?: false
+    } catch (e: Exception) {
+        false
+    }
+}
+
+private fun cleanupPdfRenderingTemps(dir: File, onlyIndex: Int? = null) {
+    if (!dir.isDirectory) return
+    dir.listFiles { file ->
+        file.isFile &&
+            file.name.startsWith(".output-") &&
+            file.name.contains(".rendering-") &&
+            file.name.endsWith(".png") &&
+            (onlyIndex == null || file.name.startsWith(".output-$onlyIndex.rendering-"))
+    }?.forEach { it.delete() }
+}
+
+private fun deletePdfPageCache(dir: File) {
+    if (!dir.isDirectory) return
+    cleanupPdfRenderingTemps(dir)
+    dir.listFiles { file ->
+        file.isFile && file.name.startsWith("output-") && file.name.endsWith(".png")
+    }?.forEach { image ->
+        if (!image.delete()) {
+            logger.warn("saveBookConfig: failed to remove cached PDF image {}", image)
+        }
+    }
+}
+
+private fun prunePdfPageCache(extractDir: File, keepIndex: Int) {
+    if (!extractDir.isDirectory) return
+    val files = extractDir.listFiles { file ->
+        file.isFile && file.name.startsWith("output-") && file.name.endsWith(".png")
+    } ?: return
+    if (files.isEmpty()) return
+    var totalBytes = files.sumOf { it.length() }
+    var totalFiles = files.size
+    if (totalBytes <= pdfMaxCacheBytes && totalFiles <= pdfMaxCacheFiles) return
+    val keepName = "output-$keepIndex.png"
+    val candidates = files
+        .filter { it.name != keepName }
+        .sortedBy { it.lastModified() }
+    for (file in candidates) {
+        if (totalBytes <= pdfMaxCacheBytes && totalFiles <= pdfMaxCacheFiles) break
+        val size = file.length()
+        if (file.delete()) {
+            totalBytes -= size
+            totalFiles--
+        } else {
+            logger.warn("prunePdfPageCache: failed to remove cached PDF image {}", file)
+        }
+    }
+}
+
+private fun archiveAccessLock(path: String): Any {
+    return archiveAccessLocks[(path.hashCode() and Int.MAX_VALUE) % archiveAccessLocks.size]
+}
+
+private fun Throwable.findInCauseChain(predicate: (Throwable) -> Boolean): Throwable? {
+    var current: Throwable? = this
+    var depth = 0
+    while (current != null && depth < 16) {
+        if (predicate(current)) {
+            return current
+        }
+        val next = current.cause
+        if (next === current) {
+            break
+        }
+        current = next
+        depth++
+    }
+    return null
+}
+
+private fun Throwable.zipExtractionFailure(): ZipExtractionException? {
+    return findInCauseChain { it is ZipExtractionException } as? ZipExtractionException
+}
+
+private fun Throwable.isEncryptedPdfFailure(): Boolean {
+    return findInCauseChain { it is InvalidPasswordException } != null
+}
+
+private fun ZipFailureReason?.isArchiveSizeLimit(): Boolean {
+    return this == ZipFailureReason.ENTRY_COUNT ||
+        this == ZipFailureReason.ENTRY_SIZE ||
+        this == ZipFailureReason.TOTAL_SIZE ||
+        this == ZipFailureReason.COMPRESSION_RATIO
+}
+
+private fun localBookParseError(book: Book, cause: Throwable? = null): String {
+    val zipFailure = cause?.zipExtractionFailure()
+    when (zipFailure?.reason) {
+        ZipFailureReason.ENCRYPTED -> {
+            return when {
+                book.isEpub() -> "Epub 文件受加密或 DRM 保护，暂不支持打开"
+                book.isCbz() -> "CBZ 文件已加密，暂不支持打开"
+                else -> "文件已加密，暂不支持打开"
+            }
+        }
+        ZipFailureReason.UNSAFE_PATH -> return "压缩包包含不安全路径，已拒绝读取"
+        else -> if (zipFailure?.reason.isArchiveSizeLimit()) {
+            return "压缩包内容过多或过大，已停止读取"
+        }
+    }
+    if (cause != null && cause.isEncryptedPdfFailure()) {
+        return "PDF 已加密，暂不支持打开"
+    }
+    return when {
+        book.isCbz() -> "CBZ书籍解析失败，文件可能已损坏"
+        book.isEpub() -> "Epub书籍解析失败，文件可能已损坏"
+        book.isPdf() -> "PDF书籍解析失败，文件可能已损坏"
+        else -> "本地书籍解析失败，文件可能已损坏"
+    }
+}
+
+private fun archiveExtractionErrorMessage(label: String, failure: ZipExtractionException): String {
+    return when {
+        failure.reason == ZipFailureReason.ENCRYPTED && label.equals("Epub", ignoreCase = true) ->
+            "Epub 文件受加密或 DRM 保护，暂不支持打开"
+        failure.reason == ZipFailureReason.ENCRYPTED ->
+            "$label 文件已加密，暂不支持打开"
+        failure.reason.isArchiveSizeLimit() ->
+            "$label 压缩包内容过多或过大，已停止解压"
+        failure.reason == ZipFailureReason.UNSAFE_PATH ->
+            "$label 压缩包包含不安全路径，已拒绝解压"
+        else -> "${label}书籍解压失败"
+    }
+}
+
+private fun importBookErrorMessage(fileName: String, cause: Throwable): String {
+    if (cause.isEncryptedPdfFailure()) {
+        return "导入失败：${fileName} 已加密，暂不支持导入"
+    }
+    val zipFailure = cause.zipExtractionFailure()
+    return when {
+        zipFailure?.reason == ZipFailureReason.ENCRYPTED ->
+            "导入失败：${fileName} 文件已加密或受 DRM 保护，暂不支持导入"
+        zipFailure?.reason.isArchiveSizeLimit() ->
+            "导入失败：${fileName} 压缩包内容过多或过大，已停止导入"
+        zipFailure?.reason == ZipFailureReason.UNSAFE_PATH ->
+            "导入失败：${fileName} 包含不安全路径，已拒绝导入"
+        else -> "导入失败：${fileName} 文件损坏或格式不受支持"
+    }
+}
 
 class BookController(coroutineContext: CoroutineContext) : BaseController(coroutineContext) {
 
@@ -146,6 +403,9 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
 
     private var webClient: WebClient =
         SpringContextUtils.getBean("webClient", WebClient::class.java)
+
+    private fun policyFor(context: RoutingContext) =
+        LicenseService.policy(context.request().host())
 
     private fun getInvalidBookSourceCache(userNameSpace: String): ACache {
         val cacheDir = File(getWorkDir("storage", "cache", "invalidBookSourceCache", userNameSpace))
@@ -176,6 +436,9 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         if (!checkAuth(context)) {
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
         }
+        if (!policyFor(context).feature("bookSource")) {
+            return returnData.setErrorMsg("当前许可证未开启书源功能")
+        }
         val userNameSpace = getUserNameSpace(context)
         val invalidBookSourceCache = getInvalidBookSourceCache(userNameSpace)
         val cacheDir = File(getWorkDir("storage", "cache", "invalidBookSourceCache", userNameSpace))
@@ -203,10 +466,11 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         if (bookUrl.isEmpty()) {
             return returnData.setErrorMsg("请输入书籍链接")
         }
+        val authed = checkAuth(context)
         val userNameSpace = getUserNameSpace(context)
         logger.info("getBookInfo with bookUrl: {}", bookUrl)
         var bookInfo: Book? = null
-        if (checkAuth(context)) {
+        if (authed) {
             bookInfo = getShelfBookByURL(bookUrl, userNameSpace)
         }
         if (bookInfo == null) {
@@ -259,39 +523,99 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
     }
 
     suspend fun getBookCover(context: RoutingContext) {
-        val coverUrl = context.queryParam("path").firstOrNull() ?: ""
-        if (coverUrl.isEmpty()) {
+        if (!policyFor(context).feature("coverProxy")) {
+            context.response().setStatusCode(403).end("当前许可证未开启封面代理")
+            return
+        }
+        val coverUrl = context.queryParam("path").firstOrNull()?.trim() ?: ""
+        if (coverUrl.isEmpty() || DataUriUtils.isDataUri(coverUrl)) {
             context.response().setStatusCode(404).end()
             return
         }
-        val ext = getFileExt(coverUrl, "png")
-        val md5Encode = MD5Utils.md5Encode(coverUrl)
-        val cachePath = getWorkDir("storage", "cache", "bookCoverCache", "$md5Encode.$ext")
-        val cacheFile = File(cachePath)
-        if (cacheFile.exists()) {
-            logger.info("send cache: {}", cacheFile)
-            context.response().putHeader("Cache-Control", "86400").sendFile(cacheFile.toString())
+        val userNameSpace = getUserNameSpace(context)
+        val requestedOrigin = context.queryParam("origin").firstOrNull()?.trim().orEmpty()
+        val requestedBookUrl = context.queryParam("bookUrl").firstOrNull()?.trim().orEmpty()
+        var coverBook = requestedBookUrl.takeIf { it.isNotEmpty() }?.let {
+            getShelfBookByURL(it, userNameSpace)
+        }
+        if (coverBook == null) {
+            val bookshelf = asJsonArray(getUserStorage(userNameSpace, "bookshelf"))
+            if (bookshelf != null) {
+                for (index in 0 until bookshelf.size()) {
+                    val candidate = bookshelf.getJsonObject(index).mapTo(Book::class.java)
+                    if (candidate.getDisplayCover()?.trim() == coverUrl) {
+                        coverBook = candidate
+                        candidate.setRootDir(getWorkDir())
+                        candidate.setUserNameSpace(userNameSpace)
+                        break
+                    }
+                }
+            }
+        }
+        val coverOrigin = requestedOrigin.ifEmpty { coverBook?.origin.orEmpty() }
+        val coverSource = coverOrigin.takeIf { it.isNotEmpty() }?.let {
+            getBookSourceStringBySourceURLOpt(it, userNameSpace)
+                ?.let { raw -> BookSource.fromJson(raw).getOrNull() }
+        }
+        val requestScheme = context.request().scheme()?.lowercase(Locale.ROOT)
+            ?.takeIf { it == "http" || it == "https" } ?: "http"
+        val remoteUrl = resolveProtocolRelativeUrl(coverUrl, "$requestScheme://localhost")
+        if (!isHttpUrl(remoteUrl)) {
+            context.response().setStatusCode(404).end()
             return
         }
-        if (!cacheFile.parentFile.exists()) {
-            cacheFile.parentFile.mkdirs()
+        val cacheIdentity = if (coverSource == null) {
+            coverUrl
+        } else {
+            coverSource.bookSourceUrl + "\n" + coverUrl
+        }
+        val md5Encode = MD5Utils.md5Encode(cacheIdentity)
+        val cacheDir = File(getWorkDir("storage", "cache", "bookCoverCache"))
+        val cachedFile = findCachedImage(
+            cacheDir,
+            md5Encode,
+            BookHelp.getImageSuffix(coverUrl),
+            getFileExt(coverUrl, "png")
+        )
+        if (cachedFile != null) {
+            logger.info("send cache: {}", cachedFile)
+            val mime = BookHelp.imageMimeType(cachedFile) ?: "application/octet-stream"
+            context.response()
+                .putHeader("Content-Type", mime)
+                .putHeader("Cache-Control", "max-age=86400")
+                .sendFile(cachedFile.toString())
+            return
         }
         val exceptionHandler = CoroutineExceptionHandler { _, ex ->
             logger.info("get cover error: {}", ex.message)
-            context.response().setStatusCode(404).end()
+            if (!context.response().ended()) {
+                context.response().setStatusCode(404).end()
+            }
         }
         launch(MDCContext() + Dispatchers.IO + exceptionHandler) {
             val result = awaitResult<HttpResponse<Buffer>> { handler ->
-                webClient.getAbs(coverUrl).timeout(3000L).send(handler)
+                webClient.getAbs(remoteUrl).timeout(3000L).send(handler)
             }
-            val bodyBytes = result.bodyAsBuffer()?.bytes
-            if (bodyBytes != null) {
-                val res = context.response().putHeader("Cache-Control", "86400")
-                cacheFile.writeBytes(bodyBytes)
-                res.sendFile(cacheFile.toString())
-            } else {
-                context.response().setStatusCode(404).end()
+            val status = result.statusCode()
+            val rawBytes = if (status in 200..299) result.bodyAsBuffer()?.bytes else null
+            val bodyBytes = rawBytes?.let {
+                ImageDecoder.decodeCover(remoteUrl, it, coverSource, coverBook)
             }
+            if (bodyBytes == null || !BookHelp.isImageBytes(bodyBytes)) {
+                if (!context.response().ended()) {
+                    context.response().setStatusCode(404).end()
+                }
+                return@launch
+            }
+            val actualExt = BookHelp.imageExtension(bodyBytes, BookHelp.getImageSuffix(coverUrl))
+            val targetFile = File(cacheDir, "$md5Encode.$actualExt")
+            if (!targetFile.parentFile.exists()) targetFile.parentFile.mkdirs()
+            targetFile.writeBytes(bodyBytes)
+            val mime = BookHelp.imageMimeType(bodyBytes) ?: "application/octet-stream"
+            context.response()
+                .putHeader("Content-Type", mime)
+                .putHeader("Cache-Control", "max-age=86400")
+                .sendFile(targetFile.toString())
         }
     }
 
@@ -300,10 +624,19 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         if (!checkAuth(context)) {
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
         }
+        val policy = policyFor(context)
+        if (!policy.feature("localImport") || !policy.feature("localBook")) {
+            return returnData.setErrorMsg("当前许可证未开启本地书籍导入")
+        }
         if (context.fileUploads() == null || context.fileUploads().isEmpty()) {
             return returnData.setErrorMsg("请上传书籍文件")
         }
+        val uploadBytes = context.fileUploads().sumOf { File(it.uploadedFileName()).length() }
+        if (LicenseService.uploadLimitExceeded(policy, uploadBytes)) {
+            return returnData.setErrorMsg("上传文件超过许可证允许的 ${policy.maxUploadSizeMb} MB")
+        }
         val userNameSpace = getUserNameSpace(context)
+        val storageRoot = File(getWorkDir("storage"))
         val fileList = arrayListOf<Map<String, Any>>()
         context.fileUploads().forEach { it ->
             val file = File(it.uploadedFileName())
@@ -314,6 +647,17 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                 if (!(ext == "txt" || ext == "epub" || ext == "umd" || ext == "cbz" || ext == "pdf")) {
                     file.deleteRecursively()
                     return returnData.setErrorMsg("不支持导入${ext}格式的书籍文件")
+                }
+                val formatFeature = when (ext.lowercase()) {
+                    "txt", "umd" -> "formatTxt"
+                    "epub" -> "formatEpub"
+                    "pdf" -> "formatPdf"
+                    "cbz" -> "formatCbz"
+                    else -> null
+                }
+                if (formatFeature != null && !policy.feature(formatFeature)) {
+                    file.deleteRecursively()
+                    return returnData.setErrorMsg("当前许可证未开启 ${ext.uppercase()} 格式导入")
                 }
                 fileName = FileUtils.getNameExcludeExtension(fileName)
                 fileName = AppPattern.fileNameRegex.replace(fileName!!, "")
@@ -332,24 +676,64 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                     filePath = filePath + File.separator + "index.pdf"
                 }
                 val newFile = File(getWorkDir(filePath))
-                if (!newFile.parentFile.exists()) {
-                    newFile.parentFile.mkdirs()
-                }
-                if (newFile.exists()) {
-                    newFile.delete()
-                }
-                logger.info("moveTo: {}", newFile)
-                if (file.copyRecursively(newFile)) {
-                    val book = Book.initLocalBook(localFileUrl, localFilePath, getWorkDir())
-                    book.setUserNameSpace(userNameSpace)
-                    try {
-                        val chapters = LocalBook.getChapterList(book)
-                        fileList.add(mapOf("book" to book, "chapters" to chapters))
-                    } catch (e: TocEmptyException) {
-                        fileList.add(mapOf("book" to book, "chapters" to arrayListOf<BookChapter>()))
+                val archiveStyle = ext == "epub" || ext == "cbz" || ext == "pdf"
+                val target = if (archiveStyle) newFile.parentFile else newFile
+                val errorMessage = try {
+                    StorageQuotaPolicy.withUserLock(userNameSpace) {
+                    val targetExisted = target.exists()
+                    if (
+                        StorageQuotaPolicy.exceedsUserStorage(
+                            policy,
+                            storageRoot,
+                            userNameSpace,
+                            file.length(),
+                            listOf(newFile)
+                        )
+                    ) {
+                        return@withUserLock "存储空间超过许可证允许的 ${policy.maxStorageMb} MB"
                     }
+                    if (
+                        !newFile.parentFile.exists() &&
+                        !newFile.parentFile.mkdirs() &&
+                        !newFile.parentFile.exists()
+                    ) {
+                        return@withUserLock "导入失败：${fileName} 无法创建存储目录"
+                    }
+                    try {
+                        if (newFile.exists()) {
+                            newFile.delete()
+                        }
+                        logger.info("moveTo: {}", newFile)
+                        if (!file.copyRecursively(newFile)) {
+                            throw IllegalStateException("复制上传文件失败")
+                        }
+                        val book = Book.initLocalBook(localFileUrl, localFilePath, getWorkDir(), userNameSpace)
+                        book.setUserNameSpace(userNameSpace)
+                        val chapters = try {
+                            LocalBook.getChapterList(book)
+                        } catch (e: TocEmptyException) {
+                            arrayListOf<BookChapter>()
+                        }
+                        fileList.add(mapOf("book" to book, "chapters" to chapters))
+                        null
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        logger.warn("importBookPreview failed for {}: {}", fileName, e.toString())
+                        if (!targetExisted) {
+                            target.deleteRecursively()
+                        } else if (newFile.exists()) {
+                            newFile.deleteRecursively()
+                        }
+                        importBookErrorMessage(fileName, e)
+                    }
+                    }
+                } finally {
+                    file.deleteRecursively()
                 }
-                file.deleteRecursively()
+                if (errorMessage != null) {
+                    return returnData.setErrorMsg(errorMessage)
+                }
             }
         }
         return returnData.setData(fileList)
@@ -383,16 +767,49 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         if (!(book.isLocalTxt() || book.isLocalEpub() || book.isLocalPdf())) {
             return returnData.setErrorMsg("非本地txt/epub/pdf书籍")
         }
+        val userNameSpace = getUserNameSpace(context)
         book.setRootDir(getWorkDir())
-        book.setUserNameSpace(getUserNameSpace(context))
-        val chapters = LocalBook.getChapterList(book)
-        return returnData.setData(mapOf("book" to book, "chapters" to chapters))
+        book.setUserNameSpace(userNameSpace)
+        if (book.isLocalBook() && !book.hasSafeLocalBookLocation()) {
+            return returnData.setErrorMsg("本地书籍路径不合法")
+        }
+        val chapterBook = if (book.isLocalBook() && !book.getLocalFile().exists()) {
+            var matched: Book? = null
+            val bookshelf = asJsonArray(getUserStorage(userNameSpace, "bookshelf"))
+            if (bookshelf != null) {
+                for (i in 0 until bookshelf.size()) {
+                    val saved = bookshelf.getJsonObject(i).mapTo(Book::class.java)
+                    if (saved.isLocalBook() && saved.name == book.name && saved.author == book.author) {
+                        saved.tocUrl = book.tocUrl
+                        saved.setRootDir(getWorkDir())
+                        saved.setUserNameSpace(userNameSpace)
+                        matched = saved
+                        break
+                    }
+                }
+            }
+            matched ?: book
+        } else {
+            book
+        }
+        val chapters = try {
+            LocalBook.getChapterList(chapterBook)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logger.warn("按规则解析本地目录失败 {}：{}", chapterBook.bookUrl, e.toString())
+            return returnData.setErrorMsg(localBookParseError(chapterBook, e))
+        }
+        return returnData.setData(mapOf("book" to chapterBook, "chapters" to chapters))
     }
 
     suspend fun refreshLocalBook(context: RoutingContext): ReturnData {
         val returnData = ReturnData()
         if (!checkAuth(context)) {
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
+        }
+        if (!policyFor(context).feature("localBook")) {
+            return returnData.setErrorMsg("当前许可证未开启本地书籍功能")
         }
         var bookUrl: String
         if (context.request().method() == HttpMethod.POST) {
@@ -423,9 +840,10 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         var bookUrl: String
         var refresh = 0
         if (context.request().method() == HttpMethod.POST) {
-            bookUrl = context.bodyAsJson.getString("url")
-                ?: context.bodyAsJson.getJsonObject("book").getString("bookUrl") ?: ""
-            refresh = context.bodyAsJson.getInteger("refresh", 0)
+            val body = context.bodyAsJson
+            bookUrl = body.getString("url")
+                ?: body.getJsonObject("book")?.getString("bookUrl") ?: ""
+            refresh = body.getInteger("refresh", 0)
         } else {
             bookUrl = context.queryParam("url").firstOrNull() ?: ""
             refresh = context.queryParam("refresh").firstOrNull().toIntOr(0)
@@ -492,7 +910,20 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             }
         }
         logger.info("bookInfo: {}", bookInfo)
-        val chapterList = getLocalChapterList(bookInfo, bookSource ?: "", refresh > 0, getUserNameSpace(context))
+        val chapterList = try {
+            getLocalChapterList(bookInfo, bookSource ?: "", refresh > 0, getUserNameSpace(context))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            if (bookInfo.isLocalBook()) {
+                logger.warn("解析本地书籍目录失败 {}：{}", bookInfo.bookUrl, e.toString())
+                return returnData.setErrorMsg(localBookParseError(bookInfo, e))
+            }
+            logger.warn("刷新书籍目录失败 {}：{}", bookInfo.bookUrl, e.toString())
+            return returnData.setErrorMsg(
+                "这本书的目录没取回来。可以点重试，或者换一个书源"
+            )
+        }
         return returnData.setData(chapterList)
     }
 
@@ -503,13 +934,37 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         }
         var bookUrl: String
         var chapterIndex: Int
+        var durChapterPos: Int? = null
+        var durVolumeIndex: Int? = null
+        var chapterInVolumeIndex: Int? = null
         if (context.request().method() == HttpMethod.POST) {
             bookUrl = context.bodyAsJson.getString("url")
                 ?: context.bodyAsJson.getJsonObject("searchBook")?.getString("bookUrl") ?: ""
             chapterIndex = context.bodyAsJson.getInteger("index", -1)
+            if (context.bodyAsJson.containsKey("durChapterPos")) {
+                durChapterPos = context.bodyAsJson.getInteger("durChapterPos", 0)
+                    ?.coerceAtLeast(0)
+            }
+            if (context.bodyAsJson.containsKey("durVolumeIndex")) {
+                durVolumeIndex = context.bodyAsJson.getInteger("durVolumeIndex", 0)
+                    ?.coerceAtLeast(0)
+            }
+            if (context.bodyAsJson.containsKey("chapterInVolumeIndex")) {
+                chapterInVolumeIndex = context.bodyAsJson.getInteger("chapterInVolumeIndex", 0)
+                    ?.coerceAtLeast(0)
+            }
         } else {
             bookUrl = context.queryParam("url").firstOrNull() ?: ""
             chapterIndex = context.queryParam("index").firstOrNull().toIntOr(-1)
+            context.queryParam("durChapterPos").firstOrNull()?.toIntOrNull()?.let {
+                durChapterPos = it.coerceAtLeast(0)
+            }
+            context.queryParam("durVolumeIndex").firstOrNull()?.toIntOrNull()?.let {
+                durVolumeIndex = it.coerceAtLeast(0)
+            }
+            context.queryParam("chapterInVolumeIndex").firstOrNull()?.toIntOrNull()?.let {
+                chapterInVolumeIndex = it.coerceAtLeast(0)
+            }
         }
         if (bookUrl.isEmpty()) {
             return returnData.setErrorMsg("请输入书籍链接")
@@ -526,12 +981,19 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             }
         }
         val chapterList = getLocalChapterList(bookInfo, bookSource ?: "", false, userNameSpace)
-        if (chapterIndex >= chapterList.size) {
+        if (chapterIndex < 0 || chapterIndex >= chapterList.size) {
             return returnData.setErrorMsg("章节不存在")
         }
         val chapterInfo = chapterList[chapterIndex]
-        saveShelfBookProgress(bookInfo, chapterInfo, userNameSpace)
-        saveBookProgressToWebdav(bookInfo, chapterInfo, userNameSpace)
+        saveShelfBookProgress(
+            bookInfo,
+            chapterInfo,
+            userNameSpace,
+            durChapterPos,
+            durVolumeIndex,
+            chapterInVolumeIndex
+        )
+        saveBookProgressToWebdav(bookInfo, chapterInfo, userNameSpace, policyFor(context))
         return returnData.setData("")
     }
 
@@ -633,19 +1095,37 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             }
         }
         val book = bookInfo ?: return returnData.setErrorMsg("获取书籍信息失败")
+        val contentPolicy = policyFor(context)
+        if (book.isLocalBook() && !LocalBookPolicy.featureEnabled(contentPolicy)) {
+            return returnData.setErrorMsg("当前许可证未开启本地书籍功能")
+        }
+        if (book.type == 1 && !contentPolicy.feature("formatAudio")) {
+            return returnData.setErrorMsg("当前许可证未开启音频书籍功能")
+        }
+        if (book.type == 4 && !contentPolicy.feature("formatVideo")) {
+            return returnData.setErrorMsg("当前许可证未开启视频书籍功能")
+        }
         if (!book.isLocalBook()) {
             if (bookSource.isNullOrEmpty()) {
                 return returnData.setErrorMsg("未配置书源")
             }
         }
-        val chapterList = getLocalChapterList(book, bookSource ?: "", false, userNameSpace)
-        if (chapterIndex >= chapterList.size) {
+        val chapterList = try {
+            getLocalChapterList(book, bookSource ?: "", false, userNameSpace)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            if (!book.isLocalBook()) throw e
+            logger.warn("解析本地书籍目录失败 {}：{}", book.bookUrl, e.toString())
+            return returnData.setErrorMsg(localBookParseError(book, e))
+        }
+        if (chapterIndex < 0 || chapterIndex >= chapterList.size) {
             return returnData.setErrorMsg("获取章节链接失败")
         }
         chapterInfo = chapterList[chapterIndex]
         if (isInBookShelf && cache != 1) {
             saveShelfBookProgress(book, chapterInfo, userNameSpace)
-            saveBookProgressToWebdav(book, chapterInfo, userNameSpace)
+            saveBookProgressToWebdav(book, chapterInfo, userNameSpace, contentPolicy)
         }
         chapterUrl = chapterInfo.url
         if (chapterIndex + 1 < chapterList.size) {
@@ -660,83 +1140,135 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         if (book.isLocalBook()) {
             val localFile = book.getLocalFile()
             if (!localFile.exists()) {
-                return returnData.setErrorMsg("本地源书籍文件不存在")
+                val message = "本地源书籍文件不存在"
+                updateShelfBookReadError(book, userNameSpace, message)
+                return returnData.setErrorMsg(message)
             }
             if (book.isEpub()) {
-                if (!extractEpub(book)) {
-                    return returnData.setErrorMsg("Epub书籍解压失败")
-                }
                 val epubRootDir = book.getEpubRootDir()
+                val resourceHref = chapterInfo.url.substringBefore("#")
                 val chapterFilePath =
-                    getWorkDir(book.bookUrl, "index", epubRootDir, chapterInfo.url)
+                    getWorkDir(book.bookUrl, "index", epubRootDir, resourceHref)
                 logger.info("chapterFilePath: {} {}", chapterFilePath, epubRootDir)
-                if (!File(chapterFilePath).exists()) {
-                    return returnData.setErrorMsg("章节文件不存在")
+                val epubExtractDir = File(getWorkDir(book.bookUrl, "index"))
+                val chapterFile = try {
+                    synchronized(archiveAccessLock(epubExtractDir.canonicalPath)) {
+                        extractEpubChecked(book)
+                        var resolved = File(chapterFilePath)
+                        if (!resolved.exists()) {
+                            extractEpubChecked(book, true)
+                            resolved = File(chapterFilePath)
+                        }
+                        if (!resolved.exists()) {
+                            return returnData.setErrorMsg("章节文件不存在")
+                        }
+                        resolved
+                    }
+                } catch (e: ZipExtractionException) {
+                    return returnData.setErrorMsg(archiveExtractionErrorMessage("Epub", e))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logger.warn("EPUB 解压失败 {}：{}", book.bookUrl, e.toString())
+                    return returnData.setErrorMsg("Epub书籍解压失败")
                 }
                 val content = if (epubRootDir.length == 0) {
                     book.bookUrl.replace("\\", "/")
-                        .replace("storage/data/", "/book-assets/") + "/index/" + chapterInfo.url
+                        .replace("storage/data/", "/book-assets/") + "/index/" + resourceHref
                 } else {
                     book.bookUrl.replace("\\", "/")
-                        .replace("storage/data/", "/book-assets/") + "/index/" + epubRootDir + '/' + chapterInfo.url
+                        .replace("storage/data/", "/book-assets/") + "/index/" + epubRootDir + '/' + resourceHref
+                }
+                val needsFragmentSlice = chapterInfo.url.contains("#") ||
+                    !chapterInfo.startFragmentId.isNullOrBlank() ||
+                    !chapterInfo.endFragmentId.isNullOrBlank()
+                if (needsFragmentSlice) {
+                    val sliced = renderLocalEpubFragmentHtml(book, chapterInfo, epubRootDir)
+                        ?: return returnData.setErrorMsg("获取章节内容失败")
+                    if (epubContent > 0) {
+                        return returnData.setData(
+                            mapOf(
+                                "url" to "__API_ROOT__$content",
+                                "content" to sliced
+                            )
+                        )
+                    }
+                    return returnData.setData(sliced)
                 }
                 if (epubContent > 0) {
                     return returnData.setData(
                         mapOf(
                             "url" to "__API_ROOT__$content",
-                            "content" to File(chapterFilePath).readText()
+                            "content" to chapterFile.readText()
                         )
                     )
                 }
                 return returnData.setData(content)
             }
             if (book.isCbz()) {
-                if (!extractCbz(book)) {
-                    return returnData.setErrorMsg("CBZ书籍解压失败")
-                }
+                val extractDir = File(getWorkDir(book.bookUrl, "index"))
                 val chapterFilePath = getWorkDir(book.bookUrl, "index", chapterInfo.url)
                 logger.info("chapterFilePath: {}", chapterFilePath)
-                val chapterFile = File(chapterFilePath)
-                if (!chapterFile.exists()) {
-                    return returnData.setErrorMsg("章节文件不存在")
+                val chapterFile = try {
+                    synchronized(archiveAccessLock(extractDir.canonicalPath)) {
+                        extractCbzChecked(book, refresh > 0)
+                        var resolved = File(chapterFilePath)
+                        if (!resolved.exists() && refresh <= 0) {
+                            extractCbzChecked(book, true)
+                            resolved = File(chapterFilePath)
+                        }
+                        if (!resolved.exists()) {
+                            return returnData.setErrorMsg("章节文件不存在")
+                        }
+                        resolved
+                    }
+                } catch (e: ZipExtractionException) {
+                    return returnData.setErrorMsg(archiveExtractionErrorMessage("CBZ", e))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logger.warn("CBZ 解压失败 {}：{}", book.bookUrl, e.toString())
+                    return returnData.setErrorMsg("CBZ书籍解压失败")
                 }
                 val ext = getFileExt(chapterFile.name).toLowerCase(Locale.ROOT)
                 val imageExt = listOf("jpg", "jpeg", "gif", "png", "bmp", "webp", "svg")
-                val fileUrl = "__API_ROOT__" + book.bookUrl.replace("\\", "/")
+                var fileUrl = "__API_ROOT__" + book.bookUrl.replace("\\", "/")
                     .replace("storage/data/", "/book-assets/") + "/index/" + chapterInfo.url
                 if (!imageExt.contains(ext)) {
                     return returnData.setData(fileUrl)
                 }
-                return returnData.setData("<img src='$fileUrl' />")
+                if (refresh > 0) fileUrl += "?r=${System.currentTimeMillis()}"
+                val alt = escapeImageAlt((book.name + " " + chapterInfo.title).trim())
+                return returnData.setData("<img src='$fileUrl' alt='$alt' />")
             }
             if (book.isPdf()) {
                 if (!convertPdfToImage(book)) {
                     return returnData.setErrorMsg("PDF生成图片失败")
                 }
-                var content = ""
-                val start = chapterInfo.start
-                val end = chapterInfo.end
-                if (start != null && end != null && start <= end) {
-                    var i = start.toInt()
-                    val endIndex = end.toInt()
-                    while (i <= endIndex) {
-                        convertPdfPageToImage(book, i, refresh > 0)
-                        val chapterFilePath = getWorkDir(book.bookUrl, "index", "output-$i.png")
-                        logger.info("chapterFilePath: {}", chapterFilePath)
-                        val chapterFile = File(chapterFilePath)
-                        if (!chapterFile.exists()) {
-                            return returnData.setErrorMsg("章节文件不存在")
-                        }
-                        val fileUrl = "__API_ROOT__" + book.bookUrl.replace("\\", "/")
-                            .replace("storage/data/", "/book-assets/") + "/index/output-$i.png"
-                        content += "<img src='$fileUrl' />"
-                        i++
+                return try {
+                    returnData.setData(renderPdfChapterContent(book, chapterInfo, refresh > 0))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    if (e.isEncryptedPdfFailure()) {
+                        return returnData.setErrorMsg("PDF 已加密，暂不支持打开")
                     }
+                    if (e is IllegalArgumentException && e.message == PDF_PAGE_TOO_LARGE_MESSAGE) {
+                        return returnData.setErrorMsg(PDF_PAGE_TOO_LARGE_MESSAGE)
+                    }
+                    logger.warn("PDF 页面渲染失败 {}：{}", book.bookUrl, e.toString())
+                    return returnData.setErrorMsg("PDF生成图片失败")
                 }
-                return returnData.setData(content)
             }
             val bookContent = LocalBook.getContent(book, chapterInfo)
-                ?: return returnData.setErrorMsg("获取章节内容失败")
+                ?: run {
+                    val message = "获取章节内容失败"
+                    updateShelfBookReadError(book, userNameSpace, message)
+                    return returnData.setErrorMsg(message)
+                }
+            if (!book.lastReadError.isNullOrBlank()) {
+                updateShelfBookReadError(book, userNameSpace, null)
+            }
             return returnData.setData(bookContent)
         }
         var chapterCacheFile: File? = null
@@ -746,10 +1278,13 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                 File(localCacheDir.absolutePath + File.separator + chapterIndex + ".txt")
             if (refresh <= 0 && chapterCacheFile.exists()) {
                 var content = chapterCacheFile.readText()
-                if (content.indexOf("<img") >= 0) {
+                if (!isMediaBookType(book.type) && content.indexOf("<img") >= 0) {
                     content = updateImageLinkInContent(book, chapterInfo, content)
                 }
                 logger.info("使用缓存的章节内容: {}", chapterCacheFile.toString())
+                if (!book.lastReadError.isNullOrBlank()) {
+                    updateShelfBookReadError(book, userNameSpace, null)
+                }
                 return returnData.setData(content)
             }
         }
@@ -760,6 +1295,9 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
          *     java.net.ConnectException: Failed to connect to …
          * —— 既不知道是哪本书哪一章变了，也不知道该重试还是换源。
          */
+        val originalChapterTitle = chapterInfo.title
+        val originalChapterImgUrl = chapterInfo.imgUrl
+        val originalChapterVariable = chapterInfo.variable
         var content = try {
             WebBook(bookSource ?: "", appConfig.debugLog, userNameSpace = userNameSpace)
                 .getBookContent(book, chapterInfo, nextChapterUrl)
@@ -767,32 +1305,298 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             throw e
         } catch (e: Throwable) {
             logger.warn("取正文失败 {} 第{}章：{}", book.bookUrl, chapterIndex, e.toString())
-            return returnData.setErrorMsg(
-                "这一章没取回来。可以点重试，或者在目录里换一章、换一个书源"
+            val message = "这一章没取回来。可以点重试，或者在目录里换一章、换一个书源"
+            updateShelfBookReadError(book, userNameSpace, message)
+            return returnData.setErrorMsg(message)
+        }
+        if (
+            chapterInfo.title != originalChapterTitle ||
+            chapterInfo.imgUrl != originalChapterImgUrl ||
+            chapterInfo.variable != originalChapterVariable
+        ) {
+            persistChapterMetadata(book, chapterInfo, userNameSpace)
+        }
+        val persistWithinQuota = StorageQuotaPolicy.withUserLock(userNameSpace) {
+            val allowed = !StorageQuotaPolicy.exceedsUserStorage(
+                contentPolicy,
+                File(getWorkDir("storage")),
+                userNameSpace,
+                content.toByteArray(Charsets.UTF_8).size.toLong(),
+                listOfNotNull(chapterCacheFile)
             )
-        }
-        if (appConfig.cacheChapterContent && chapterCacheFile != null) {
-            chapterCacheFile.writeText(content)
-        }
-        try {
-            val bookSourceObject = BookSource.fromJson(bookSource ?: "").getOrNull() ?: BookSource()
-            BookHelp.saveImages(this, bookSourceObject, book, chapterInfo, content)
-            content = updateImageLinkInContent(book, chapterInfo, content)
-        } catch (e: Exception) {
-            if (!bookSource.isNullOrEmpty()) {
-                val bookSourceObject = BookSource.fromJson(bookSource).getOrNull()
-                if (bookSourceObject != null) {
-                    val info = mutableMapOf<String, Any>(
-                        "sourceUrl" to bookSourceObject.bookSourceUrl,
-                        "time" to System.currentTimeMillis(),
-                        "error" to e.toString()
-                    )
-                    addInvalidBookSource(bookSourceObject.bookSourceUrl, info, userNameSpace)
-                }
+            if (!allowed) {
+                logger.warn(
+                    "存储空间不足，本章不写入正文/图片缓存: namespace={} book={} chapter={}",
+                    userNameSpace,
+                    book.bookUrl,
+                    chapterIndex
+                )
             }
-            throw e
+            if (appConfig.cacheChapterContent && chapterCacheFile != null && allowed) {
+                chapterCacheFile.writeText(content)
+            }
+            allowed
+        }
+        if (!isMediaBookType(book.type)) {
+            try {
+                val bookSourceObject = BookSource.fromJson(bookSource ?: "").getOrNull() ?: BookSource()
+                if (persistWithinQuota) {
+                    BookHelp.saveImages(this, bookSourceObject, book, chapterInfo, content) { target, bytes ->
+                        persistUserImageWithinQuota(
+                            contentPolicy,
+                            File(getWorkDir("storage")),
+                            userNameSpace,
+                            target,
+                            bytes
+                        )
+                    }
+                }
+                content = updateImageLinkInContent(book, chapterInfo, content)
+            } catch (e: Exception) {
+                if (!bookSource.isNullOrEmpty()) {
+                    val bookSourceObject = BookSource.fromJson(bookSource).getOrNull()
+                    if (bookSourceObject != null) {
+                        val info = mutableMapOf<String, Any>(
+                            "sourceUrl" to bookSourceObject.bookSourceUrl,
+                            "time" to System.currentTimeMillis(),
+                            "error" to e.toString()
+                        )
+                        addInvalidBookSource(bookSourceObject.bookSourceUrl, info, userNameSpace)
+                    }
+                }
+                updateShelfBookReadError(book, userNameSpace, e.message ?: e.toString())
+                throw e
+            }
+        }
+        if (!book.lastReadError.isNullOrBlank()) {
+            updateShelfBookReadError(book, userNameSpace, null)
         }
         return returnData.setData(content)
+    }
+
+    private fun renderLocalEpubFragmentHtml(
+        book: Book,
+        chapter: BookChapter,
+        epubRootDir: String
+    ): String? {
+        val raw = EpubFile.getContent(book, chapter) ?: return null
+        val assetRoot = book.bookUrl.replace("\\", "/")
+            .replace("storage/data/", "/book-assets/") +
+            "/index/" +
+            (if (epubRootDir.isBlank()) "" else "$epubRootDir/")
+        val imgSrcPattern = Regex(
+            "(<img\\b[^>]*?\\bsrc=\")([^\"]*)(\")",
+            RegexOption.IGNORE_CASE
+        )
+        val html = StringBuilder()
+        raw.replace("\r\n", "\n").replace('\r', '\n').split('\n').forEach { rawLine ->
+            val line = rawLine.trim()
+            if (line.isEmpty()) return@forEach
+            val withAbsoluteImages = imgSrcPattern.replace(line) { match ->
+                val src = match.groupValues[2]
+                val fixed = if (
+                    src.isBlank() ||
+                    src.startsWith("/") ||
+                    EpubResourcePath.isExternal(src)
+                ) {
+                    src
+                } else {
+                    assetRoot + src.trimStart('/')
+                }
+                match.groupValues[1] + fixed + match.groupValues[3]
+            }
+            html.append("<p class=\"rd-p\">").append(withAbsoluteImages).append("</p>")
+        }
+        return html.toString()
+    }
+
+    private fun isMediaBookType(type: Int): Boolean = type == 1 || type == 4
+
+    private suspend fun resolveSourceActionTarget(
+        bookUrl: String,
+        chapterIndex: Int,
+        requireChapter: Boolean,
+        userNameSpace: String
+    ): SourceActionTarget {
+        if (bookUrl.isBlank()) {
+            throw IllegalArgumentException("请输入书籍链接")
+        }
+        val book = getShelfBookByURL(bookUrl, userNameSpace)
+            ?: throw IllegalArgumentException("这本书不在书架中")
+        if (book.isLocalBook()) {
+            throw IllegalArgumentException("本地书籍没有书源操作")
+        }
+        if (book.origin.isBlank()) {
+            throw IllegalArgumentException("这本书没有可用的书源信息")
+        }
+        val rawSource = getBookSourceStringBySourceURLOpt(book.origin, userNameSpace)
+            ?: throw IllegalArgumentException("找不到这本书使用的书源")
+        val source = BookSource.fromJson(rawSource).getOrNull()
+            ?: throw IllegalArgumentException("书源数据无法解析")
+        book.setRootDir(getWorkDir())
+        book.setUserNameSpace(userNameSpace)
+        source.setUserNameSpace(userNameSpace)
+
+        val chapter = if (requireChapter || chapterIndex >= 0) {
+            if (chapterIndex < 0) {
+                throw IllegalArgumentException("章节序号不合法")
+            }
+            val chapters = getLocalChapterList(book, rawSource, false, userNameSpace)
+            if (chapterIndex >= chapters.size) {
+                throw IllegalArgumentException("章节不存在，请刷新目录后重试")
+            }
+            chapters[chapterIndex].also { it.setUserNameSpace(userNameSpace) }
+        } else {
+            null
+        }
+        return SourceActionTarget(book, source, chapter)
+    }
+
+    private fun invalidatePurchasedChapterCache(
+        target: SourceActionTarget,
+        userNameSpace: String
+    ) {
+        val chapter = target.chapter ?: return
+        val index = chapter.index
+        File(getChapterCacheDir(target.book, userNameSpace), "$index.txt").delete()
+        val customDir = File(
+            getWorkDir(
+                "storage", "data", userNameSpace,
+                SafePathSegment.forBook(target.book.name, target.book.author),
+                "custom"
+            )
+        )
+        File(customDir, "$index.txt").delete()
+        BookHelp.delContent(target.book, chapter)
+    }
+
+    suspend fun runPayAction(context: RoutingContext): ReturnData {
+        val returnData = ReturnData()
+        if (!checkAuth(context)) {
+            return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
+        }
+        val bookUrl = context.bodyAsJson.getString("url")
+            ?: context.bodyAsJson.getString("bookUrl")
+            ?: ""
+        val chapterIndex = context.bodyAsJson.getInteger("index", -1)
+        val userNameSpace = getUserNameSpace(context)
+        return try {
+            val target = resolveSourceActionTarget(
+                bookUrl,
+                chapterIndex,
+                requireChapter = true,
+                userNameSpace = userNameSpace
+            )
+            val chapter = target.chapter
+                ?: return returnData.setErrorMsg("章节不存在，请刷新目录后重试")
+            val action = SourceCallBack.runPayAction(
+                target.source,
+                target.book,
+                chapter,
+                userNameSpace
+            )
+            when (action) {
+                is SourceCallBack.PayActionResult.Url -> returnData.setData(
+                    mapOf(
+                        "action" to "url",
+                        "url" to action.url
+                    )
+                )
+                SourceCallBack.PayActionResult.Reload -> {
+                    invalidatePurchasedChapterCache(target, userNameSpace)
+                    returnData.setData(mapOf("action" to "reload"))
+                }
+                SourceCallBack.PayActionResult.Completed ->
+                    returnData.setData(mapOf("action" to "completed"))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logger.warn(
+                "书源购买操作失败 book={} chapter={}：{}",
+                bookUrl,
+                chapterIndex,
+                e.toString()
+            )
+            val message = when (e) {
+                is IllegalArgumentException, is IllegalStateException ->
+                    e.message?.takeIf { it.isNotBlank() } ?: "购买操作无法执行"
+                else -> "书源购买操作执行失败，请检查书源或稍后重试"
+            }
+            returnData.setErrorMsg(message)
+        }
+    }
+
+    suspend fun dispatchSourceCallback(context: RoutingContext): ReturnData {
+        val returnData = ReturnData()
+        if (!checkAuth(context)) {
+            return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
+        }
+        val body = context.bodyAsJson
+        val event = body.getString("event")?.trim().orEmpty()
+        if (!SourceCallBack.isKnownEvent(event)) {
+            return returnData.setErrorMsg("不支持的书源事件")
+        }
+        val bookUrl = body.getString("url")
+            ?: body.getString("bookUrl")
+            ?: ""
+        val sourceUrl = body.getString("bookSourceUrl")
+            ?: body.getString("origin")
+            ?: ""
+        val chapterIndex = body.getInteger("index", -1)
+        val result = body.getValue("result")?.toString()
+        val userNameSpace = getUserNameSpace(context)
+        return try {
+            if (bookUrl.isNotBlank()) {
+                val shelfBook = getShelfBookByURL(bookUrl, userNameSpace)
+                if (shelfBook?.isLocalBook() == true) {
+                    return returnData.setData(mapOf("ran" to false))
+                }
+            }
+            val target = if (bookUrl.isNotBlank()) {
+                resolveSourceActionTarget(
+                    bookUrl,
+                    chapterIndex,
+                    requireChapter = false,
+                    userNameSpace = userNameSpace
+                )
+            } else {
+                if (sourceUrl.isBlank()) {
+                    return returnData.setErrorMsg("缺少书籍或书源链接")
+                }
+                val rawSource = getBookSourceStringBySourceURLOpt(sourceUrl, userNameSpace)
+                    ?: return returnData.setErrorMsg("找不到指定的书源")
+                val source = BookSource.fromJson(rawSource).getOrNull()
+                    ?: return returnData.setErrorMsg("书源数据无法解析")
+                source.setUserNameSpace(userNameSpace)
+                SourceActionTarget(Book(), source, null)
+            }
+            val outcome = SourceCallBack.dispatchCallback(
+                target.source,
+                if (bookUrl.isNotBlank()) target.book else null,
+                target.chapter,
+                event,
+                result,
+                userNameSpace
+            )
+            returnData.setData(mapOf("ran" to outcome.ran))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logger.warn(
+                "书源事件回调失败 event={} book={} source={}：{}",
+                event,
+                bookUrl,
+                sourceUrl,
+                e.toString()
+            )
+            val message = when (e) {
+                is IllegalArgumentException, is IllegalStateException ->
+                    e.message?.takeIf { it.isNotBlank() } ?: "书源事件回调无法执行"
+                else -> "书源事件回调执行失败，请检查书源或稍后重试"
+            }
+            returnData.setErrorMsg(message)
+        }
     }
 
     suspend fun saveBookContent(context: RoutingContext): ReturnData {
@@ -814,17 +1618,41 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         val localCacheDir = getChapterCacheDir(bookInfo, userNameSpace)
         val chapterCacheFile =
             File(localCacheDir.absolutePath + File.separator + chapterIndex + ".txt")
-        chapterCacheFile.writeText(content)
         val customCacheDirPath = getWorkDir(
-            "storage", "data", userNameSpace, bookInfo.name + '_' + bookInfo.author, "custom"
+            "storage",
+            "data",
+            userNameSpace,
+            SafePathSegment.forBook(bookInfo.name, bookInfo.author),
+            "custom"
         )
         val customCacheDir = File(customCacheDirPath)
-        if (!customCacheDir.exists()) {
-            customCacheDir.mkdirs()
-        }
         val cacheFile = File(customCacheDir.absolutePath + File.separator + chapterIndex + ".txt")
-        cacheFile.writeText(content)
-        return returnData.setData("")
+        val writePolicy = policyFor(context)
+        val contentBytes = content.toByteArray(Charsets.UTF_8).size.toLong()
+        return StorageQuotaPolicy.withUserLock(userNameSpace) {
+            if (
+                StorageQuotaPolicy.exceedsUserStorage(
+                    writePolicy,
+                    File(getWorkDir("storage")),
+                    userNameSpace,
+                    contentBytes * 2L,
+                    listOf(chapterCacheFile, cacheFile)
+                )
+            ) {
+                return@withUserLock returnData.setErrorMsg(
+                    "存储空间超过许可证允许的 ${writePolicy.maxStorageMb} MB"
+                )
+            }
+            chapterCacheFile.writeText(content)
+            if (!customCacheDir.exists() &&
+                !customCacheDir.mkdirs() &&
+                !customCacheDir.exists()
+            ) {
+                return@withUserLock returnData.setErrorMsg("保存失败")
+            }
+            cacheFile.writeText(content)
+            returnData.setData("")
+        }
     }
 
     private fun updateImageLinkInContent(book: Book, chapter: BookChapter, content: String): String {
@@ -839,9 +1667,17 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                         return@let
                     }
                     val src = it
-                    val imageFile = BookHelp.getImage(book, NetworkUtils.getAbsoluteURL(chapter.url, src))
-                    if (imageFile.exists()) {
-                        val imageUrl = "__API_ROOT__" + imageFile.path.replace(dataDir, "/book-assets")
+                    val resolvedSrc = if (DataUriUtils.isDataUri(src)) {
+                        src
+                    } else {
+                        NetworkUtils.getAbsoluteURL(chapter.getAbsoluteURL(), src)
+                    }
+                    val imageFile = BookHelp.getImage(book, resolvedSrc)
+                    if (BookHelp.isImageFile(imageFile)) {
+                        val normalizedDataDir = dataDir.replace('\\', '/')
+                        val normalizedImagePath = imageFile.path.replace('\\', '/')
+                        val imageUrl = "__API_ROOT__" +
+                            normalizedImagePath.replace(normalizedDataDir, "/book-assets")
                         text1 = text1.replace(src, imageUrl + "\" data-error=\"" + src)
                     }
                 }
@@ -853,7 +1689,12 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
 
     suspend fun exploreBook(context: RoutingContext): ReturnData {
         val returnData = ReturnData()
-        checkAuth(context)
+        if (!checkAuth(context)) {
+            return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
+        }
+        if (!policyFor(context).feature("explore")) {
+            return returnData.setErrorMsg("当前许可证未开启探索功能")
+        }
         val bookSource = getBookSourceString(context)
         if (bookSource.isNullOrEmpty()) {
             return returnData.setErrorMsg("未配置书源")
@@ -900,7 +1741,13 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
 
     suspend fun searchBook(context: RoutingContext): ReturnData {
         val returnData = ReturnData()
-        checkAuth(context)
+        if (!checkAuth(context)) {
+            return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
+        }
+        val policy = policyFor(context)
+        if (!policy.feature("search")) {
+            return returnData.setErrorMsg("当前许可证未开启搜索功能")
+        }
         val bookSource = getBookSourceString(context)
         if (bookSource.isNullOrEmpty()) {
             return returnData.setErrorMsg("未配置书源")
@@ -918,8 +1765,20 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             return returnData.setErrorMsg("请输入搜索关键字")
         }
         val userNameSpace = getUserNameSpace(context)
-        val result = WebBook(bookSource, appConfig.debugLog, userNameSpace = userNameSpace)
-            .searchBook(key, page)
+        val result = try {
+            WebBook(bookSource, appConfig.debugLog, userNameSpace = userNameSpace)
+                .searchBook(key, page)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logger.warn("搜索失败 key={}：{}", key, e.toString())
+            return returnData.setErrorMsg(
+                "这个书源搜索失败。可以检查书源规则，或换一个书源重试"
+            )
+        }
+        if (policy.maxSearchResults > 0 && result.size > policy.maxSearchResults) {
+            return returnData.setData(result.take(policy.maxSearchResults))
+        }
         return returnData.setData(result)
     }
 
@@ -927,6 +1786,10 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         val returnData = ReturnData()
         if (!checkAuth(context)) {
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
+        }
+        val policy = policyFor(context)
+        if (!policy.feature("search")) {
+            return returnData.setErrorMsg("当前许可证未开启搜索功能")
         }
         var key: String
         var lastIndex = 0
@@ -967,6 +1830,8 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         }
         searchSize = if (searchSize > 0) searchSize else 20
         concurrentCount = if (concurrentCount > 0) concurrentCount else 36
+        if (policy.maxSearchResults > 0) searchSize = minOf(searchSize, policy.maxSearchResults)
+        if (policy.searchConcurrency > 0) concurrentCount = minOf(concurrentCount, policy.searchConcurrency)
         logger.info("searchBookMulti from lastIndex: {} searchSize: {}", lastIndex, searchSize)
         var isEnd = false
         val requestJob = currentCoroutineContext()[Job]
@@ -980,6 +1845,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         val book = Book()
         book.name = key
         var maxSize = urlMap.size
+        val scannedTo = AtomicInteger(lastIndex)
         val bookSourceFile = resolveBookSourceFile(userNameSpace)
             ?: return returnData.setErrorMsg("没有可用的书源")
         limitConcurrent(
@@ -988,7 +1854,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                 if (index > maxSize) {
                     arrayListOf<SearchBook>()
                 } else {
-                    lastIndex = max(lastIndex, index)
+                    scannedTo.accumulateAndGet(index, Math::max)
                     val bookSourceList = parseJsonStringList(
                         bookSourceFile, startIndex = index, endIndex = index,
                         filter = if (bookSourceGroup.isEmpty()) null else { it: ObjectNode ->
@@ -1034,7 +1900,8 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                 !(isEnd || loopCount >= concurrentLoopCount) && resultList.size < searchSize
             }
         )
-        return returnData.setData(mapOf("lastIndex" to lastIndex, "list" to resultList))
+        val limitedResults = if (searchSize > 0 && resultList.size > searchSize) resultList.take(searchSize) else resultList
+        return returnData.setData(mapOf("lastIndex" to scannedTo.get(), "list" to limitedResults))
     }
 
     suspend fun searchBookMultiSSE(context: RoutingContext) {
@@ -1048,6 +1915,12 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                     returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用"), false
                 ) + "\n\n"
             )
+            return
+        }
+        val policy = policyFor(context)
+        if (!policy.feature("search")) {
+            response.write("event: error\n")
+            response.end("data: " + jsonEncode(returnData.setErrorMsg("当前许可证未开启搜索功能"), false) + "\n\n")
             return
         }
         var key: String
@@ -1101,15 +1974,19 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         }
         searchSize = if (searchSize > 0) searchSize else 50
         concurrentCount = if (concurrentCount > 0) concurrentCount else 24
+        if (policy.maxSearchResults > 0) searchSize = minOf(searchSize, policy.maxSearchResults)
+        if (policy.searchConcurrency > 0) concurrentCount = minOf(concurrentCount, policy.searchConcurrency)
         logger.info(
             "searchBookMulti from lastIndex: {} concurrentCount: {} searchSize: {}",
             lastIndex, concurrentCount, searchSize
         )
         var isEnd = false
         val requestJob = currentCoroutineContext()[Job]
+        val stopRequested = AtomicBoolean(false)
         context.request().connection().closeHandler {
             logger.info("客户端已断开连接，停止 searchBookMultiSSE")
             isEnd = true
+            stopRequested.set(true)
             requestJob?.cancel()
         }
         var resultList = arrayListOf<SearchBook>()
@@ -1118,6 +1995,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         val book = Book()
         book.name = key
         var maxSize = urlMap.size
+        val progressWatermark = ContiguousIndexWatermark(lastIndex)
         val bookSourceFile = resolveBookSourceFile(userNameSpace)
         if (bookSourceFile == null) {
             response.write("event: error\n")
@@ -1130,11 +2008,9 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         limitConcurrentStream(
             concurrentCount, lastIndex + 1, urlMap.size,
             { index ->
-                val shouldStop = isEnd || resultList.size >= searchSize
-                if (shouldStop || index > maxSize) {
+                if (isEnd || stopRequested.get() || index > maxSize) {
                     null
                 } else {
-                    lastIndex = max(lastIndex, index)
                     val bookSourceList = parseJsonStringList(
                         bookSourceFile, startIndex = index, endIndex = index,
                         filter = if (bookSourceGroup.isEmpty()) null else { it: ObjectNode ->
@@ -1159,7 +2035,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                          *
                          * 现在：跳过这一个下标，继续扫后面的。
                          */
-                        null
+                        emptyList<SearchBook>()
                     } else {
                         searchBookWithSource(
                             bookSourceList.getString(0), book, accurate, userNameSpace
@@ -1167,13 +2043,20 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                     }
                 }
             }
-        ) { item ->
-            val loopResult = arrayListOf<SearchBook>()
-            (item as? Collection<*>)?.forEach { b ->
-                val searchBook = b as SearchBook
-                resultList.add(searchBook)
-                loopResult.add(searchBook)
+        ) { index, item ->
+            val incoming = arrayListOf<SearchBook>()
+            (item as? Collection<*>)?.forEach { b -> incoming.add(b as SearchBook) }
+            val remaining = (searchSize - resultList.size).coerceAtLeast(0)
+            val fitsPage = incoming.size <= remaining
+            val loopResult = if (incoming.size > remaining) ArrayList(incoming.subList(0, remaining)) else incoming
+            resultList.addAll(loopResult)
+            if (fitsPage) {
+                progressWatermark.markCompleted(index)
             }
+            if (resultList.size >= searchSize) {
+                stopRequested.set(true)
+            }
+            val cursor = progressWatermark.value()
             /*
              * 只有「搜到东西」才写 chunk —— 空结果的源什么都不发。
              *
@@ -1188,7 +2071,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             if (loopResult.isNotEmpty()) {
                 response.write(
                     "data: " + jsonEncode(
-                        mapOf("lastIndex" to lastIndex, "data" to loopResult), false
+                        mapOf("lastIndex" to cursor, "data" to loopResult), false
                     ) + "\n\n"
                 )
                 lastProgressAt = System.currentTimeMillis()
@@ -1198,16 +2081,17 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                     lastProgressAt = now
                     response.write(
                         "data: " + jsonEncode(
-                            mapOf("lastIndex" to lastIndex, "data" to emptyList<SearchBook>()), false
+                            mapOf("lastIndex" to cursor, "data" to emptyList<SearchBook>()), false
                         ) + "\n\n"
                     )
                 }
             }
         }
+        val finalCursor = progressWatermark.value()
         response.write("event: end\n")
         response.end(
             "data: " + jsonEncode(
-                mapOf("lastIndex" to lastIndex, "isEnd" to (lastIndex >= maxSize)), false
+                mapOf("lastIndex" to finalCursor, "isEnd" to (finalCursor >= maxSize - 1)), false
             ) + "\n\n"
         )
     }
@@ -1216,6 +2100,10 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         val returnData = ReturnData()
         if (!checkAuth(context)) {
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
+        }
+        val policy = policyFor(context)
+        if (!policy.feature("changeSource")) {
+            return returnData.setErrorMsg("当前许可证未开启换源功能")
         }
         var bookUrl: String
         val lastIndex = Ref.IntRef()
@@ -1261,16 +2149,22 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             requestJob?.cancel()
         }
         searchSize.element = if (searchSize.element > 0) searchSize.element else 5
+        if (policy.maxSearchResults > 0) {
+            searchSize.element = minOf(searchSize.element, policy.maxSearchResults)
+        }
         val resultList = Ref.ObjectRef<ArrayList<SearchBook>>()
         resultList.element = arrayListOf()
-        val concurrentCount = Math.max(searchSize.element * 2, 24)
+        val baseConcurrent = Math.max(searchSize.element * 2, 24)
+        val concurrentCount = if (policy.searchConcurrency > 0) {
+            minOf(baseConcurrent, policy.searchConcurrency)
+        } else {
+            baseConcurrent
+        }
         val maxSize = Ref.IntRef()
         maxSize.element = urlMap.size
         val bookSourceFile = Ref.ObjectRef<File>()
-        bookSourceFile.element = getStorageFile("data", userNameSpace.element, "bookSource")
-        if (!bookSourceFile.element!!.exists()) {
-            bookSourceFile.element = getStorageFile("data", "default", "bookSource")
-        }
+        bookSourceFile.element = resolveBookSourceFile(userNameSpace.element)
+            ?: getStorageFile("data", "default", "bookSource")
         limitConcurrent(
             concurrentCount, lastIndex.element + 1, urlMap.size,
             { index ->
@@ -1302,7 +2196,8 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                         arrayListOf<SearchBook>()
                     } else {
                         searchBookWithSource(
-                            bookSourceList.getString(0), book.element!!, false, userNameSpace.element
+                            bookSourceList.getString(0), book.element!!, false, userNameSpace.element,
+                            sameBook = true
                         )
                     }
                 }
@@ -1337,6 +2232,12 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                     returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用"), false
                 ) + "\n\n"
             )
+            return
+        }
+        val policy = policyFor(context)
+        if (!policy.feature("changeSource")) {
+            response.write("event: error\n")
+            response.end("data: " + jsonEncode(returnData.setErrorMsg("当前许可证未开启换源功能"), false) + "\n\n")
             return
         }
         var bookUrl: String
@@ -1395,9 +2296,17 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             return
         }
         searchSize.element = if (searchSize.element > 0) searchSize.element else 30
+        if (policy.maxSearchResults > 0) {
+            searchSize.element = minOf(searchSize.element, policy.maxSearchResults)
+        }
         val resultList = Ref.ObjectRef<ArrayList<SearchBook>>()
         resultList.element = arrayListOf()
-        val concurrentCount = Math.max(searchSize.element * 2, 24)
+        val baseConcurrent = Math.max(searchSize.element * 2, 24)
+        val concurrentCount = if (policy.searchConcurrency > 0) {
+            minOf(baseConcurrent, policy.searchConcurrency)
+        } else {
+            baseConcurrent
+        }
         logger.info(
             "searchBookMulti from lastIndex: {} concurrentCount: {} searchSize: {}",
             lastIndex.element, concurrentCount, searchSize.element
@@ -1410,12 +2319,11 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             requestJob?.cancel()
         }
         val bookSourceFile = Ref.ObjectRef<File>()
-        bookSourceFile.element = getStorageFile("data", userNameSpace.element, "bookSource")
-        if (!bookSourceFile.element!!.exists()) {
-            bookSourceFile.element = getStorageFile("data", "default", "bookSource")
-        }
+        bookSourceFile.element = resolveBookSourceFile(userNameSpace.element)
+            ?: getStorageFile("data", "default", "bookSource")
         val maxSize = Ref.IntRef()
         maxSize.element = urlMap.size
+        val progressWatermark = ContiguousIndexWatermark(lastIndex.element)
         limitConcurrent(
             concurrentCount, lastIndex.element + 1, urlMap.size,
             { index ->
@@ -1444,27 +2352,36 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                          *
                          * 改成跳过这一个下标。
                          */
+                        progressWatermark.markCompleted(index)
                         arrayListOf<SearchBook>()
                     } else {
-                        searchBookWithSource(
-                            bookSourceList.getString(0), book.element!!, false, userNameSpace.element
-                        )
+                        var completed = false
+                        try {
+                            searchBookWithSource(
+                                bookSourceList.getString(0), book.element!!, false, userNameSpace.element,
+                                sameBook = true
+                            ).also { completed = true }
+                        } finally {
+                            if (completed) progressWatermark.markCompleted(index)
+                        }
                     }
                 }
             },
             { list, loopCount ->
-                val loopResult = arrayListOf<SearchBook>()
+                val incoming = arrayListOf<SearchBook>()
                 list.forEach { it ->
                     (it as? Collection<*>)?.let { c ->
                         @Suppress("UNCHECKED_CAST")
-                        resultList.element.addAll(c as Collection<SearchBook>)
-                        @Suppress("UNCHECKED_CAST")
-                        loopResult.addAll(c as Collection<SearchBook>)
+                        incoming.addAll(c as Collection<SearchBook>)
                     }
                 }
+                val remaining = (searchSize.element - resultList.element.size).coerceAtLeast(0)
+                val loopResult = if (incoming.size > remaining) ArrayList(incoming.subList(0, remaining)) else incoming
+                resultList.element.addAll(loopResult)
+                val cursor = progressWatermark.value()
                 response.write(
                     "data: " + jsonEncode(
-                        mapOf("lastIndex" to lastIndex.element, "data" to loopResult), false
+                        mapOf("lastIndex" to cursor, "data" to loopResult), false
                     ) + "\n\n"
                 )
                 logger.info("Loop: {} resultList.size: {}", loopCount, resultList.element.size)
@@ -1476,12 +2393,13 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             }
         )
         saveBookSources(book.element!!, resultList.element, userNameSpace.element)
+        val finalCursor = progressWatermark.value()
         response.write("event: end\n")
         response.end(
             "data: " + jsonEncode(
                 mapOf(
-                    "lastIndex" to lastIndex.element,
-                    "isEnd" to (lastIndex.element >= maxSize.element)
+                    "lastIndex" to finalCursor,
+                    "isEnd" to (finalCursor >= maxSize.element - 1)
                 ), false
             ) + "\n\n"
         )
@@ -1491,11 +2409,16 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         bookSourceString: String,
         book: Book,
         accurate: Boolean = true,
-        userNameSpace: String = "default"
+        userNameSpace: String = "default",
+        sameBook: Boolean = false
     ): ArrayList<SearchBook> {
         var resultList = arrayListOf<SearchBook>()
         var bookSource = BookSource.fromJson(bookSourceString).getOrNull()
         if (bookSource == null) {
+            return resultList
+        }
+        /* 用户明确停用的书源不得参与聚合搜索、单源检测或换源检索。 */
+        if (!bookSource.enabled) {
             return resultList
         }
         if (isInvalidBookSource(bookSource, userNameSpace)) {
@@ -1509,6 +2432,14 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                 val end = System.currentTimeMillis()
                 if (result.isNotEmpty()) {
                     for (_book in result) {
+                        if (!isUsableCandidateUrl(_book.bookUrl)) continue
+                        if (sameBook) {
+                            if (isSameBookCandidate(_book, book)) {
+                                _book.time = end - start
+                                resultList.add(_book)
+                            }
+                            continue
+                        }
                         if (accurate && _book.name == book.name) {
                             if (book.author.isEmpty() || _book.author == book.author) {
                                 _book.time = end - start
@@ -1550,10 +2481,46 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         return resultList
     }
 
+    private fun normalizeMatchText(value: String?): String =
+        (value ?: "").replace(Regex("[\\s\\u3000]+"), "").trim()
+
+    private fun isUsableCandidateUrl(url: String?): Boolean {
+        val value = url?.trim().orEmpty()
+        if (value.isEmpty()) return false
+        if (value.contains("org.mozilla.javascript.", true) ||
+            value.contains("NativeJavaObject", true)
+        ) {
+            return false
+        }
+        return true
+    }
+
+    private fun isSameBookCandidate(candidate: SearchBook, target: Book): Boolean {
+        if (!isUsableCandidateUrl(candidate.bookUrl)) return false
+        val targetName = normalizeMatchText(target.name)
+        val candidateName = normalizeMatchText(candidate.name)
+        if (targetName.isNotEmpty() && candidateName != targetName) return false
+        val targetAuthor = normalizeMatchText(target.author)
+        if (targetAuthor.isNotEmpty()) {
+            val candidateAuthor = normalizeMatchText(candidate.author)
+            if (candidateAuthor.isEmpty()) return false
+            if (!candidateAuthor.contains(targetAuthor, true) &&
+                !targetAuthor.contains(candidateAuthor, true)
+            ) {
+                return false
+            }
+        }
+        return true
+    }
+
     suspend fun getAvailableBookSource(context: RoutingContext): ReturnData {
         val returnData = ReturnData()
         if (!checkAuth(context)) {
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
+        }
+        val policy = policyFor(context)
+        if (!policy.feature("changeSource")) {
+            return returnData.setErrorMsg("当前许可证未开启换源功能")
         }
         var bookUrl: String
         var refresh = 0
@@ -1575,13 +2542,35 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         if (book == null) {
             return returnData.setErrorMsg("书籍信息错误")
         }
-        var bookSourceList = asJsonArray(getUserStorage(userNameSpace, book.name + "_" + book.author, "bookSource"))
+        val cachedSourceList = asJsonArray(
+            getUserStorage(
+                userNameSpace,
+                SafePathSegment.forBook(book.name, book.author),
+                "bookSource"
+            )
+        )
+        var bookSourceList = cachedSourceList?.let { sourceArray ->
+            val validList = JsonArray()
+            for (i in 0 until sourceArray.size()) {
+                val item = sourceArray.getJsonObject(i)
+                val candidate = item.mapTo(SearchBook::class.java)
+                if (isSameBookCandidate(candidate, book)) {
+                    validList.add(item.map)
+                }
+            }
+            validList
+        }
         if (bookSourceList != null && bookSourceList.size() > 0) {
             if (refresh <= 0) {
                 return returnData.setData(bookSourceList.getList())
             }
             var resultList = arrayListOf<SearchBook>()
-            val concurrentCount = 16
+            val baseConcurrent = 16
+            val concurrentCount = if (policy.searchConcurrency > 0) {
+                minOf(baseConcurrent, policy.searchConcurrency)
+            } else {
+                baseConcurrent
+            }
             limitConcurrent(
                 concurrentCount, 0, bookSourceList.size(),
                 { index ->
@@ -1594,7 +2583,8 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                             getBookSourceStringBySourceURLOpt(searchBook.origin, userNameSpace)
                         if (bookSource != null) {
                             searchBookWithSource(
-                                bookSource, book, userNameSpace = userNameSpace
+                                bookSource, book, userNameSpace = userNameSpace,
+                                sameBook = true
                             )
                         } else {
                             arrayListOf<SearchBook>()
@@ -1629,7 +2619,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         } else {
             refresh = context.queryParam("refresh").firstOrNull().toIntOr(0)
         }
-        val bookList = getBookShelfBooks(refresh > 0, getUserNameSpace(context))
+        val bookList = getBookShelfBooks(refresh > 0, getUserNameSpace(context), policyFor(context))
         return returnData.setData(bookList)
     }
 
@@ -1660,6 +2650,16 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
         }
         var book = context.bodyAsJson.mapTo(Book::class.java)
+        val policy = policyFor(context)
+        if (book.isLocalBook() && !policy.feature("localBook")) {
+            return returnData.setErrorMsg("当前许可证未开启本地书籍功能")
+        }
+        if (book.type == 1 && !policy.feature("formatAudio")) {
+            return returnData.setErrorMsg("当前许可证未开启音频书籍功能")
+        }
+        if (book.type == 4 && !policy.feature("formatVideo")) {
+            return returnData.setErrorMsg("当前许可证未开启视频书籍功能")
+        }
         val userNameSpace = getUserNameSpace(context)
         if (!book.isLocalBook()) {
             val bookSource = getBookSourceStringBySourceURLOpt(book.origin, userNameSpace)
@@ -1671,9 +2671,9 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                     .getBookInfo(book)
                 book = mergeBookCacheInfo(book)
             }
-            saveBookCover(book, userNameSpace, bookSource)
+            saveBookCover(book, userNameSpace, bookSource, policy)
         } else {
-            saveLocalBookCover(book, userNameSpace)
+            saveLocalBookCover(book, userNameSpace, policy)
         }
         val result = saveBookToShelf(book, userNameSpace, context)
         if (result.second != null) {
@@ -1682,7 +2682,6 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         return returnData.setData(result.first)
     }
 
-    // TODO(restore): 本方法尚未按 CFR 还原，先返回占位错误以保证 ABI 不新增差异。
     fun saveBookToShelf(_book: Book, userNameSpace: String, context: RoutingContext): Pair<Book, String?> {
         var book = _book
         if (book.origin.isNullOrEmpty()) {
@@ -1706,11 +2705,15 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         }
         if (existIndex < 0) {
             val userInfo = context.get<User>("userInfo")
-            if (userInfo != null && bookshelf.size() >= userInfo.book_limit) {
-                return Pair(book, "你已达到书籍数上限，请联系管理员")
+            val policy = policyFor(context)
+            val bookLimit = LicenseService.effectiveLimit(userInfo?.book_limit ?: 0, policy.userBookLimit)
+            if (bookLimit > 0 && bookshelf.size() >= bookLimit) {
+                return Pair(book, "你已达到书籍数上限 $bookLimit，请联系管理员")
             }
         }
         if (book.isLocalBook()) {
+            book.setRootDir(getWorkDir())
+            book.setUserNameSpace(userNameSpace)
             if (book.bookUrl.startsWith("/assets/") || book.bookUrl.startsWith("assets/")) {
                 /*
                  * 同样不能只信任 bookUrl 的前缀。这里原来既不校验命名空间、
@@ -1728,11 +2731,12 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                 if (tempFile == null || !tempFile.exists()) {
                     return Pair(book, "上传书籍不存在")
                 }
+                val bookStorageSegment = SafePathSegment.forBook(book.name, book.author)
                 val relativeLocalFilePath = Paths.get(
                     "storage", "data", userNameSpace,
-                    book.name + "_" + book.author, tempFile.name
+                    bookStorageSegment, tempFile.name
                 ).toString()
-                val relativeLocalFileUrl = "storage/data/" + userNameSpace + "/" + book.name + "_" + book.author + "/" + tempFile.name
+                val relativeLocalFileUrl = "storage/data/$userNameSpace/$bookStorageSegment/${tempFile.name}"
                 val localFilePath = getWorkDir(relativeLocalFilePath)
                 logger.info("localFilePath: {}", localFilePath)
                 var localFile = File(localFilePath)
@@ -1772,7 +2776,8 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                 if (tempFile == null || !tempFile.exists()) {
                     return Pair(book, "本地书仓书籍不存在")
                 }
-                val relativeLocalFileUrl = "storage/data/" + userNameSpace + "/" + book.name + "_" + book.author + "/" + tempFile.name
+                val relativeLocalFileUrl =
+                    "storage/data/$userNameSpace/${SafePathSegment.forBook(book.name, book.author)}/${tempFile.name}"
                 book.bookUrl = relativeLocalFileUrl
                 if (book.isEpub()) {
                     if (!extractEpub(book)) {
@@ -1795,7 +2800,8 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                 if (tempFile == null || !tempFile.exists()) {
                     return Pair(book, "webdav书仓书籍不存在")
                 }
-                val relativeLocalFileUrl = "storage/data/" + userNameSpace + "/" + book.name + "_" + book.author + "/" + tempFile.name
+                val relativeLocalFileUrl =
+                    "storage/data/$userNameSpace/${SafePathSegment.forBook(book.name, book.author)}/${tempFile.name}"
                 book.bookUrl = relativeLocalFileUrl
                 if (book.isEpub()) {
                     if (!extractEpub(book)) {
@@ -1811,18 +2817,30 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                     }
                 }
             }
+            if (!book.hasSafeLocalBookLocation()) {
+                return Pair(book, "本地书籍路径不合法")
+            }
         }
         book.isInShelf = true
         if (existIndex >= 0) {
             var bookList = bookshelf.getList()
             var existBook = bookshelf.getJsonObject(existIndex).mapTo(Book::class.java)
+            val tocChanged = book.isLocalBook() && existBook.tocUrl != book.tocUrl
+            if (tocChanged) {
+                invalidateLocalBookChapterCache(existBook, userNameSpace)
+            }
             book.durChapterIndex = existBook.durChapterIndex
             book.durChapterTitle = existBook.durChapterTitle
             book.durChapterTime = existBook.durChapterTime
-            if (!existBook.getDisplayCover().isNullOrEmpty() && existBook.getDisplayCover()!!.startsWith("/") &&
-                !existBook.getDisplayCover()!!.equals(book.getDisplayCover())
-            ) {
-                val cachePath = getWorkDir("storage", existBook.getDisplayCover()!!)
+            book.durChapterPos = existBook.durChapterPos
+            book.durVolumeIndex = existBook.durVolumeIndex
+            book.chapterInVolumeIndex = existBook.chapterInVolumeIndex
+            if (book.readConfig == null) {
+                book.readConfig = existBook.readConfig
+            }
+            val oldCover = existBook.getDisplayCover()?.trim()
+            if (isLocalCoverPath(oldCover) && !oldCover.equals(book.getDisplayCover()?.trim())) {
+                val cachePath = getWorkDir("storage", oldCover!!)
                 FileUtils.deleteFile(cachePath)
             }
             bookList.set(existIndex, JsonObject.mapFrom(book))
@@ -1836,54 +2854,148 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         return Pair(book, null)
     }
 
-    private suspend fun saveLocalBookCover(book: Book, userNameSpace: String) {
-        val coverUrl = book.getDisplayCover()
-        if (coverUrl != null && !coverUrl.startsWith("/")) {
-        val ext = getFileExt(coverUrl, "jpg")
-        val md5Encode = MD5Utils.md5Encode(coverUrl).toString()
-        val cachePath = getWorkDir("storage", "assets", userNameSpace, "covers", "$md5Encode.$ext")
-        val cachedCoverUrl = "/assets/$userNameSpace/covers/$md5Encode.$ext"
-        val cacheFile = File(cachePath)
-        if (cacheFile.exists()) {
-            book.coverUrl = cachedCoverUrl
-            return
+    private fun invalidateLocalBookChapterCache(book: Book, userNameSpace: String) {
+        try {
+            val md5 = MD5Utils.md5Encode(book.bookUrl).toString()
+            val cacheFile = getStorageFile(
+                "data",
+                userNameSpace,
+                SafePathSegment.forBook(book.name, book.author),
+                md5
+            )
+            cacheFile.delete()
+            File(cacheFile.parentFile, "${cacheFile.name}.backup.json").delete()
+        } catch (_: Exception) {
         }
-        val result = awaitResult<HttpResponse<Buffer>> { handler ->
-            webClient.getAbs(coverUrl).timeout(3000L).send(handler)
-        }
-        val bodyBytes = result.bodyAsBuffer()?.bytes
-        if (bodyBytes != null) {
-            cacheFile.writeBytes(bodyBytes)
-            book.coverUrl = cachedCoverUrl
-        }
+        try {
+            book.setRootDir(getWorkDir())
+            book.setUserNameSpace(userNameSpace)
+            BookHelp.clearContentCache(book)
+        } catch (_: Exception) {
         }
     }
 
-    suspend fun saveBookCover(book: Book, userNameSpace: String, bookSource: String? = null) {
-        val coverUrl = book.getDisplayCover()
-        if (coverUrl != null && !coverUrl.startsWith("/")) {
-            val bookSource = bookSource ?: getBookSourceStringBySourceURLOpt(book.origin, userNameSpace)
-            val ext = getFileExt(coverUrl, "jpg")
-            val md5Encode = MD5Utils.md5Encode(coverUrl).toString()
-            val cachePath = getWorkDir("storage", "assets", userNameSpace, "covers", "$md5Encode.$ext")
-            val cachedCoverUrl = "/assets/$userNameSpace/covers/$md5Encode.$ext"
-            val cacheFile = File(cachePath)
-            if (cacheFile.exists()) {
-                book.coverUrl = cachedCoverUrl
-                return
+    private suspend fun saveLocalBookCover(
+        book: Book,
+        userNameSpace: String,
+        policy: LicensePayload
+    ) {
+        val coverUrl = book.getDisplayCover()?.trim()
+        if (coverUrl.isNullOrEmpty() || isLocalCoverPath(coverUrl)) return
+        val md5Encode = MD5Utils.md5Encode(coverUrl).toString()
+        val cacheDir = File(getWorkDir("storage", "assets", userNameSpace, "covers"))
+        val cachedFile = findCachedImage(
+            cacheDir,
+            md5Encode,
+            BookHelp.getImageSuffix(coverUrl),
+            getFileExt(coverUrl, "jpg")
+        )
+        if (cachedFile != null) {
+            book.coverUrl = "/assets/$userNameSpace/covers/${cachedFile.name}"
+            return
+        }
+        val bytes = fetchCoverBytes(coverUrl, book, null) ?: return
+        val actualExt = BookHelp.imageExtension(bytes, BookHelp.getImageSuffix(coverUrl))
+        val targetFile = File(cacheDir, "$md5Encode.$actualExt")
+        StorageQuotaPolicy.withUserLock(userNameSpace) {
+            if (
+                StorageQuotaPolicy.exceedsUserStorage(
+                    policy,
+                    File(getWorkDir("storage")),
+                    userNameSpace,
+                    bytes.size.toLong(),
+                    listOf(targetFile)
+                )
+            ) {
+                logger.warn("存储空间不足，跳过本地书封面缓存 {}", targetFile)
+                return@withUserLock
             }
-            val analyzeUrl = AnalyzeUrl(
-                coverUrl,
-                source = BookSource.fromJson(bookSource!!).getOrNull()
+            if (!targetFile.parentFile.exists() &&
+                !targetFile.parentFile.mkdirs() &&
+                !targetFile.parentFile.exists()
+            ) return@withUserLock
+            targetFile.writeBytes(bytes)
+            book.coverUrl = "/assets/$userNameSpace/covers/${targetFile.name}"
+        }
+    }
+
+    private fun persistUserImageWithinQuota(
+        policy: LicensePayload,
+        storageRoot: File,
+        userNameSpace: String,
+        targetFile: File,
+        bytes: ByteArray
+    ): Boolean = StorageQuotaPolicy.withUserLock(userNameSpace) {
+        if (
+            StorageQuotaPolicy.exceedsUserStorage(
+                policy,
+                storageRoot,
+                userNameSpace,
+                bytes.size.toLong(),
+                listOf(targetFile)
             )
-            try {
-                analyzeUrl.getByteArrayAwait().let {
-                    FileUtils.writeBytes(cachePath, it)
-                    book.coverUrl = cachedCoverUrl
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
+        ) {
+            logger.warn("存储空间不足，跳过正文图片缓存 {}", targetFile)
+            return@withUserLock false
+        }
+        if (
+            !targetFile.parentFile.exists() &&
+            !targetFile.parentFile.mkdirs() &&
+            !targetFile.parentFile.exists()
+        ) {
+            return@withUserLock false
+        }
+        targetFile.writeBytes(bytes)
+        true
+    }
+
+    suspend fun saveBookCover(book: Book, userNameSpace: String, bookSource: String? = null) {
+        saveBookCover(book, userNameSpace, bookSource, LicenseService.policy())
+    }
+
+    private suspend fun saveBookCover(
+        book: Book,
+        userNameSpace: String,
+        bookSource: String?,
+        policy: LicensePayload
+    ) {
+        val coverUrl = book.getDisplayCover()?.trim()
+        if (coverUrl.isNullOrEmpty() || isLocalCoverPath(coverUrl)) return
+        val resolvedSource = bookSource ?: getBookSourceStringBySourceURLOpt(book.origin, userNameSpace)
+        val md5Encode = MD5Utils.md5Encode(coverUrl).toString()
+        val cacheDir = File(getWorkDir("storage", "assets", userNameSpace, "covers"))
+        val cachedFile = findCachedImage(
+            cacheDir,
+            md5Encode,
+            BookHelp.getImageSuffix(coverUrl),
+            getFileExt(coverUrl, "jpg")
+        )
+        if (cachedFile != null) {
+            book.coverUrl = "/assets/$userNameSpace/covers/${cachedFile.name}"
+            return
+        }
+        val bytes = fetchCoverBytes(coverUrl, book, resolvedSource) ?: return
+        val actualExt = BookHelp.imageExtension(bytes, BookHelp.getImageSuffix(coverUrl))
+        val targetFile = File(cacheDir, "$md5Encode.$actualExt")
+        StorageQuotaPolicy.withUserLock(userNameSpace) {
+            if (
+                StorageQuotaPolicy.exceedsUserStorage(
+                    policy,
+                    File(getWorkDir("storage")),
+                    userNameSpace,
+                    bytes.size.toLong(),
+                    listOf(targetFile)
+                )
+            ) {
+                logger.warn("存储空间不足，跳过书源封面缓存 {}", targetFile)
+                return@withUserLock
             }
+            if (!targetFile.parentFile.exists() &&
+                !targetFile.parentFile.mkdirs() &&
+                !targetFile.parentFile.exists()
+            ) return@withUserLock
+            targetFile.writeBytes(bytes)
+            book.coverUrl = "/assets/$userNameSpace/covers/${targetFile.name}"
         }
     }
 
@@ -1891,6 +3003,9 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         val returnData = ReturnData()
         if (!checkAuth(context)) {
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
+        }
+        if (!policyFor(context).feature("changeSource")) {
+            return returnData.setErrorMsg("当前许可证未开启换源功能")
         }
         var bookUrl: String
         var newBookUrl: String
@@ -1920,23 +3035,33 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         }
         var bookSourceString = getBookSourceStringBySourceURLOpt(bookSourceUrl, userNameSpace)
         var searchBook: Book? = null
-        if (bookSourceString.isNullOrEmpty()) {
-            val localBookSourceList = asJsonArray(
-                getUserStorage(userNameSpace, book.name + "_" + book.author, "bookSource")
+        /*
+         * 候选项可能携带只在搜索阶段得到的规则变量（例如书旗的 bid）。
+         * 即使书源本身存在，也必须优先复用与目标链接精确匹配的候选项；
+         * 否则重新请求详情时没有这些变量，目录链接会被拼成空参数。
+         */
+        val localBookSourceList = asJsonArray(
+            getUserStorage(
+                userNameSpace,
+                SafePathSegment.forBook(book.name, book.author),
+                "bookSource"
             )
-            if (localBookSourceList != null) {
-                for (i in 0 until localBookSourceList.size()) {
-                    var _searchBook = localBookSourceList.getJsonObject(i)
-                        .mapTo(SearchBook::class.java)
-                    if (_searchBook.bookUrl.equals(newBookUrl)) {
-                        searchBook = _searchBook.toBook()
-                        break
-                    }
+        )
+        if (localBookSourceList != null) {
+            for (i in 0 until localBookSourceList.size()) {
+                val candidate = localBookSourceList.getJsonObject(i)
+                    .mapTo(SearchBook::class.java)
+                val candidateOrigin = candidate.origin.trim()
+                if (candidate.bookUrl.trim() == newBookUrl.trim() &&
+                    (candidateOrigin.isEmpty() || candidateOrigin == bookSourceUrl.trim())
+                ) {
+                    searchBook = candidate.toBook()
+                    break
                 }
             }
-            if (searchBook == null) {
-                return returnData.setErrorMsg("书源信息错误")
-            }
+        }
+        if (searchBook == null && bookSourceString.isNullOrEmpty()) {
+            return returnData.setErrorMsg("书源信息错误")
         }
         var newBookInfo = if (searchBook != null) {
             searchBook
@@ -1952,6 +3077,11 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             existBook.originName = newBookInfo.originName
             existBook.bookUrl = newBookInfo.bookUrl
             existBook.tocUrl = newBookInfo.tocUrl
+            /*
+             * 搜索候选中的 variable 属于当前来源，例如书旗用 bid 生成目录地址。
+             * 换源时必须整体替换旧来源变量，避免丢掉新变量或把旧变量带到新源。
+             */
+            existBook.variable = newBookInfo.variable
             existBook.isInShelf = true
             if (existBook.coverUrl.isNullOrEmpty() && !newBookInfo.coverUrl.isNullOrEmpty()) {
                 existBook.coverUrl = newBookInfo.coverUrl
@@ -1978,6 +3108,21 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                     "可以重试一次，或换一个书源"
             )
         }
+        /*
+         * 缓存候选项的 SearchBook 通常只有 bookUrl，没有 tocUrl；上面的 getLocalChapterList
+         * 会通过 WebBook.getBookInfo 补出 tocUrl 和 variable，但 saveShelfBookLatestChapter
+         * 只回写最新章节/总数。不把补出来的字段写回书架，下一次打开又要重复抓详情，且书架
+         * 上的 tocUrl 为空。
+         */
+        editShelfBook(newBookInfo, userNameSpace) { existBook ->
+            existBook.tocUrl = newBookInfo.tocUrl
+            existBook.variable = newBookInfo.variable
+            if (existBook.coverUrl.isNullOrEmpty() && !newBookInfo.coverUrl.isNullOrEmpty()) {
+                existBook.coverUrl = newBookInfo.coverUrl
+            }
+            newBookInfo = existBook
+            existBook
+        }
         return returnData.setData(newBookInfo)
     }
 
@@ -1987,13 +3132,31 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
         }
         var bookUrl: String
-        val pdfImageWidth = Ref.FloatRef()
+        val updates = linkedMapOf<String, Any?>()
+        val configurableKeys = listOf(
+            "pdfImageWidth",
+            "splitLongChapter",
+            "reverseToc",
+            "openCredits",
+            "closeCredits",
+            "playMode",
+            "playSpeed",
+            "delTag"
+        )
         if (context.request().method() == HttpMethod.POST) {
             bookUrl = context.bodyAsJson.getString("bookUrl") ?: ""
-            pdfImageWidth.element = context.bodyAsJson.getFloat("pdfImageWidth", 0f)
+            for (key in configurableKeys) {
+                if (context.bodyAsJson.containsKey(key)) {
+                    updates[key] = context.bodyAsJson.getValue(key)
+                }
+            }
         } else {
             bookUrl = context.queryParam("bookUrl").firstOrNull() ?: ""
-            pdfImageWidth.element = context.queryParam("pdfImageWidth").firstOrNull()?.toFloat() ?: 0f
+            for (key in configurableKeys) {
+                context.queryParam(key).firstOrNull()?.let {
+                    updates[key] = it
+                }
+            }
         }
         if (bookUrl.isNullOrEmpty()) {
             return returnData.setErrorMsg("书籍链接不能为空")
@@ -2003,15 +3166,227 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         if (book == null) {
             return returnData.setErrorMsg("书籍信息错误")
         }
-        if (pdfImageWidth.element <= 0f) {
-            return returnData.setErrorMsg("pdf图片宽度错误")
+        val parsed = BookConfigPatchPolicy.parse(updates)
+        if (parsed.error != null) {
+            return returnData.setErrorMsg(parsed.error ?: BookConfigPatchPolicy.EMPTY_ERROR)
         }
-        val newBook = editShelfBook(book, userNameSpace) { existBook ->
-            existBook.setPdfImageWidth(pdfImageWidth.element)
-            logger.info("saveBookConfig: {}", existBook)
-            existBook
+        val patch = parsed.patch ?: return returnData.setErrorMsg(BookConfigPatchPolicy.EMPTY_ERROR)
+        val toggleReverseToc = patch.reverseToc != null && patch.reverseToc != book.getReverseToc()
+        val newBook = pdfBookMutex(userNameSpace, book.bookUrl).withLock {
+            val originalChapters = if (toggleReverseToc) {
+                loadShelfChapterList(book, userNameSpace)
+            } else {
+                null
+            }
+            val reorderedChapters = originalChapters?.takeIf { it.isNotEmpty() }?.let { chapters ->
+                val oldCurrentPosition = chapters.indexOfFirst { it.index == book.durChapterIndex }
+                    .takeIf { it >= 0 }
+                    ?: book.durChapterIndex.takeIf { it in chapters.indices }
+                chapters.asReversed().mapIndexed { index, chapter ->
+                    chapter.copy(index = index)
+                }.also { list ->
+                    if (oldCurrentPosition != null) {
+                        book.durChapterIndex = list.lastIndex - oldCurrentPosition
+                        list.getOrNull(book.durChapterIndex)?.title?.takeIf { it.isNotEmpty() }?.let {
+                            book.durChapterTitle = it
+                        }
+                    }
+                }
+            }
+            if (reorderedChapters != null) {
+                saveShelfChapterList(book, userNameSpace, reorderedChapters)
+            }
+            val saved = try {
+                editShelfBook(book, userNameSpace) { existBook ->
+                    patch.pdfImageWidth?.let { existBook.setPdfImageWidth(it) }
+                    patch.splitLongChapter?.let { existBook.setSplitLongChapter(it) }
+                    patch.reverseToc?.let { existBook.setReverseToc(it) }
+                    patch.openCredits?.let { existBook.setOpenCredits(it) }
+                    patch.closeCredits?.let { existBook.setCloseCredits(it) }
+                    patch.playMode?.let { existBook.setPlayMode(it) }
+                    patch.playSpeed?.let { existBook.setPlaySpeed(it) }
+                    patch.delTag?.let { existBook.setDelTagMask(it) }
+                    if (toggleReverseToc && reorderedChapters != null) {
+                        existBook.durChapterIndex = book.durChapterIndex
+                        existBook.durChapterTitle = book.durChapterTitle
+                    }
+                    logger.info("saveBookConfig: {}", existBook)
+                    existBook
+                }
+            } catch (e: Throwable) {
+                if (originalChapters != null) {
+                    restoreShelfChapterList(book, userNameSpace, originalChapters)
+                }
+                throw e
+            }
+            if (saved == null && originalChapters != null) {
+                restoreShelfChapterList(book, userNameSpace, originalChapters)
+            }
+            if (saved != null && reorderedChapters != null) {
+                saved.setRootDir(getWorkDir())
+                saved.setUserNameSpace(userNameSpace)
+                BookHelp.clearContentCache(saved)
+            }
+            if (saved != null && toggleReverseToc) {
+                saveChapterOrderMarker(saved, userNameSpace, saved.getReverseToc())
+            }
+            if (saved != null && saved.isPdf() && patch.pdfImageWidth != null) {
+                deletePdfPageCache(File(getWorkDir(book.bookUrl + File.separator + "index")))
+            }
+            saved
         }
-        return returnData.setData(newBook ?: book)
+        val savedBook = newBook ?: return returnData.setErrorMsg("书籍信息错误")
+        if (patch.delTag != null && savedBook.isLocalBook()) {
+            savedBook.setRootDir(getWorkDir())
+            savedBook.setUserNameSpace(userNameSpace)
+            BookHelp.clearContentCache(savedBook)
+        }
+        /*
+         * TXT 章节列表会被持久化到用户目录；如果只改 readConfig 而不重建目录，
+         * 阅读器仍会读到切换前缓存的分片/原始章节。显式保存拆分开关时同步重建，
+         * 同时修复旧版本把 splitLongChapter 固定为 false 时遗留的未拆分目录。
+         */
+        if (patch.splitLongChapter != null && savedBook.isLocalTxt()) {
+            try {
+                getLocalChapterList(savedBook, null, true, userNameSpace)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                logger.warn("saveBookConfig: failed to rebuild local TXT toc {}: {}", savedBook.bookUrl, e.toString())
+                return returnData.setErrorMsg(
+                    "阅读配置已保存，但刷新本地目录失败：" + (e.message ?: e.toString())
+                )
+            }
+        }
+        return returnData.setData(savedBook)
+    }
+
+    private fun loadChapterOrderMarker(book: Book, userNameSpace: String): Boolean? {
+        val md5Encode = MD5Utils.md5Encode(book.bookUrl).toString()
+        val raw = getUserStorage(
+            userNameSpace,
+            SafePathSegment.forBook(book.name, book.author),
+            "$md5Encode.order"
+        )?.trim()?.lowercase() ?: return null
+        return when (raw) {
+            "true", "1" -> true
+            "false", "0" -> false
+            else -> null
+        }
+    }
+
+    private fun saveChapterOrderMarker(book: Book, userNameSpace: String, reverseToc: Boolean) {
+        val md5Encode = MD5Utils.md5Encode(book.bookUrl).toString()
+        saveUserStorage(
+            userNameSpace,
+            getRelativePath(
+                SafePathSegment.forBook(book.name, book.author),
+                "$md5Encode.order"
+            ),
+            if (reverseToc) "true" else "false"
+        )
+    }
+
+    private suspend fun reconcileCachedChapterOrder(book: Book, userNameSpace: String) {
+        val expectedReverse = book.getReverseToc()
+        val cachedOrder = loadChapterOrderMarker(book, userNameSpace)
+        if ((cachedOrder ?: false) == expectedReverse) return
+        pdfBookMutex(userNameSpace, book.bookUrl).withLock {
+            val lockedOrder = loadChapterOrderMarker(book, userNameSpace)
+            if ((lockedOrder ?: false) == expectedReverse) return@withLock
+            val originalChapters = loadShelfChapterList(book, userNameSpace)
+                ?.takeIf { it.isNotEmpty() } ?: return@withLock
+            val oldCurrentPosition = originalChapters.indexOfFirst {
+                it.index == book.durChapterIndex
+            }.takeIf { it >= 0 } ?: book.durChapterIndex.takeIf {
+                it in originalChapters.indices
+            }
+            val reorderedChapters = originalChapters.asReversed().mapIndexed { index, chapter ->
+                chapter.copy(index = index)
+            }
+            val remappedIndex = oldCurrentPosition?.let { reorderedChapters.lastIndex - it }
+            val remappedChapter = remappedIndex?.let { reorderedChapters.getOrNull(it) }
+            val targetReverse = expectedReverse
+            try {
+                saveShelfChapterList(book, userNameSpace, reorderedChapters)
+                saveChapterOrderMarker(book, userNameSpace, targetReverse)
+                val saved = editShelfBook(book, userNameSpace) { existBook ->
+                    if (remappedIndex != null) {
+                        existBook.durChapterIndex = remappedIndex
+                        if (remappedChapter != null && remappedChapter.title.isNotEmpty()) {
+                            existBook.durChapterTitle = remappedChapter.title
+                        }
+                    }
+                    existBook
+                } ?: throw IllegalStateException("书籍信息错误")
+                if (remappedIndex != null) {
+                    book.durChapterIndex = remappedIndex
+                    if (remappedChapter != null && remappedChapter.title.isNotEmpty()) {
+                        book.durChapterTitle = remappedChapter.title
+                    }
+                }
+                book.setRootDir(getWorkDir())
+                book.setUserNameSpace(userNameSpace)
+                BookHelp.clearContentCache(book)
+            } catch (e: Throwable) {
+                restoreShelfChapterList(book, userNameSpace, originalChapters)
+                saveChapterOrderMarker(book, userNameSpace, cachedOrder ?: false)
+                logger.warn(
+                    "reconcileCachedChapterOrder failed {}: {}",
+                    book.bookUrl,
+                    e.toString()
+                )
+            }
+        }
+    }
+
+    private fun loadShelfChapterList(book: Book, userNameSpace: String): MutableList<BookChapter>? {
+        val md5Encode = MD5Utils.md5Encode(book.bookUrl).toString()
+        val raw = asJsonArray(
+            getUserStorage(
+                userNameSpace,
+                SafePathSegment.forBook(book.name, book.author),
+                md5Encode
+            )
+        ) ?: return null
+        return try {
+            ArrayList<BookChapter>(raw.size()).apply {
+                for (index in 0 until raw.size()) {
+                    add(raw.getJsonObject(index).mapTo(BookChapter::class.java))
+                }
+            }
+        } catch (e: Throwable) {
+            logger.warn("saveBookConfig: failed to decode cached chapters {}: {}", book.bookUrl, e.toString())
+            null
+        }
+    }
+
+    private fun saveShelfChapterList(
+        book: Book,
+        userNameSpace: String,
+        chapters: List<BookChapter>
+    ) {
+        val md5Encode = MD5Utils.md5Encode(book.bookUrl).toString()
+        val json = JsonArray().apply {
+            chapters.forEach { chapter -> add(JsonObject.mapFrom(chapter)) }
+        }
+        saveUserStorage(
+            userNameSpace,
+            getRelativePath(SafePathSegment.forBook(book.name, book.author), md5Encode),
+            json
+        )
+    }
+
+    private fun restoreShelfChapterList(
+        book: Book,
+        userNameSpace: String,
+        chapters: List<BookChapter>
+    ) {
+        try {
+            saveShelfChapterList(book, userNameSpace, chapters)
+        } catch (e: Throwable) {
+            logger.warn("saveBookConfig: failed to restore cached chapters {}: {}", book.bookUrl, e.toString())
+        }
     }
 
     suspend fun saveBookGroupId(context: RoutingContext): ReturnData {
@@ -2030,6 +3405,9 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         }
         if (bookUrl.isNullOrEmpty()) {
             return returnData.setErrorMsg("书籍链接不能为空")
+        }
+        if (!policyFor(context).feature("bookGroups")) {
+            return returnData.setErrorMsg("当前许可证未开启书籍分组功能")
         }
         val userNameSpace = getUserNameSpace(context)
         val book = getShelfBookByURL(bookUrl, userNameSpace)
@@ -2057,10 +3435,22 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         if (groupId <= 0L) {
             return returnData.setErrorMsg("分组信息错误")
         }
+        if (!policyFor(context).feature("bookGroups")) {
+            return returnData.setErrorMsg("当前许可证未开启书籍分组功能")
+        }
         val userNameSpace = getUserNameSpace(context)
-        val bookJsonArray = context.bodyAsJson.getJsonArray("bookList", JsonArray())
+        val bookJsonArray = when (val rawBookList = context.bodyAsJson.getValue("bookList")) {
+            null -> JsonArray()
+            is JsonArray -> rawBookList
+            else -> return returnData.setErrorMsg("书籍列表格式错误")
+        }
+        val books = ArrayList<Book>(bookJsonArray.size())
         for (k in 0 until bookJsonArray.size()) {
-            val book = bookJsonArray.getJsonObject(k).mapTo(Book::class.java)
+            val item = bookJsonArray.getValue(k) as? JsonObject
+                ?: return returnData.setErrorMsg("书籍列表格式错误")
+            books.add(item.mapTo(Book::class.java))
+        }
+        for (book in books) {
             editShelfBook(book, userNameSpace) { existBook ->
                 existBook.group = existBook.group or groupId
                 logger.info("saveBookGroupId: {}", existBook)
@@ -2079,10 +3469,22 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         if (groupId <= 0L) {
             return returnData.setErrorMsg("分组信息错误")
         }
+        if (!policyFor(context).feature("bookGroups")) {
+            return returnData.setErrorMsg("当前许可证未开启书籍分组功能")
+        }
         val userNameSpace = getUserNameSpace(context)
-        val bookJsonArray = context.bodyAsJson.getJsonArray("bookList", JsonArray())
+        val bookJsonArray = when (val rawBookList = context.bodyAsJson.getValue("bookList")) {
+            null -> JsonArray()
+            is JsonArray -> rawBookList
+            else -> return returnData.setErrorMsg("书籍列表格式错误")
+        }
+        val books = ArrayList<Book>(bookJsonArray.size())
         for (k in 0 until bookJsonArray.size()) {
-            val book = bookJsonArray.getJsonObject(k).mapTo(Book::class.java)
+            val item = bookJsonArray.getValue(k) as? JsonObject
+                ?: return returnData.setErrorMsg("书籍列表格式错误")
+            books.add(item.mapTo(Book::class.java))
+        }
+        for (book in books) {
             editShelfBook(book, userNameSpace) { existBook ->
                 existBook.group = existBook.group xor groupId
                 logger.info("saveBookGroupId: {}", existBook)
@@ -2126,9 +3528,12 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         bookshelf.remove(existIndex)
         saveUserStorage(userNameSpace, "bookshelf", bookshelf)
         val localBookPath = File(getWorkDir("storage", "data", userNameSpace, bookName + '_' + bookAuthor))
-        localBookPath.deleteRecursively()
-        if (!existBook.getString("coverUrl").isNullOrEmpty() && existBook.getString("coverUrl")!!.startsWith("/")) {
-            val cachePath = getWorkDir("storage", existBook.getString("coverUrl")!!)
+        pdfBookMutex(userNameSpace, bookUrl).withLock {
+            localBookPath.deleteRecursively()
+        }
+        val existCover = existBook.getString("coverUrl")
+        if (isLocalCoverPath(existCover)) {
+            val cachePath = getWorkDir("storage", existCover!!)
             FileUtils.deleteFile(cachePath)
         }
         return returnData.setData("删除书籍成功")
@@ -2145,27 +3550,20 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         if (bookshelf == null) {
             bookshelf = JsonArray()
         }
-        val infoMap: MutableMap<String, Int> = linkedMapOf()
-        for (i in 0 until bookJsonArray.size()) {
-            infoMap.put(bookJsonArray.getJsonObject(i).getString("bookUrl", ""), i)
-            infoMap.put(bookJsonArray.getJsonObject(i).getString("name", "") + '_' +
-                bookshelf.getJsonObject(i).getString("author", ""), i)
-        }
+        val infoMap = buildBookDeleteIndex(bookJsonArray)
         val iterator = bookshelf.iterator()
         while (iterator.hasNext()) {
             val book = iterator.next() as JsonObject
             val bookName = book.getString("name", "")
             val bookAuthor = book.getString("author", "")
-            var bookUrl = book.getString("bookUrl", "")
-            val existIndex = infoMap.getOrDefault(
-                bookUrl,
-                infoMap.getOrDefault(bookName + '_' + bookAuthor, -1)
-            )
-            if (existIndex >= 0) {
+            val bookUrl = book.getString("bookUrl", "")
+            if (isBookInDeleteIndex(book, infoMap)) {
                 iterator.remove()
                 val localBookPath =
                     File(getWorkDir("storage", "data", userNameSpace, bookName + '_' + bookAuthor))
-                localBookPath.deleteRecursively()
+                pdfBookMutex(userNameSpace, bookUrl).withLock {
+                    localBookPath.deleteRecursively()
+                }
             }
         }
         saveUserStorage(userNameSpace, "bookshelf", bookshelf)
@@ -2193,7 +3591,11 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         return book
     }
 
-    suspend fun getBookShelfBooks(refresh: Boolean = false, userNameSpace: String): List<Book> {
+    suspend fun getBookShelfBooks(
+        refresh: Boolean = false,
+        userNameSpace: String,
+        policy: LicensePayload? = null
+    ): List<Book> {
         var bookshelf: JsonArray? = asJsonArray(getUserStorage(userNameSpace, "bookshelf"))
         if (bookshelf == null) {
             return arrayListOf()
@@ -2202,7 +3604,8 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             return arrayListOf()
         }
         var bookList = arrayListOf<Book>()
-        val concurrentCount = 16
+        val effectivePolicy = policy ?: LicenseService.policy()
+        val concurrentCount = effectivePolicy.shelfRefreshConcurrency.takeIf { it > 0 } ?: 16
         val mutex = Mutex()
         val syncMutex = Mutex()
         limitConcurrent(
@@ -2210,6 +3613,13 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             { index ->
                 var book = bookshelf.getJsonObject(index).mapTo(Book::class.java)
                 book.isInShelf = true
+                if (book.getReverseToc()) {
+                    try {
+                        reconcileCachedChapterOrder(book, userNameSpace)
+                    } catch (e: Exception) {
+                        logger.warn("书架加载时修复目录顺序失败 {}: {}", book.bookUrl, e.toString())
+                    }
+                }
                 if (!book.isLocalBook() && book.canUpdate && refresh) {
                     try {
                         var bookSource = getBookSourceStringBySourceURLOpt(book.origin, userNameSpace)
@@ -2249,7 +3659,13 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         var chapterList: JsonArray? = null
         val bookChaptersCache = getBookChaptersCache(userNameSpace)
         if (book.isInShelf) {
-            chapterList = asJsonArray(getUserStorage(userNameSpace, book.name + "_" + book.author, md5Encode))
+            chapterList = asJsonArray(
+                getUserStorage(
+                    userNameSpace,
+                    SafePathSegment.forBook(book.name, book.author),
+                    md5Encode
+                )
+            )
         } else {
             chapterList = asJsonArray(bookChaptersCache.getAsString(book.name + "_" + book.author + md5Encode))
         }
@@ -2257,12 +3673,15 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             var newChapterList: List<BookChapter>
             book.setRootDir(getWorkDir())
             book.setUserNameSpace(userNameSpace)
+            if (book.isLocalBook() && !book.hasSafeLocalBookLocation()) {
+                throw IllegalArgumentException("本地书籍路径不合法")
+            }
             if (book.isLocalBook()) {
-                if (book.isEpub() && !extractEpub(book, refresh)) {
-                    throw Exception("Epub书籍解压失败")
+                if (book.isEpub()) {
+                    extractEpubChecked(book, refresh)
                 }
-                if (book.isCbz() && !extractCbz(book, refresh)) {
-                    throw Exception("CBZ书籍解压失败")
+                if (book.isCbz()) {
+                    extractCbzChecked(book, refresh)
                 }
                 if (book.isPdf() && !convertPdfToImage(book, refresh)) {
                     throw Exception("PDF书籍转换失败")
@@ -2271,17 +3690,12 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             } else {
                 try {
                     if (!bookSource.isNullOrEmpty()) {
-                        var bookSourceObject: BookSource? = null
-                        bookSourceObject = BookSource.fromJson(bookSource).getOrNull()
-                        bookSourceObject?.ruleToc?.preUpdateJs?.let {
-                            AnalyzeRule(book, bookSourceObject).evalJS(it)
-                        }
                         if (book.tocUrl.isBlank()) {
                             WebBook(bookSource, debugLog, userNameSpace = userNameSpace).getBookInfo(book)
                         }
                     }
                     newChapterList = WebBook(bookSource!!, debugLog, userNameSpace = userNameSpace)
-                        .getChapterList(book)
+                        .getChapterList(book, runPreUpdateJs = true)
                 } catch (e: Exception) {
                     if (!bookSource.isNullOrEmpty()) {
                         val bookSourceObject = BookSource.fromJson(bookSource).getOrNull()
@@ -2307,12 +3721,19 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                     throw e
                 }
             }
+            if (book.isLocalBook()) {
+                BookHelp.clearContentCache(book)
+            }
             if (book.isInShelf) {
                 saveUserStorage(
                     userNameSpace,
-                    getRelativePath(book.name + "_" + book.author, md5Encode),
+                    getRelativePath(
+                        SafePathSegment.forBook(book.name, book.author),
+                        md5Encode
+                    ),
                     newChapterList
                 )
+                saveChapterOrderMarker(book, userNameSpace, book.getReverseToc())
             } else {
                 bookChaptersCache.put(book.name + "_" + book.author + md5Encode, jsonEncode(newChapterList), 3600)
             }
@@ -2325,6 +3746,53 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             localChapterList.add(_chapter)
         }
         return localChapterList
+    }
+
+    private fun persistChapterMetadata(
+        book: Book,
+        chapter: BookChapter,
+        userNameSpace: String
+    ) {
+        val md5Encode = MD5Utils.md5Encode(book.bookUrl).toString()
+        val cacheKey = book.name + "_" + book.author + md5Encode
+        val stored = if (book.isInShelf) {
+            asJsonArray(
+                getUserStorage(
+                    userNameSpace,
+                    getRelativePath(
+                        SafePathSegment.forBook(book.name, book.author),
+                        md5Encode
+                    )
+                )
+            )
+        } else {
+            asJsonArray(getBookChaptersCache(userNameSpace).getAsString(cacheKey))
+        } ?: return
+        var changed = false
+        for (index in 0 until stored.size()) {
+            val item = stored.getJsonObject(index)
+            if (
+                item.getInteger("index", -1) == chapter.index ||
+                item.getString("url") == chapter.url
+            ) {
+                stored.set(index, JsonObject.mapFrom(chapter))
+                changed = true
+                break
+            }
+        }
+        if (!changed) return
+        if (book.isInShelf) {
+            saveUserStorage(
+                userNameSpace,
+                getRelativePath(
+                    SafePathSegment.forBook(book.name, book.author),
+                    md5Encode
+                ),
+                stored
+            )
+        } else {
+            getBookChaptersCache(userNameSpace).put(cacheKey, jsonEncode(stored), 3600)
+        }
     }
 
     suspend fun getBookSourceString(
@@ -2440,13 +3908,39 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         return null
     }
 
-    suspend fun saveShelfBookProgress(book: Book, bookChapter: BookChapter, userNameSpace: String) {
+    suspend fun saveShelfBookProgress(
+        book: Book,
+        bookChapter: BookChapter,
+        userNameSpace: String,
+        durChapterPos: Int? = null,
+        durVolumeIndex: Int? = null,
+        chapterInVolumeIndex: Int? = null
+    ) {
         editShelfBook(book, userNameSpace) { existBook ->
             existBook.durChapterIndex = bookChapter.index
             existBook.durChapterTitle = bookChapter.title
             existBook.durChapterTime = System.currentTimeMillis()
+            durChapterPos?.let { existBook.durChapterPos = it }
+            durVolumeIndex?.let { existBook.durVolumeIndex = it }
+            chapterInVolumeIndex?.let { existBook.chapterInVolumeIndex = it }
             existBook
         }
+    }
+
+    private suspend fun updateShelfBookReadError(
+        book: Book?,
+        userNameSpace: String,
+        message: String?
+    ) {
+        val target = book ?: return
+        if (target.lastReadError == message) return
+        if (target.isInShelf) {
+            editShelfBook(target, userNameSpace) { existBook ->
+                existBook.lastReadError = message
+                existBook
+            }
+        }
+        target.lastReadError = message
     }
 
     suspend fun saveShelfBookLatestChapter(
@@ -2459,7 +3953,11 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         try {
             editShelfBook(book, userNameSpace) { existBook ->
                 if (bookChapterList.size > 0) {
-                    val latestChapter = bookChapterList.last()
+                    val latestChapter = if (existBook.getReverseToc()) {
+                        bookChapterList.first()
+                    } else {
+                        bookChapterList.last()
+                    }
                     existBook.latestChapterTitle = latestChapter.title
                 }
                 if (bookChapterList.size - existBook.totalChapterNum > 0) {
@@ -2537,7 +4035,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             val localBookSourceList = asJsonArray(
                 getUserStorage(
                     userNameSpace,
-                    book.name + '_' + book.author,
+                    SafePathSegment.forBook(book.name, book.author),
                     "bookSource"
                 )
             )
@@ -2545,32 +4043,37 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                 bookSourceList = localBookSourceList
             }
         }
+        fun candidateKey(url: String?, origin: String?): String =
+            url.orEmpty().trim() + "\n" + origin.orEmpty().trim()
         val urlMap: MutableMap<String, Int> = linkedMapOf()
         for (i in 0 until bookSourceList.size()) {
-            val bookUrl = bookSourceList.getJsonObject(i).getString("bookUrl")
-            urlMap.put(bookUrl, i)
+            val item = bookSourceList.getJsonObject(i)
+            urlMap[candidateKey(item.getString("bookUrl"), item.getString("origin"))] = i
         }
         for (k in 0 until sourceList.size) {
             val searchBook = sourceList[k]
-            val existIndex = urlMap.getOrDefault(searchBook.bookUrl, -1)
+            val key = candidateKey(searchBook.bookUrl, searchBook.origin)
+            val existIndex = urlMap.getOrDefault(key, -1)
             if (existIndex >= 0) {
                 bookSourceList.set(existIndex, JsonObject.mapFrom(searchBook))
             } else {
                 bookSourceList.add(JsonObject.mapFrom(searchBook))
-                urlMap.put(searchBook.bookUrl, bookSourceList.size() - 1)
+                urlMap[key] = bookSourceList.size() - 1
             }
         }
         saveUserStorage(
             userNameSpace,
-            getRelativePath(book.name + '_' + book.author, "bookSource"),
+            getRelativePath(
+                SafePathSegment.forBook(book.name, book.author),
+                "bookSource"
+            ),
             bookSourceList
         )
     }
 
-    fun extractEpub(book: Book, force: Boolean = false): Boolean {
+    private fun extractEpubChecked(book: Book, force: Boolean = false) {
         val epubExtractDir = File(getWorkDir(book.bookUrl + File.separator + "index"))
         if (force || !epubExtractDir.exists()) {
-            epubExtractDir.deleteRecursively()
             var localEpubFile = File(getWorkDir(book.originName + File.separator + "index.epub"))
             if (book.originName.indexOf("localStore") > 0) {
                 localEpubFile = File(getWorkDir(book.originName))
@@ -2579,17 +4082,24 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                 localEpubFile = File(getWorkDir(book.originName))
             }
             logger.info("extractEpub from {} to {}", localEpubFile, epubExtractDir)
-            if (!localEpubFile.unzip(epubExtractDir.toString())) {
-                return false
-            }
+            ZipUtils.validateEpubArchive(localEpubFile)
+            ZipUtils.unzipFileChecked(localEpubFile, epubExtractDir)
         }
-        return true
     }
 
-    fun extractCbz(book: Book, force: Boolean = false): Boolean {
+    fun extractEpub(book: Book, force: Boolean = false): Boolean {
+        return try {
+            extractEpubChecked(book, force)
+            true
+        } catch (e: Exception) {
+            logger.warn("extractEpub failed {}：{}", book.bookUrl, e.toString())
+            false
+        }
+    }
+
+    private fun extractCbzChecked(book: Book, force: Boolean = false) {
         val extractDir = File(getWorkDir(book.bookUrl + File.separator + "index"))
         if (force || !extractDir.exists()) {
-            extractDir.deleteRecursively()
             var localFile = File(getWorkDir(book.originName + File.separator + "index.cbz"))
             if (book.originName.indexOf("localStore") > 0) {
                 localFile = File(getWorkDir(book.originName))
@@ -2597,37 +4107,223 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             if (book.originName.indexOf("webdav") > 0) {
                 localFile = File(getWorkDir(book.originName))
             }
-            if (!localFile.unzip(extractDir.toString())) {
-                return false
-            }
+            ZipUtils.unzipFileChecked(localFile, extractDir)
         }
-        return true
+    }
+
+    fun extractCbz(book: Book, force: Boolean = false): Boolean {
+        return try {
+            extractCbzChecked(book, force)
+            true
+        } catch (e: Exception) {
+            logger.warn("extractCbz failed {}：{}", book.bookUrl, e.toString())
+            false
+        }
     }
 
     fun convertPdfToImage(book: Book, force: Boolean = false): Boolean {
         return true
     }
 
+    private fun escapeImageAlt(value: String): String {
+        return value
+            .replace("&", "&amp;")
+            .replace("'", "&#39;")
+            .replace("\"", "&quot;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+    }
+
+    private fun currentPdfImageWidth(book: Book): Float {
+        val userNameSpace = book.getUserNameSpace().ifBlank { "default" }
+        val fresh = if (book.bookUrl.isNotEmpty()) {
+            getShelfBookByURL(book.bookUrl, userNameSpace)
+        } else {
+            null
+        }
+        return normalizePdfImageWidth((fresh ?: book).getPdfImageWidth())
+    }
+
+    private fun resolvePdfLocalFile(book: Book): File {
+        var localFile = File(getWorkDir(book.originName + File.separator + "index.pdf"))
+        if (book.originName.indexOf("localStore") > 0) {
+            localFile = File(getWorkDir(book.originName))
+        }
+        if (book.originName.indexOf("webdav") > 0) {
+            localFile = File(getWorkDir(book.originName))
+        }
+        return localFile
+    }
+
+    private fun movePdfTempAtomically(tempOutput: File, output: File) {
+        try {
+            Files.move(
+                tempOutput.toPath(),
+                output.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE
+            )
+        } catch (e: AtomicMoveNotSupportedException) {
+            Files.move(
+                tempOutput.toPath(),
+                output.toPath(),
+                StandardCopyOption.REPLACE_EXISTING
+            )
+        }
+    }
+
+    private fun renderPdfPageInDocument(
+        document: PDDocument,
+        renderer: PDFRenderer,
+        index: Int,
+        force: Boolean,
+        targetWidth: Float,
+        extractDir: File,
+        pruneCache: Boolean,
+        cancelled: () -> Boolean
+    ) {
+        val page = document.getPage(index)
+        val expected = pdfTargetDimension(page, targetWidth)
+        val output = File(extractDir, "output-$index.png")
+        if (!force && output.exists() && pdfImageHasDimensions(output, expected)) {
+            output.setLastModified(System.currentTimeMillis())
+            if (pruneCache) prunePdfPageCache(extractDir, index)
+            return
+        }
+        if (cancelled()) throw CancellationException("PDF 渲染已取消")
+        cleanupPdfRenderingTemps(extractDir, index)
+        val tempOutput = File(extractDir, ".output-$index.rendering-${System.nanoTime()}.png")
+        try {
+            renderPdfPageImage(renderer, index, page, expected, "png", tempOutput)
+            if (cancelled()) throw CancellationException("PDF 渲染已取消")
+            movePdfTempAtomically(tempOutput, output)
+            output.setLastModified(System.currentTimeMillis())
+            if (pruneCache) prunePdfPageCache(extractDir, index)
+        } catch (e: Throwable) {
+            tempOutput.delete()
+            throw e
+        } finally {
+            if (tempOutput.exists()) {
+                tempOutput.delete()
+            }
+        }
+    }
+
+    private suspend fun renderPdfChapterContent(
+        book: Book,
+        chapterInfo: BookChapter,
+        force: Boolean
+    ): String {
+        val mutex = pdfBookMutex(book.getUserNameSpace(), book.bookUrl)
+        return mutex.withLock {
+            currentCoroutineContext().ensureActive()
+            val targetWidth = currentPdfImageWidth(book)
+            val start = chapterInfo.start
+            val end = chapterInfo.end
+            if (start == null || end == null || start > end) {
+                return@withLock ""
+            }
+            val extractDir = File(getWorkDir(book.bookUrl + File.separator + "index"))
+            if (!extractDir.exists() && !extractDir.mkdirs()) {
+                throw IOException("无法创建 PDF 缓存目录")
+            }
+            cleanupPdfRenderingTemps(extractDir)
+            val alt = escapeImageAlt((book.name + " " + chapterInfo.title).trim())
+            val imageWidth = targetWidth.toInt()
+            val refreshTag = if (force) "&r=${System.currentTimeMillis()}" else ""
+            val localFile = resolvePdfLocalFile(book)
+            withContext(pdfRenderPool) {
+                val renderContext = currentCoroutineContext()
+                val cancelled = { !renderContext.isActive }
+                if (cancelled()) throw CancellationException("PDF 渲染已取消")
+                PDDocument.load(localFile).use { document ->
+                    if (cancelled()) throw CancellationException("PDF 渲染已取消")
+                    val renderer = PDFRenderer(document)
+                    val content = StringBuilder()
+                    val endIndex = end.toInt()
+                    var i = start.toInt()
+                    while (i <= endIndex) {
+                        if (cancelled()) throw CancellationException("PDF 渲染已取消")
+                        renderPdfPageInDocument(
+                            document, renderer, i, force, targetWidth, extractDir,
+                            pruneCache = true, cancelled = cancelled
+                        )
+                        if (cancelled()) throw CancellationException("PDF 渲染已取消")
+                        val chapterFile = File(extractDir, "output-$i.png")
+                        if (!chapterFile.exists()) {
+                            throw IOException("章节文件不存在")
+                        }
+                        logger.info("chapterFilePath: {}", chapterFile.absolutePath)
+                        val fileUrl = "__API_ROOT__" + book.bookUrl.replace("\\", "/")
+                            .replace("storage/data/", "/book-assets/") +
+                            "/index/output-$i.png?w=$imageWidth$refreshTag"
+                        content.append("<img src='$fileUrl' alt='$alt' />")
+                        i++
+                    }
+                    content.toString()
+                }
+            }
+        }
+    }
+
     fun convertPdfPageToImage(book: Book, index: Int, force: Boolean = false) {
         val extractDir = File(getWorkDir(book.bookUrl + File.separator + "index"))
-        if (!extractDir.exists()) {
-            extractDir.mkdirs()
+        if (!extractDir.exists() && !extractDir.mkdirs()) {
+            throw IOException("无法创建 PDF 缓存目录")
         }
-        val imageFormat = "png"
-        val output = File(extractDir.toString() + File.separator + "output-" + index + '.' + imageFormat)
-        if (force || !output.exists()) {
-            output.deleteRecursively()
-            var localFile = File(getWorkDir(book.originName + File.separator + "index.pdf"))
-            if (book.originName.indexOf("localStore") > 0) {
-                localFile = File(getWorkDir(book.originName))
+        val output = File(extractDir, "output-$index.png")
+        val targetWidth = normalizePdfImageWidth(book.getPdfImageWidth())
+        synchronized(pdfRenderLock(output.canonicalPath)) {
+            PDDocument.load(resolvePdfLocalFile(book)).use { document ->
+                val renderer = PDFRenderer(document)
+                renderPdfPageInDocument(
+                    document, renderer, index, force, targetWidth, extractDir,
+                    pruneCache = false, cancelled = { false }
+                )
             }
-            if (book.originName.indexOf("webdav") > 0) {
-                localFile = File(getWorkDir(book.originName))
+        }
+    }
+
+    private fun renderPdfPageImage(
+        renderer: PDFRenderer,
+        index: Int,
+        page: PDPage,
+        expected: Dimension,
+        imageFormat: String,
+        output: File
+    ) {
+        val (displayWidth, _) = pdfDisplaySize(page)
+        val dpi = if (displayWidth.isFinite() && displayWidth > 0f) {
+            72f * (expected.width.toFloat() + 0.5f) / displayWidth
+        } else {
+            72f
+        }
+        val rendered = renderer.renderImageWithDPI(index, dpi, ImageType.RGB)
+        try {
+            val finalImage = BufferedImage(expected.width, expected.height, BufferedImage.TYPE_INT_RGB)
+            val graphics = finalImage.createGraphics()
+            try {
+                if (rendered.width == expected.width && rendered.height == expected.height) {
+                    graphics.drawImage(rendered, 0, 0, null)
+                } else {
+                    graphics.setRenderingHint(
+                        RenderingHints.KEY_INTERPOLATION,
+                        RenderingHints.VALUE_INTERPOLATION_BICUBIC
+                    )
+                    graphics.drawImage(rendered, 0, 0, expected.width, expected.height, null)
+                }
+            } finally {
+                graphics.dispose()
             }
-            val document = PDDocument.load(localFile)
-            val renderer = PDFRenderer(document)
-            val targetWidth = book.getPdfImageWidth()
-            savePdfPageToImage(document, renderer, index, targetWidth, imageFormat, output)
+            try {
+                if (!ImageIO.write(finalImage, imageFormat, output)) {
+                    throw IOException("PDF 图片编码失败")
+                }
+            } finally {
+                finalImage.flush()
+            }
+        } finally {
+            rendered.flush()
         }
     }
 
@@ -2639,21 +4335,12 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         imageFormat: String,
         output: File
     ) {
-        val dpi = 300.0f
+        if (!isAllowedPdfImageWidth(targetWidth)) {
+            throw IllegalArgumentException("pdf图片宽度错误")
+        }
         val page = document.getPage(index)
-        val pageSize = page.cropBox
-        val targetHeight = 0.0f
-        val scaleFactor = targetWidth / pageSize.width
-        val scaledHeight = pageSize.height * scaleFactor
-        val targetHeightDimension = if (targetHeight == 0.0f) scaledHeight.toInt() else targetHeight.toInt()
-        val targetDimension = Dimension(targetWidth.toInt(), targetHeightDimension)
-        val image = renderer.renderImageWithDPI(index, dpi, ImageType.RGB)
-        val scaledImage = image.getScaledInstance(targetDimension.width, targetDimension.height, 4)
-        val scaledBufferedImage = BufferedImage(targetDimension.width, targetDimension.height, 1)
-        val graphics = scaledBufferedImage.createGraphics()
-        graphics.drawImage(scaledImage, 0, 0, null)
-        graphics.dispose()
-        ImageIO.write(scaledBufferedImage, imageFormat, output)
+        val expected = pdfTargetDimension(page, targetWidth)
+        renderPdfPageImage(renderer, index, page, expected, imageFormat, output)
     }
 
     suspend fun syncBookProgressFromWebdav(progressFilePath: Any, userNameSpace: String) {
@@ -2678,7 +4365,12 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         }
     }
 
-    suspend fun saveBookProgressToWebdav(book: Book, bookChapter: BookChapter, userNameSpace: String) {
+    suspend fun saveBookProgressToWebdav(
+        book: Book,
+        bookChapter: BookChapter,
+        userNameSpace: String,
+        policy: LicensePayload = LicenseService.policy()
+    ) {
         val userHome = getUserWebdavHome(userNameSpace)
         var bookProgressDir = File(userHome + File.separator + "bookProgress")
         if (!bookProgressDir.exists()) {
@@ -2687,70 +4379,180 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                 return
             }
         }
-        val progressFile = File(bookProgressDir.toString() + File.separator + book.name + '_' + book.author + ".json")
-        progressFile.writeText(
-            jsonEncode(
-                mapOf(
-                    "name" to book.name,
-                    "author" to book.author,
-                    "durChapterIndex" to bookChapter.index,
-                    "durChapterPos" to 0,
-                    "durChapterTime" to System.currentTimeMillis(),
-                    "durChapterTitle" to bookChapter.title
-                ), true
-            )
+        val progressFile = File(
+            bookProgressDir,
+            SafePathSegment.forBook(book.name, book.author) + ".json"
         )
-    }
-
-    suspend fun syncFromWebdav(zipFilePath: String, userNameSpace: String): Boolean {
-        val descDir = getWorkDir("storage", "data", userNameSpace, "tmp")
-        val descDirFile = File(descDir)
-        return try {
-            val userHome = getUserWebdavHome(userNameSpace)
-            val zipFile = File(zipFilePath)
-            if (!zipFile.exists()) {
-                descDirFile.deleteRecursively()
-                return false
-            }
-            descDirFile.deleteRecursively()
-            ZipUtils.unzipFile(zipFile, descDirFile)
-            val syncDataFileList = arrayListOf(*backupFileNames)
-            syncDataFileList.forEach { fileName ->
-                val backupFile = File(descDir + File.separator + fileName)
-                if (backupFile.exists()) {
-                    val userDataFile = File(getWorkDir("storage", "data", userNameSpace, fileName))
-                    userDataFile.deleteRecursively()
-                    backupFile.copyRecursively(userDataFile)
-                }
-            }
-            val backupBooksDir = File(descDir + File.separator + "books")
-            if (backupBooksDir.exists()) {
-                val webdavBooksDir =
-                    File(getWorkDir("storage", "data", userNameSpace, "webdav", "books"))
-                webdavBooksDir.deleteRecursively()
-                backupBooksDir.copyRecursively(webdavBooksDir)
-            }
-            var bookProgressDir = File(userHome + File.separator + "bookProgress")
-            if (!bookProgressDir.exists()) {
-                bookProgressDir =
-                    File(userHome + File.separator + "legado" + File.separator + "bookProgress")
-            }
-            if (bookProgressDir.exists() && bookProgressDir.isDirectory) {
-                val files: Array<File> = bookProgressDir.listFiles()
-                files.forEach { file ->
-                    syncBookProgressFromWebdav(file, userNameSpace)
-                }
-            }
+        val payload = jsonEncode(
+            mapOf(
+                "name" to book.name,
+                "author" to book.author,
+                "durChapterIndex" to bookChapter.index,
+                "durChapterPos" to 0,
+                "durChapterTime" to System.currentTimeMillis(),
+                "durChapterTitle" to bookChapter.title
+            ),
             true
-        } catch (e: Exception) {
-            e.printStackTrace()
-            false
-        } finally {
-            descDirFile.deleteRecursively()
+        )
+        StorageQuotaPolicy.withUserLock(userNameSpace) {
+            if (
+                StorageQuotaPolicy.exceedsUserStorage(
+                    policy,
+                    File(getWorkDir("storage")),
+                    userNameSpace,
+                    payload.toByteArray(Charsets.UTF_8).size.toLong(),
+                    listOf(progressFile)
+                )
+            ) {
+                logger.warn("存储空间不足，跳过 WebDAV 阅读进度文件写入 {}", progressFile)
+                return@withUserLock
+            }
+            progressFile.writeText(payload)
         }
     }
 
-    suspend fun saveToWebdav(userNameSpace: String, latestZipFilePath: String? = null): Boolean {
+    suspend fun syncFromWebdav(
+        zipFilePath: String,
+        userNameSpace: String,
+        policy: LicensePayload? = null
+    ): Boolean {
+        val userDataRoot = File(getWorkDir("storage", "data", userNameSpace))
+        val descDirFile = File(
+            userDataRoot,
+            ".restore-${System.nanoTime()}"
+        )
+        val restorePolicy = policy ?: LicenseService.policy()
+        val storageRoot = File(getWorkDir("storage"))
+        var restoredProgressFiles: Array<File> = emptyArray()
+        val restored = StorageQuotaPolicy.withUserLock(userNameSpace) {
+            val beforeUserBytes = if (restorePolicy.maxStorageMb > 0) {
+                StorageQuotaPolicy.userStorageBytes(storageRoot, userNameSpace)
+            } else {
+                0L
+            }
+            try {
+                val userHome = getUserWebdavHome(userNameSpace)
+                val zipFile = File(zipFilePath)
+                if (!zipFile.exists()) {
+                    return@withUserLock false
+                }
+                descDirFile.deleteRecursively()
+                ZipUtils.unzipFileChecked(zipFile, descDirFile)
+                val backupBooksDir = File(descDirFile, "books")
+                val hasPayload = backupFileNames.any { File(descDirFile, it).isFile } ||
+                    backupBooksDir.isDirectory
+                if (!hasPayload) {
+                    return@withUserLock false
+                }
+                if (restorePolicy.maxStorageMb > 0) {
+                    val incomingBytes = backupFileNames.sumOf { fileName ->
+                        val backupFile = File(descDirFile, fileName)
+                        if (backupFile.isFile) backupFile.length() else 0L
+                    } + StorageQuotaPolicy.usedBytes(backupBooksDir)
+                    val replacedTargets = backupFileNames.map { File(userDataRoot, it) } +
+                        listOf(File(userDataRoot, "webdav${File.separator}books"))
+                    val projection = StorageQuotaPolicy.projectFromCurrent(
+                        restorePolicy,
+                        beforeUserBytes,
+                        incomingBytes,
+                        replacedTargets
+                    )
+                    if (projection.exceeded) {
+                        logger.warn(
+                            "恢复包将超过存储空间上限: namespace={} current={} incoming={} replaced={} projected={} limit={}",
+                            userNameSpace,
+                            projection.currentBytes,
+                            projection.incomingBytes,
+                            projection.replacedBytes,
+                            projection.projectedBytes,
+                            projection.limitBytes
+                        )
+                        return@withUserLock false
+                    }
+                }
+                val syncDataFileList = arrayListOf(*backupFileNames)
+                syncDataFileList.forEach { fileName ->
+                    val backupFile = File(descDirFile, fileName)
+                    if (backupFile.isFile) {
+                        val userDataFile = File(userDataRoot, fileName)
+                        val tempFile = File(
+                            userDataRoot,
+                            ".restore-$fileName-${System.nanoTime()}"
+                        )
+                        try {
+                            backupFile.copyTo(tempFile, overwrite = true)
+                            if (!replaceFileAtomically(tempFile, userDataFile)) {
+                                return@withUserLock false
+                            }
+                        } finally {
+                            if (tempFile.exists()) {
+                                tempFile.deleteRecursively()
+                            }
+                        }
+                    }
+                }
+                if (backupBooksDir.exists()) {
+                    val webdavDir = File(userDataRoot, "webdav")
+                    if (!webdavDir.exists() && !webdavDir.mkdirs() && !webdavDir.exists()) {
+                        return@withUserLock false
+                    }
+                    val webdavBooksDir = File(webdavDir, "books")
+                    val stagedDir = File(webdavDir, ".books-restore-${System.nanoTime()}")
+                    val oldDir = File(webdavDir, ".books-old-${System.nanoTime()}")
+                    try {
+                        if (!backupBooksDir.copyRecursively(stagedDir, overwrite = true)) {
+                            return@withUserLock false
+                        }
+                        if (webdavBooksDir.exists() && !webdavBooksDir.renameTo(oldDir)) {
+                            return@withUserLock false
+                        }
+                        if (!stagedDir.renameTo(webdavBooksDir)) {
+                            if (oldDir.exists()) {
+                                oldDir.renameTo(webdavBooksDir)
+                            }
+                            return@withUserLock false
+                        }
+                        oldDir.deleteRecursively()
+                    } finally {
+                        stagedDir.deleteRecursively()
+                        if (oldDir.exists()) {
+                            if (!webdavBooksDir.exists()) {
+                                oldDir.renameTo(webdavBooksDir)
+                            } else {
+                                oldDir.deleteRecursively()
+                            }
+                        }
+                    }
+                }
+                var bookProgressDir = File(userHome + File.separator + "bookProgress")
+                if (!bookProgressDir.exists()) {
+                    bookProgressDir =
+                        File(userHome + File.separator + "legado" + File.separator + "bookProgress")
+                }
+                if (bookProgressDir.exists() && bookProgressDir.isDirectory) {
+                    restoredProgressFiles = bookProgressDir.listFiles() ?: emptyArray()
+                }
+                true
+            } catch (e: Exception) {
+                logger.warn("从 WebDAV 恢复备份失败 {}：{}", zipFilePath, e.toString())
+                false
+            } finally {
+                descDirFile.deleteRecursively()
+            }
+        }
+        if (restored) {
+            restoredProgressFiles.forEach { file ->
+                syncBookProgressFromWebdav(file, userNameSpace)
+            }
+        }
+        return restored
+    }
+
+    suspend fun saveToWebdav(
+        userNameSpace: String,
+        latestZipFilePath: String? = null,
+        retention: Int = LicenseService.policy().webdavBackupRetention
+    ): Boolean {
         val userHome = getUserWebdavHome(userNameSpace)
         var legadoHome = userHome
         val _latestZipFilePath = latestZipFilePath ?: getLastBackFileFromWebdav(userNameSpace)
@@ -2760,7 +4562,23 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             legadoHome = userHome + File.separator + "legado"
         }
         val backupFile = createUserBackup(userNameSpace, legadoHome, _latestZipFilePath)
-        return backupFile != null
+        if (backupFile == null) return false
+        applyWebdavBackupRetention(File(legadoHome), retention)
+        return true
+    }
+
+    private fun applyWebdavBackupRetention(home: File, retention: Int) {
+        if (retention <= 0) return
+        val reg = Regex("^backup[0-9-]+\\.zip$", RegexOption.IGNORE_CASE)
+        val backups = home.listFiles()
+            ?.filter { it.isFile && reg.matches(it.name) }
+            ?.sortedWith(
+                compareByDescending<File> { it.lastModified() }
+                    .thenByDescending { it.name.lowercase(Locale.ROOT) }
+                    .thenByDescending { it.name }
+            )
+            ?: return
+        backups.drop(retention).forEach { runCatching { it.delete() } }
     }
 
     suspend fun createUserBackup(
@@ -2768,38 +4586,72 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         backupDir: String,
         latestZipFilePath: String? = null
     ): File? {
+        return userBackupMutex(userNameSpace).withLock {
+            createUserBackupLocked(userNameSpace, backupDir, latestZipFilePath)
+        }
+    }
+
+    private suspend fun createUserBackupLocked(
+        userNameSpace: String,
+        backupDir: String,
+        latestZipFilePath: String?
+    ): File? {
         val today = SimpleDateFormat("yyyy-MM-dd").format(System.currentTimeMillis())
-        var descDir: String
-        descDir = getWorkDir("storage", "data", userNameSpace, "backup$today")
-        val descDirFile = File(descDir)
+        val descDirFile = File(
+            getWorkDir("storage", "data", userNameSpace),
+            ".backup-staging-${System.nanoTime()}"
+        )
+        val backupRoot = File(backupDir)
+        var tempZip: File? = null
         descDirFile.deleteRecursively()
         try {
-            if (latestZipFilePath != null && !File(latestZipFilePath).unzip(descDir)) {
+            if (!backupRoot.exists() && !backupRoot.mkdirs() && !backupRoot.exists()) {
                 return null
+            }
+            if (!descDirFile.mkdirs() && !descDirFile.exists()) {
+                return null
+            }
+            if (latestZipFilePath != null) {
+                ZipUtils.unzipFileChecked(File(latestZipFilePath), descDirFile)
             }
             val syncDataFileList = arrayListOf(*backupFileNames)
             syncDataFileList.forEach { it ->
                 val userDataFile = File(getWorkDir("storage", "data", userNameSpace, it))
-                if (userDataFile.exists()) {
-                    val backupFile = File(descDir + File.separator + it)
+                if (userDataFile.isFile) {
+                    val backupFile = File(descDirFile, it)
                     backupFile.deleteRecursively()
-                    userDataFile.copyRecursively(backupFile)
+                    // 与 saveStorage 共用文件级读写锁，避免 Windows 下定时备份复制时
+                    // 并发 saveStorage 的 ATOMIC_MOVE 报“另一个程序正在使用此文件”。
+                    withStorageReadLock(userDataFile) {
+                        if (userDataFile.isFile) {
+                            userDataFile.copyTo(backupFile, overwrite = true)
+                        }
+                    }
                 }
             }
             val webdavBooksDir = File(getWorkDir("storage", "data", userNameSpace, "webdav", "books"))
-            if (webdavBooksDir.exists()) {
-                val backupBooksDir = File(descDir + File.separator + "books")
+            if (webdavBooksDir.isDirectory) {
+                val backupBooksDir = File(descDirFile, "books")
                 backupBooksDir.deleteRecursively()
-                webdavBooksDir.copyRecursively(backupBooksDir)
+                if (!webdavBooksDir.copyRecursively(backupBooksDir, overwrite = true)) {
+                    return null
+                }
             }
-            val backupFile = FileUtils.createFileWithReplace(
-                backupDir + File.separator + "backup" + today + ".zip"
-            )
-            return if (ZipUtils.zipFiles(arrayListOf(*descDirFile.listFiles()), backupFile, null)) backupFile else null as File?
+            tempZip = File.createTempFile("backup$today-", ".tmp", backupRoot)
+            val children = descDirFile.listFiles()?.toList() ?: emptyList()
+            if (!ZipUtils.zipFiles(children, tempZip, null)) {
+                return null
+            }
+            if (!tempZip.isFile || tempZip.length() <= 3L) {
+                return null
+            }
+            val target = File(backupRoot, "backup$today.zip")
+            return if (replaceFileAtomically(tempZip, target)) target else null
         } catch (e: Exception) {
-            e.printStackTrace()
+            logger.warn("创建用户备份失败 {}：{}", userNameSpace, e.toString())
         } finally {
             descDirFile.deleteRecursively()
+            tempZip?.delete()
         }
         return null
     }
@@ -2813,18 +4665,17 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         if (!legadoHome.exists()) {
             return null
         }
-        var latestZipFile: String? = null
-        val zipFileReg = Regex("^backup[0-9-]+.zip$", RegexOption.IGNORE_CASE)
-        legadoHome.listFiles().also{
-            it.sortByDescending {
-                it.lastModified()
-            }
-        }.forEach { it ->
-            if (zipFileReg.matches(it.name)) {
-                latestZipFile = it.toString()
-            }
-        }
-        return latestZipFile
+        val zipFileReg = Regex("^backup[0-9-]+\\.zip$", RegexOption.IGNORE_CASE)
+        return legadoHome.listFiles()
+            ?.asSequence()
+            ?.filter { it.isFile && zipFileReg.matches(it.name) }
+            ?.sortedWith(
+                compareByDescending<File> { it.lastModified() }
+                    .thenByDescending { it.name.lowercase(Locale.ROOT) }
+                    .thenByDescending { it.name }
+            )
+            ?.firstOrNull()
+            ?.toString()
     }
 
     suspend fun bookSourceDebugSSE(context: RoutingContext) {
@@ -2841,6 +4692,11 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                     false
                 ) + "\n\n"
             )
+            return
+        }
+        if (!policyFor(context).feature("bookSourceDebug")) {
+            response.write("event: error\n")
+            response.end("data: " + jsonEncode(returnData.setErrorMsg("当前许可证未开启书源调试"), false) + "\n\n")
             return
         }
         val bookSourceUrl = context.queryParam("bookSourceUrl").firstOrNull() ?: ""
@@ -2896,6 +4752,12 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             )
             return
         }
+        val cachePolicy = policyFor(context)
+        if (!cachePolicy.feature("serverCache")) {
+            response.write("event: error\n")
+            response.end("data: " + jsonEncode(returnData.setErrorMsg("当前许可证未开启服务端缓存"), false) + "\n\n")
+            return
+        }
         var bookUrl: String
         var refresh: Int
         var concurrentCount: Int
@@ -2944,6 +4806,9 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         val failedCount = Ref.IntRef()
         context.request().connection().closeHandler { isEnd.element = true }
         concurrentCount = if (concurrentCount > 0) concurrentCount else 24
+        if (cachePolicy.cacheBookConcurrency > 0) {
+            concurrentCount = minOf(concurrentCount, cachePolicy.cacheBookConcurrency)
+        }
         logger.info("cacheBookSSE concurrentCount: {} refresh: {}", concurrentCount, refresh)
         limitConcurrent(concurrentCount, 0, chapterList.size, handler = { it ->
             val chapterIndex = it
@@ -2959,12 +4824,35 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                         .getBookContent(bookInfo, chapterInfo, nextChapterUrl)
                     val chapterCacheFile =
                         File(localCacheDir.absolutePath + File.separator + chapterIndex + ".txt")
-                    chapterCacheFile.writeText(content)
+                    StorageQuotaPolicy.withUserLock(userNameSpace) {
+                        if (
+                            StorageQuotaPolicy.exceedsUserStorage(
+                                cachePolicy,
+                                File(getWorkDir("storage")),
+                                userNameSpace,
+                                content.toByteArray(Charsets.UTF_8).size.toLong(),
+                                listOf(chapterCacheFile)
+                            )
+                        ) {
+                            throw IllegalStateException(
+                                "存储空间超过许可证允许的 ${cachePolicy.maxStorageMb} MB"
+                            )
+                        }
+                        chapterCacheFile.writeText(content)
+                    }
                     BookHelp.saveImages(
                         this,
                         BookSource.fromJson(bookSource).getOrNull() ?: BookSource(),
                         bookInfo, chapterInfo, content
-                    )
+                    ) { target, bytes ->
+                        persistUserImageWithinQuota(
+                            cachePolicy,
+                            File(getWorkDir("storage")),
+                            userNameSpace,
+                            target,
+                            bytes
+                        )
+                    }
                     successCount.element++
                     cachedChapterContentSet.element.add(chapterIndex)
                 } catch (e: Exception) {
@@ -3033,6 +4921,10 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         if (!checkAuth(context)) {
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
         }
+        val cachePolicy = policyFor(context)
+        if (!cachePolicy.feature("serverCache")) {
+            return returnData.setErrorMsg("当前许可证未开启服务端缓存")
+        }
         val bookUrlList = context.bodyAsJson.getJsonArray("bookUrlList") ?: JsonArray()
         if (bookUrlList.size() <= 0) {
             return returnData.setErrorMsg("请输入书籍链接")
@@ -3042,12 +4934,17 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         }
         val userNameSpace = getUserNameSpace(context)
         launch(MDCContext() + Dispatchers.IO + exceptionHandler) {
-            cacheBookOnServer(bookUrlList, userNameSpace)
+            cacheBookOnServer(bookUrlList, userNameSpace, cachePolicy)
         }
         return returnData.setData("")
     }
 
-    suspend fun cacheBookOnServer(bookUrlList: JsonArray, userNameSpace: String) {
+    suspend fun cacheBookOnServer(
+        bookUrlList: JsonArray,
+        userNameSpace: String,
+        policy: LicensePayload = LicenseService.policy()
+    ) {
+        val storageRoot = File(getWorkDir("storage"))
         for (i in 0 until bookUrlList.size()) {
             val bookUrl = bookUrlList.getString(i)
             val bookInfo = getShelfBookByURL(bookUrl, userNameSpace)
@@ -3068,7 +4965,7 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             val chapterList = getLocalChapterList(bookInfo, bookSource, false, userNameSpace)
             val cachedChapterContentSet = getCachedChapterContentSet(bookInfo, userNameSpace)
             val localCacheDir = getChapterCacheDir(bookInfo, userNameSpace)
-            for (j in chapterList.indices) {
+            chapterLoop@ for (j in chapterList.indices) {
                 if (!cachedChapterContentSet.contains(j)) {
                     val chapterIndex = j
                     val chapterInfo = chapterList[chapterIndex]
@@ -3082,12 +4979,42 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                             .getBookContent(bookInfo, chapterInfo, nextChapterUrl)
                         val chapterCacheFile =
                             File(localCacheDir.absolutePath + File.separator + chapterIndex + ".txt")
-                        chapterCacheFile.writeText(content)
+                        val persisted = StorageQuotaPolicy.withUserLock(userNameSpace) {
+                            if (
+                                StorageQuotaPolicy.exceedsUserStorage(
+                                    policy,
+                                    storageRoot,
+                                    userNameSpace,
+                                    content.toByteArray(Charsets.UTF_8).size.toLong(),
+                                    listOf(chapterCacheFile)
+                                )
+                            ) {
+                                return@withUserLock false
+                            }
+                            chapterCacheFile.writeText(content)
+                            true
+                        }
+                        if (!persisted) {
+                            logger.warn(
+                                "存储空间不足，停止缓存 {}，许可证上限 {} MB",
+                                bookInfo.bookUrl,
+                                policy.maxStorageMb
+                            )
+                            break@chapterLoop
+                        }
                         BookHelp.saveImages(
                             this,
                             BookSource.fromJson(bookSource).getOrNull() ?: BookSource(),
                             bookInfo, chapterInfo, content
-                        )
+                        ) { target, bytes ->
+                            persistUserImageWithinQuota(
+                                policy,
+                                storageRoot,
+                                userNameSpace,
+                                target,
+                                bytes
+                            )
+                        }
                         cachedChapterContentSet.add(chapterIndex)
                     } catch (e: Exception) {
                         logger.info("cacheBookOnServer error: {}", e.message)
@@ -3102,6 +5029,9 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         val returnData = ReturnData()
         if (!checkAuth(context)) {
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
+        }
+        if (!policyFor(context).feature("serverCache")) {
+            return returnData.setErrorMsg("当前许可证未开启服务端缓存")
         }
         var bookUrl: String
         if (context.request().method() == HttpMethod.POST) {
@@ -3132,6 +5062,11 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             response.setStatusCode(403).end("未登录")
             return
         }
+        val policy = policyFor(context)
+        if (!policy.feature("tts")) {
+            response.setStatusCode(403).end("当前许可证未开启朗读功能")
+            return
+        }
         val text = Ref.ObjectRef<String>()
         val type = Ref.ObjectRef<String>()
         var voice: String
@@ -3158,6 +5093,24 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         }
         if (text.element.isNullOrEmpty()) {
             response.setStatusCode(404).end("参数错误")
+            return
+        }
+        val ttsType = type.element!!
+        val ttsFeature = when (ttsType) {
+            "edge" -> "ttsEdge"
+            "textToSpeechCn" -> "ttsCn"
+            else -> "ttsHttp"
+        }
+        if (!policy.feature(ttsFeature)) {
+            response.setStatusCode(403).end("当前许可证未开启该朗读引擎")
+            return
+        }
+        if (!LicenseService.tryConsumeTtsChars(
+                key = getUserNameSpace(context) + "|" + (context.request().host() ?: ""),
+                chars = text.element!!.length,
+                dailyLimit = policy.maxTtsCharsPerDay
+            )) {
+            response.setStatusCode(429).end("已达到许可证规定的每日朗读字数上限")
             return
         }
         val exceptionHandler = CoroutineExceptionHandler { _, ex ->
@@ -3256,18 +5209,14 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         }
         var speechRate = options?.get("rate")?.toDouble() ?: 1.0
         speechRate = 5 + (speechRate - 0.5) * 30
-        val stream = getSpeakStream(httpTTS, text, speechRate.toInt())
-        if (stream != null) {
-            if (options != null && "1".equals(options["base64"])) {
-                val returnData = ReturnData()
-                response.putHeader("content-type", "application/json; charset=utf-8")
-                    .end(jsonEncode(returnData.setData(Base64.getEncoder().encodeToString(stream.readBytes()))))
-            } else {
-                response.putHeader("Content-Type", httpTTS.contentType ?: "audio/mpeg")
-                    .end(Buffer.buffer(stream.readBytes()))
-            }
+        val audio = HttpTtsEngine.fetch(httpTTS, text, speechRate.toInt())
+        if (options != null && "1".equals(options["base64"])) {
+            val returnData = ReturnData()
+            response.putHeader("content-type", "application/json; charset=utf-8")
+                .end(jsonEncode(returnData.setData(Base64.getEncoder().encodeToString(audio.bytes))))
         } else {
-            response.setStatusCode(404).end()
+            response.putHeader("Content-Type", audio.contentType)
+                .end(Buffer.buffer(audio.bytes))
         }
     }
 
@@ -3276,67 +5225,12 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         speakText: String,
         speechRate: Int
     ): InputStream? {
-        val downloadErrorNo = Ref.IntRef()
-        while (true) {
-            try {
-                val analyzeUrl = AnalyzeUrl(
-                    mUrl = httpTts.url,
-                    speakText = speakText,
-                    speakSpeed = speechRate,
-                    source = httpTts,
-                    headerMapF = httpTts.getHeaderMap(true),
-                    debugLog = Debug
-                )
-                var response = analyzeUrl.getResponseAwait()
-                coroutineContext.ensureActive()
-                val checkJs = httpTts.loginCheckJs
-                if (checkJs?.isNotBlank() == true) {
-                    response = analyzeUrl.evalJS(checkJs, response) as okhttp3.Response
-                }
-                response.headers.get("Content-Type")?.let { contentType ->
-                    val ct = httpTts.contentType
-                    if (contentType == "application/json") {
-                        throw NoStackTraceException(response.body!!.string())
-                    }
-                    if (!ct.isNullOrBlank() && !Regex(ct).matches(contentType)) {
-                        throw NoStackTraceException(
-                            "TTS服务器返回错误：" + response.body!!.string()
-                        )
-                    }
-                }
-                coroutineContext.ensureActive()
-                response.body!!.byteStream().let { stream ->
-                    downloadErrorNo.element = 0
-                    return stream
-                }
-            } catch (e: Exception) {
-                when (e) {
-                    is CancellationException -> throw e
-                    is ScriptException, is WrappedException -> {
-                        logger.error("js错误\n" + e.localizedMessage, e)
-                        throw e
-                    }
-                    is SocketTimeoutException, is ConnectException -> {
-                        downloadErrorNo.element++
-                        if (downloadErrorNo.element <= 5) continue
-                        val msg = "tts超时或连接错误超过5次\n" + e.localizedMessage
-                        logger.error(msg, e)
-                        throw e
-                    }
-                    else -> {
-                        downloadErrorNo.element++
-                        val msg = "tts下载错误\n" + e.localizedMessage
-                        logger.error(msg, e)
-                        if (downloadErrorNo.element > 5) {
-                            val msg1 = "TTS服务器连续5次错误，已暂停阅读。"
-                            logger.error(msg1, e)
-                            throw e
-                        }
-                        logger.error("TTS下载音频出错，使用无声音频代替。\n朗读文本：$speakText")
-                        return null
-                    }
-                }
-            }
+        return try {
+            HttpTtsEngine.fetch(httpTts, speakText, speechRate).bytes.inputStream()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
         }
     }
 
@@ -3398,7 +5292,13 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
     fun getChapterCacheDir(bookInfo: Book, userNameSpace: String): File {
         val md5Encode = MD5Utils.md5Encode(bookInfo.bookUrl).toString()
         val localCacheDirPath =
-            getWorkDir("storage", "data", userNameSpace, bookInfo.name + '_' + bookInfo.author, md5Encode)
+            getWorkDir(
+                "storage",
+                "data",
+                userNameSpace,
+                SafePathSegment.forBook(bookInfo.name, bookInfo.author),
+                md5Encode
+            )
         val localCacheDir = File(localCacheDirPath)
         if (!localCacheDir.exists()) {
             localCacheDir.mkdirs()
@@ -3423,6 +5323,9 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         val returnData = ReturnData()
         if (!checkAuth(context)) {
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
+        }
+        if (!policyFor(context).feature("serverCache")) {
+            return returnData.setErrorMsg("当前许可证未开启服务端缓存")
         }
         val userNameSpace = getUserNameSpace(context)
         val bookList = getBookShelfBooks(false, userNameSpace)
@@ -3462,24 +5365,23 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             context.success(returnData.setErrorMsg("请输入书籍链接"))
             return
         }
+        val exportPolicy = policyFor(context)
+        val exportFeature = if (isEpub > 0) "exportEpub" else "exportTxt"
+        if (!exportPolicy.feature(exportFeature)) {
+            context.success(
+                returnData.setErrorMsg(
+                    if (isEpub > 0) "当前许可证未开启 EPUB 导出" else "当前许可证未开启 TXT 导出"
+                )
+            )
+            return
+        }
         val userNameSpace = getUserNameSpace(context)
         val bookInfo = getShelfBookByURL(bookUrl, userNameSpace)
         if (bookInfo == null) {
             context.success(returnData.setErrorMsg("请先加入书架"))
             return
         }
-        if (bookInfo.isLocalBook() && bookInfo.isLocalTxt()) {
-            val localFile = bookInfo.getLocalFile()
-            context.response()
-                .putHeader("Cache-Control", "300")
-                .putHeader(
-                    "Content-Disposition",
-                    "attachment; filename=" + java.net.URLEncoder.encode(localFile.name, "UTF-8")
-                )
-                .sendFile(localFile.toString())
-            return
-        }
-        if (bookInfo.isLocalTxt()) {
+        if (bookInfo.isLocalBook() && (!bookInfo.isLocalTxt() || isEpub <= 0)) {
             val localFile = bookInfo.getLocalFile()
             context.response()
                 .putHeader("Cache-Control", "300")
@@ -3567,7 +5469,9 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         setCover(book, epubBook, bookSource)
         val contentModel = setAssets(book, epubBook)
         setEpubContent(contentModel, book, epubBook, bookSource, userNameSpace)
-        EpubWriter().write(epubBook, FileOutputStream(bookFile))
+        java.io.FileOutputStream(bookFile).use { out ->
+            EpubWriter().write(epubBook, out)
+        }
         return bookFile
     }
 
@@ -3617,33 +5521,170 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
     }
 
     private suspend fun setCover(book: Book, epubBook: EpubBook, bookSourceString: String?) {
-        val coverUrl = book.getDisplayCover()
-        if (coverUrl == null) return
-        if (coverUrl.startsWith("/")) {
-            val coverFile = File(getWorkDir("storage", coverUrl.replace("/", File.separator).substring(1)))
-            val byteArray = coverFile.readBytes()
+        val coverUrl = book.getDisplayCover()?.trim()
+        if (coverUrl.isNullOrEmpty()) return
+        if (isLocalCoverPath(coverUrl)) {
+            val coverFile = resolveLocalExportCover(coverUrl) ?: return
+            val byteArray = try {
+                coverFile.readBytes()
+            } catch (_: Exception) {
+                return
+            }
+            if (!BookHelp.isImageBytes(byteArray)) return
             epubBook.coverImage = Resource(byteArray, "Images/cover.jpg")
-        } else if (bookSourceString != null) {
-            val ext = getFileExt(coverUrl, "jpg")
-            val md5Encode = MD5Utils.md5Encode(coverUrl).toString()
-            val cachePath = getWorkDir("storage", "cache", "$md5Encode.$ext")
-            val cacheFile = File(cachePath)
-            if (cacheFile.exists()) {
-                val byteArray = cacheFile.readBytes()
+            return
+        }
+        val md5Encode = MD5Utils.md5Encode(coverUrl).toString()
+        val cacheDir = File(getWorkDir("storage", "cache"))
+        val cachedFile = findCachedImage(
+            cacheDir,
+            md5Encode,
+            BookHelp.getImageSuffix(coverUrl),
+            getFileExt(coverUrl, "jpg")
+        )
+        if (cachedFile != null) {
+            val byteArray = try {
+                cachedFile.readBytes()
+            } catch (_: Exception) {
+                null
+            }
+            if (byteArray != null && BookHelp.isImageBytes(byteArray)) {
                 epubBook.coverImage = Resource(byteArray, "Images/cover.jpg")
                 return
             }
-            val analyzeUrl = AnalyzeUrl(
-                coverUrl,
-                source = BookSource.fromJson(bookSourceString).getOrNull()
-            )
-            try {
-                analyzeUrl.getByteArrayAwait().let {
-                    epubBook.coverImage = Resource(it, "Images/cover.jpg")
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
+        }
+        try {
+            fetchCoverBytes(coverUrl, book, bookSourceString)?.let { bytes ->
+                epubBook.coverImage = Resource(bytes, "Images/cover.jpg")
             }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    private suspend fun fetchCoverBytes(
+        coverUrl: String,
+        book: Book?,
+        bookSource: String?
+    ): ByteArray? {
+        val parsedSource = bookSource?.let { BookSource.fromJson(it).getOrNull() }
+        val dataUriBytes = DataUriUtils.decodeImage(coverUrl)
+        val remoteUrl = resolveProtocolRelativeUrl(
+            coverUrl,
+            book?.bookUrl,
+            book?.tocUrl,
+            book?.origin
+        )
+        val rawBytes = dataUriBytes ?: run {
+            if (!isHttpUrl(remoteUrl)) return null
+            if (bookSource != null) {
+                try {
+                    AnalyzeUrl(
+                        remoteUrl,
+                        source = parsedSource
+                    ).getByteArrayAwait()
+                } catch (_: Exception) {
+                    null
+                }
+            } else {
+                try {
+                    val result = awaitResult<HttpResponse<Buffer>> { handler ->
+                        webClient.getAbs(remoteUrl).timeout(3000L).send(handler)
+                    }
+                    if (result.statusCode() in 200..299) result.bodyAsBuffer()?.bytes else null
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        } ?: return null
+        val bytes = ImageDecoder.decodeCover(coverUrl, rawBytes, parsedSource, book)
+        return bytes?.takeIf { BookHelp.isImageBytes(it) }
+    }
+
+    private fun isHttpUrl(url: String): Boolean =
+        url.startsWith("http://", true) || url.startsWith("https://", true)
+
+    private fun isLocalCoverPath(url: String?): Boolean {
+        if (url.isNullOrEmpty()) return false
+        return url.startsWith("/") && !url.startsWith("//")
+    }
+
+    private fun resolveProtocolRelativeUrl(url: String, vararg bases: String?): String {
+        val trimmed = url.trim()
+        if (!trimmed.startsWith("//")) return trimmed
+        var scheme = "http"
+        for (base in bases) {
+            val text = base?.trim() ?: continue
+            if (text.startsWith("https://", true)) {
+                scheme = "https"
+                break
+            }
+            if (text.startsWith("http://", true)) {
+                scheme = "http"
+                break
+            }
+        }
+        return "$scheme:$trimmed"
+    }
+
+    private fun findCachedImage(
+        cacheDir: File,
+        cacheKey: String,
+        vararg preferredSuffixes: String?
+    ): File? {
+        val checked = HashSet<String>()
+        fun check(rawSuffix: String?): File? {
+            val suffix = rawSuffix?.trim()?.lowercase(Locale.ROOT) ?: return null
+            if (!imageSuffixRegex.matches(suffix) || !checked.add(suffix)) return null
+            val candidate = File(cacheDir, "$cacheKey.$suffix")
+            return candidate.takeIf { BookHelp.isImageFile(it) }
+        }
+        for (suffix in preferredSuffixes) {
+            check(suffix)?.let { return it }
+        }
+        for (suffix in BookHelp.knownImageSuffixes) {
+            check(suffix)?.let { return it }
+        }
+        return null
+    }
+
+    /**
+     * 与 /assets 的只读兼容规则保持一致：优先 storage/assets，
+     * 主目录不存在或文件无效时回退 storage/data/assets；同时阻止 ../ 逃出资源目录。
+     */
+    private fun resolveLocalExportCover(coverUrl: String): File? {
+        if (!isLocalCoverPath(coverUrl)) return null
+        val candidates = arrayListOf<Pair<File, String>>()
+        val storageRoot = canonicalOrAbsolute(File(getWorkDir("storage")))
+        val primaryRelative = coverUrl.substring(1).replace("/", File.separator)
+        if (primaryRelative.isNotEmpty()) {
+            candidates.add(storageRoot to primaryRelative)
+        }
+        if (coverUrl.startsWith("/assets/")) {
+            val legacyRoot = canonicalOrAbsolute(File(getWorkDir("storage", "data", "assets")))
+            val legacyRelative = coverUrl.removePrefix("/assets/").replace("/", File.separator)
+            if (legacyRelative.isNotEmpty()) {
+                candidates.add(legacyRoot to legacyRelative)
+            }
+        }
+        for ((root, relative) in candidates) {
+            val file = try {
+                File(root, relative).canonicalFile
+            } catch (_: Exception) {
+                continue
+            }
+            if (file.toPath().startsWith(root.toPath()) && BookHelp.isImageFile(file)) {
+                return file
+            }
+        }
+        return null
+    }
+
+    private fun canonicalOrAbsolute(file: File): File {
+        return try {
+            file.canonicalFile
+        } catch (_: Exception) {
+            file.absoluteFile
         }
     }
 
@@ -3694,16 +5735,20 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             var text1 = text
             val matcher = AppPattern.imgPattern.matcher(text)
             while (matcher.find()) {
-                val it = matcher.group(1) ?: continue
-                val src = NetworkUtils.getAbsoluteURL(chapter.url, it)
-                val originalHref = MD5Utils.md5Encode16(src) + '.' + BookHelp.getImageSuffix(src)
-                val href = "Images/$originalHref"
+                val rawSrc = matcher.group(1) ?: continue
+                val src = if (DataUriUtils.isDataUri(rawSrc)) {
+                    rawSrc
+                } else {
+                    NetworkUtils.getAbsoluteURL(chapter.getAbsoluteURL(), rawSrc)
+                }
                 val vFile = BookHelp.getImage(book, src)
-                if (vFile.exists()) {
+                if (BookHelp.isImageFile(vFile)) {
+                    val originalHref = vFile.name
+                    val href = "Images/$originalHref"
                     val fp = FileResourceProvider(vFile.parent)
                     val img = LazyResource(fp, href, originalHref)
                     epubBook.resources.add(img)
-                    text1 = text1.replace(it, "../$href")
+                    text1 = text1.replace(rawSrc, "../$href")
                 }
             }
             data.append(text1).append("\n")
@@ -3727,27 +5772,40 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         if (!checkAuth(context)) {
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
         }
+        val bookSearchPolicy = policyFor(context)
+        if (!bookSearchPolicy.feature("bookSearchContent")) {
+            return returnData.setErrorMsg("当前许可证未开启书内搜索")
+        }
         val bookUrl: String
         val keyword: String
         val lastIndex: Int
         val size: Int
+        val lastQueryIndexInChapter: Int
         if (context.request().method() == HttpMethod.POST) {
-            bookUrl = context.bodyAsJson.getString("url")
-                ?: context.bodyAsJson.getString("bookUrl") ?: ""
-            keyword = context.bodyAsJson.getString("keyword") ?: ""
-            lastIndex = context.bodyAsJson.getInteger("lastIndex", 0)!!
-            size = context.bodyAsJson.getInteger("size", 20)!!
+            val body = try { context.bodyAsJson } catch (_: Exception) { null }
+                ?: return returnData.setErrorMsg("参数错误")
+            bookUrl = body.getString("url")
+                ?: body.getString("bookUrl") ?: ""
+            keyword = body.getString("keyword") ?: ""
+            lastIndex = body.getInteger("lastIndex", 0) ?: 0
+            size = body.getInteger("size", 20) ?: 20
+            lastQueryIndexInChapter = body.getInteger("lastQueryIndexInChapter", -1) ?: -1
         } else {
             bookUrl = context.queryParam("url").firstOrNull() ?: ""
             keyword = context.queryParam("keyword").firstOrNull() ?: ""
             lastIndex = context.queryParam("lastIndex").firstOrNull().toIntOr(0)
             size = context.queryParam("size").firstOrNull().toIntOr(20)
+            lastQueryIndexInChapter = context.queryParam("lastQueryIndexInChapter").firstOrNull().toIntOr(-1)
         }
         if (bookUrl.isEmpty()) {
             return returnData.setErrorMsg("请输入书籍链接")
         }
         if (keyword.isEmpty()) {
             return returnData.setErrorMsg("请输入搜索关键字")
+        }
+        var effectiveSize = if (size > 0) size else 20
+        if (bookSearchPolicy.maxSearchResults > 0) {
+            effectiveSize = minOf(effectiveSize, bookSearchPolicy.maxSearchResults)
         }
         val userNameSpace = getUserNameSpace(context)
         val bookInfo = getShelfBookByURL(bookUrl, userNameSpace)
@@ -3761,43 +5819,96 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
                 return returnData.setErrorMsg("未配置书源")
             }
         }
-        val chapterList = getLocalChapterList(bookInfo, bookSource ?: "", userNameSpace = userNameSpace)
+        val chapterList = try {
+            getLocalChapterList(bookInfo, bookSource ?: "", userNameSpace = userNameSpace)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            if (!bookInfo.isLocalBook()) throw e
+            logger.warn("书内搜索读取本地目录失败 {}：{}", bookInfo.bookUrl, e.toString())
+            return returnData.setErrorMsg(localBookParseError(bookInfo, e))
+        }
         if (lastIndex >= chapterList.size) {
             return returnData.setErrorMsg("没有更多了")
         }
+        val resumeWithinChapter = lastQueryIndexInChapter >= 0 && lastIndex in chapterList.indices
+        val startChapter = if (resumeWithinChapter) lastIndex else (lastIndex + 1).coerceAtLeast(0)
+        val effectiveLastQueryIndex = if (resumeWithinChapter) lastQueryIndexInChapter else -1
         val isEnd = Ref.BooleanRef()
         val resultList: MutableList<SearchResult> = arrayListOf()
         context.request().connection().closeHandler { isEnd.element = true }
-        logger.info("searchBookContent keyword: {} lastIndex: {}", keyword, lastIndex)
-        var currentIndex = lastIndex + 1
-        while (currentIndex < chapterList.size) {
-            val chapterIndex = currentIndex
-            val chapter = chapterList[chapterIndex]
-            currentIndex++
-            val chapterResult = searchChapter(bookInfo, chapter, keyword)
-            if (chapterResult.size > 0) {
-                resultList.addAll(chapterResult)
+        logger.info(
+            "searchBookContent keyword: {} lastIndex: {} lastQueryIndexInChapter: {}",
+            keyword, lastIndex, lastQueryIndexInChapter
+        )
+        var currentIndex = startChapter
+        var pageLastQueryIndex = -1
+        var truncatedInChapter = false
+        try {
+            while (currentIndex < chapterList.size && !isEnd.element) {
+                val chapter = chapterList[currentIndex]
+                val minQueryIndex = if (currentIndex == startChapter) effectiveLastQueryIndex else -1
+                val chapterResult = searchChapter(bookInfo, chapter, keyword, minQueryIndex)
+                if (chapterResult.isEmpty()) {
+                    currentIndex++
+                    continue
+                }
+                val remaining = effectiveSize - resultList.size
+                if (remaining <= 0) break
+                if (chapterResult.size > remaining) {
+                    resultList.addAll(chapterResult.take(remaining))
+                    pageLastQueryIndex = resultList.last().queryIndexInChapter
+                    truncatedInChapter = true
+                    break
+                } else {
+                    resultList.addAll(chapterResult)
+                }
+                currentIndex++
+                if (resultList.size >= effectiveSize) break
             }
-            if (resultList.size < size && !isEnd.element && currentIndex < chapterList.size) {
-                continue
-            }
-            break
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            if (!bookInfo.isLocalBook()) throw e
+            logger.warn("书内搜索读取本地正文失败 {}：{}", bookInfo.bookUrl, e.toString())
+            return returnData.setErrorMsg(localBookParseError(bookInfo, e))
         }
+        val reachedBookEnd = !truncatedInChapter && currentIndex >= chapterList.size
+        val nextChapterIndex = when {
+            truncatedInChapter -> currentIndex
+            reachedBookEnd -> chapterList.size
+            else -> currentIndex - 1
+        }
+        val nextQueryIndex = if (truncatedInChapter) pageLastQueryIndex else -1
         return returnData.setData(
             mapOf(
                 "list" to resultList,
-                "lastIndex" to currentIndex
+                "lastIndex" to nextChapterIndex,
+                "lastQueryIndexInChapter" to nextQueryIndex,
+                "isEnd" to reachedBookEnd
             )
         )
     }
 
-    suspend fun searchChapter(book: Book, chapter: BookChapter, query: String): List<SearchResult> {
+    suspend fun searchChapter(
+        book: Book,
+        chapter: BookChapter,
+        query: String,
+        minQueryIndexExclusive: Int = -1
+    ): List<SearchResult> {
         val searchResultsWithinChapter: MutableList<SearchResult> = mutableListOf()
         val chapterContent = BookHelp.getContent(book, chapter)
         if (chapterContent != null) {
-            val positions = searchPosition(chapterContent, query)
-            logger.info("positions: {}", positions)
-            positions.forEachIndexed { index, position ->
+            val allPositions = searchPosition(chapterContent, query)
+            val positions = allPositions.withIndex()
+                .filter { it.value > minQueryIndexExclusive }
+            logger.info(
+                "positions: total={} after={} remaining={}",
+                allPositions.size, minQueryIndexExclusive, positions.size
+            )
+            positions.forEach { indexed ->
+                val index = indexed.index
+                val position = indexed.value
                 val construct = getResultAndQueryIndex(chapterContent, position, query)
                 val result = SearchResult(
                     resultCountWithinChapter = index,
@@ -3850,21 +5961,18 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         if (!checkAuth(context)) {
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
         }
+        if (!policyFor(context).feature("mongoBackup")) {
+            return returnData.setErrorMsg("当前许可证未开启 MongoDB 备份功能")
+        }
         if (!MongoManager.isInit()) {
             return returnData.setErrorMsg("请先设置 mongoUri")
         }
         if (!checkManagerAuth(context)) {
             return returnData.setData("NEED_SECURE_KEY").setErrorMsg("请输入管理密码")
         }
-        val syncDataFileList = arrayListOf(*backupFileNames)
-        val handler = { userNameSpace: String ->
-            syncDataFileList.forEach { it ->
-                getUserStorage(userNameSpace, it)?.let { content ->
-                    saveUserStorage(userNameSpace, it, content)
-                }
-            }
-        }
-        handler("default")
+        val storageRoot = File(getWorkDir("storage"))
+        val layout = MongoBackupLayout(storageRoot, backupFileNames.toList())
+        val namespaces = linkedSetOf("default")
         if (appConfig.secure) {
             var userMap: MutableMap<String, Map<String, Any>> = linkedMapOf()
             val userMapJson = asJsonObject(getStorage("data", "users"))
@@ -3874,16 +5982,18 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             userMap.forEach { it ->
                 try {
                     val ns = it.value.getOrDefault("username", "") as String? ?: ""
-                    if (ns.isNotEmpty()) {
-                        handler(ns)
+                    if (ns.isNotEmpty() && layout.isSafeNamespace(ns)) {
+                        namespaces.add(ns)
                     }
                 } catch (e: Exception) {
                     e.printStackTrace()
                 }
             }
         }
-        getStorage("users")?.let { content ->
-            saveStorage("users", value = content)
+        for ((mongoPath, content) in layout.collectSnapshot(namespaces)) {
+            if (!saveMongoFile(mongoPath, content, durable = true)) {
+                return returnData.setErrorMsg("MongoDB 备份失败: $mongoPath")
+            }
         }
         return returnData.setData("")
     }
@@ -3893,22 +6003,25 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
         if (!checkAuth(context)) {
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
         }
+        if (!policyFor(context).feature("mongoBackup")) {
+            return returnData.setErrorMsg("当前许可证未开启 MongoDB 备份功能")
+        }
         if (!MongoManager.isInit()) {
             return returnData.setErrorMsg("请先设置 mongoUri")
         }
         if (!checkManagerAuth(context)) {
             return returnData.setData("NEED_SECURE_KEY").setErrorMsg("请输入管理密码")
         }
-        val syncDataFileList = arrayListOf(*backupFileNames)
-        val handler = { userNameSpace: String ->
-            syncDataFileList.forEach { fileName ->
-                val file = File(getWorkDir("storage", "data", userNameSpace, "$fileName.json"))
-                if (file.exists()) {
-                    file.delete()
-                }
+        val storageRoot = File(getWorkDir("storage"))
+        val layout = MongoBackupLayout(storageRoot, backupFileNames.toList())
+        val namespaces = linkedSetOf("default")
+        if (readMongoFile(layout.usersMongoPath()) != null) {
+            val usersFile = layout.usersDataFile()
+            if (usersFile.exists()) {
+                usersFile.delete()
             }
+            getStorage("data", "users")
         }
-        handler("default")
         if (appConfig.secure) {
             var userMap: MutableMap<String, Map<String, Any>> = linkedMapOf()
             val userMapJson = asJsonObject(getStorage("data", "users"))
@@ -3918,19 +6031,26 @@ class BookController(coroutineContext: CoroutineContext) : BaseController(corout
             userMap.forEach {
                 try {
                     val ns = it.value.getOrDefault("username", "") as String? ?: ""
-                    if (ns.isNotEmpty()) {
-                        handler(ns)
+                    if (ns.isNotEmpty() && layout.isSafeNamespace(ns)) {
+                        namespaces.add(ns)
                     }
                 } catch (e: Exception) {
                     e.printStackTrace()
                 }
             }
         }
-        val usersFile = File(getWorkDir("storage", "users.json"))
-        if (usersFile.exists()) {
-            usersFile.delete()
+        for (userNameSpace in namespaces) {
+            if (!layout.isSafeNamespace(userNameSpace)) continue
+            for (fileName in backupFileNames) {
+                val mongoPath = layout.namespaceMongoPath(userNameSpace, fileName)
+                if (readMongoFile(mongoPath) == null) continue
+                val file = layout.namespaceDataFile(userNameSpace, fileName)
+                if (file.exists()) {
+                    file.delete()
+                }
+                getStorage("data", userNameSpace, fileName.removeSuffix(".json"))
+            }
         }
-        getStorage("users")
         return returnData.setData("")
     }
 }

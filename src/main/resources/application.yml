@@ -7,6 +7,7 @@ reader:
     secure: false
     inviteCode: ""
     secureKey: ""
+    licenseDeviceKeyPath: ""
     proxy: false
     proxyType: "HTTP"
     proxyHost: ""
@@ -21,16 +22,19 @@ reader:
     mongoUri: ""
     mongoDbName: "reader"
     shelfUpdateInteval: 30
+    shelfUpdateCron: "0 0/10 * * * ?"
     remoteWebviewApi: ""
     defaultUserEnableWebdav: true
     defaultUserEnableLocalStore: true
     defaultUserEnableBookSource: true
     defaultUserEnableRssSource: true
-    defaultUserBookSourceLimit: 100
+    defaultUserBookSourceLimit: 1000
     defaultUserBookLimit: 200
     autoBackupUserData: false
+    autoBackupCron: "0 50 23 * * ?"
     minUserPasswordLength: 8
     remoteBookSourceUpdateInterval: 720
+    remoteBookSourceUpdateCron: "0 0/10 * * * ?"
 
   server:
     port: 8080

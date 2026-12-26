@@ -17,7 +17,7 @@ object AnalyzeByRegex {
         return if (vIndex + 1 == regs.size) {
             val info = arrayListOf<String>()
             for (groupIndex in 0..resM.groupCount()) {
-                info.add(resM.group(groupIndex)!!)
+                info.add(resM.group(groupIndex) ?: "")
             }
             info
         } else {

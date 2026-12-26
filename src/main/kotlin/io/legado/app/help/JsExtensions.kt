@@ -1,5 +1,8 @@
 package io.legado.app.help
 
+import io.legado.app.adapters.MediaPlaybackRequest
+import io.legado.app.adapters.ReaderAdapterHelper
+import io.legado.app.adapters.RemoteWebviewRequest
 import io.legado.app.constant.AppConst
 import io.legado.app.constant.AppConst.dateFormat
 import io.legado.app.data.entities.BaseSource
@@ -56,7 +59,12 @@ interface JsExtensions {
 
     fun ajax(urlStr: String): String? = runBlocking {
         try {
-            val analyzeUrl = AnalyzeUrl(urlStr, source = source, debugLog = logger)
+            val analyzeUrl = AnalyzeUrl(
+                urlStr,
+                source = source,
+                debugLog = logger,
+                userNameSpaceOverride = userNameSpace
+            )
             analyzeUrl.getStrResponse(urlStr).body
         } catch (e: Exception) {
             e.printOnDebug()
@@ -68,7 +76,12 @@ interface JsExtensions {
         val asyncArray = Array(urlList.size) { index ->
             async(Dispatchers.IO) {
                 val url = urlList[index]
-                val analyzeUrl = AnalyzeUrl(url, source = source, debugLog = logger)
+                val analyzeUrl = AnalyzeUrl(
+                    url,
+                    source = source,
+                    debugLog = logger,
+                    userNameSpaceOverride = userNameSpace
+                )
                 analyzeUrl.getStrResponse(url)
             }
         }
@@ -80,8 +93,19 @@ interface JsExtensions {
     }
 
     fun connect(urlStr: String): StrResponse = runBlocking {
-        val analyzeUrl = AnalyzeUrl(urlStr, source = source, debugLog = logger)
-        analyzeUrl.getStrResponse(urlStr)
+        val analyzeUrl = AnalyzeUrl(
+            urlStr,
+            source = source,
+            debugLog = logger,
+            userNameSpaceOverride = userNameSpace
+        )
+        runCatching {
+            analyzeUrl.getStrResponseAwait(useWebView = false)
+        }.onFailure {
+            it.printOnDebug()
+        }.getOrElse {
+            StrResponse(analyzeUrl.url, it.localizedMessage)
+        }
     }
 
     fun connect(urlStr: String, header: String?): StrResponse = runBlocking {
@@ -90,10 +114,11 @@ interface JsExtensions {
             urlStr,
             source = source,
             headerMapF = headerMap,
-            debugLog = logger
+            debugLog = logger,
+            userNameSpaceOverride = userNameSpace
         )
         runCatching {
-            analyzeUrl.getStrResponseAwait()
+            analyzeUrl.getStrResponseAwait(useWebView = false)
         }.onFailure {
             it.printOnDebug()
         }.getOrElse {
@@ -102,7 +127,174 @@ interface JsExtensions {
     }
 
     fun webView(html: String?, url: String?, js: String?): String? {
-        return null
+        return webView(html, url, js, false)
+    }
+
+    /**
+     * 使用 WebView 加载页面，并按需优先命中远端渲染缓存。
+     */
+    fun webView(
+        html: String?,
+        url: String?,
+        js: String?,
+        cacheFirst: Boolean
+    ): String? {
+        return requestWebview(
+            html = html,
+            url = url,
+            js = js,
+            cacheFirst = cacheFirst
+        )
+    }
+
+    /**
+     * 使用 WebView 加载页面并截获匹配 [sourceRegex] 的资源 URL。
+     */
+    fun webViewGetSource(
+        html: String?,
+        url: String?,
+        js: String?,
+        sourceRegex: String
+    ): String? {
+        return webViewGetSource(html, url, js, sourceRegex, false, 0)
+    }
+
+    fun webViewGetSource(
+        html: String?,
+        url: String?,
+        js: String?,
+        sourceRegex: String,
+        cacheFirst: Boolean
+    ): String? {
+        return webViewGetSource(html, url, js, sourceRegex, cacheFirst, 0)
+    }
+
+    fun webViewGetSource(
+        html: String?,
+        url: String?,
+        js: String?,
+        sourceRegex: String,
+        cacheFirst: Boolean,
+        delayTime: Long
+    ): String? {
+        return requestWebview(
+            html = html,
+            url = url,
+            js = js,
+            sourceRegex = sourceRegex,
+            cacheFirst = cacheFirst,
+            delayTime = delayTime,
+            resultMode = "url"
+        )
+    }
+
+    /**
+     * 监听页面跳转，返回首个匹配 [overrideUrlRegex] 的 URL。
+     */
+    fun webViewGetOverrideUrl(
+        html: String?,
+        url: String?,
+        js: String?,
+        overrideUrlRegex: String
+    ): String? {
+        return webViewGetOverrideUrl(html, url, js, overrideUrlRegex, false, 0)
+    }
+
+    fun webViewGetOverrideUrl(
+        html: String?,
+        url: String?,
+        js: String?,
+        overrideUrlRegex: String,
+        cacheFirst: Boolean
+    ): String? {
+        return webViewGetOverrideUrl(html, url, js, overrideUrlRegex, cacheFirst, 0)
+    }
+
+    fun webViewGetOverrideUrl(
+        html: String?,
+        url: String?,
+        js: String?,
+        overrideUrlRegex: String,
+        cacheFirst: Boolean,
+        delayTime: Long
+    ): String? {
+        return requestWebview(
+            html = html,
+            url = url,
+            js = js,
+            overrideUrlRegex = overrideUrlRegex,
+            cacheFirst = cacheFirst,
+            delayTime = delayTime
+        )
+    }
+
+    private fun requestWebview(
+        html: String?,
+        url: String?,
+        js: String?,
+        sourceRegex: String? = null,
+        overrideUrlRegex: String? = null,
+        cacheFirst: Boolean = false,
+        delayTime: Long = 0,
+        resultMode: String? = null
+    ): String? {
+        return runBlocking {
+            ReaderAdapterHelper.getAdapter().getStrResponseByRemoteWebview(
+                RemoteWebviewRequest(
+                    url = url?.trim()?.takeIf { it.isNotEmpty() },
+                    html = html,
+                    encode = null,
+                    tag = source?.key,
+                    headerMap = source?.getHeaderMap(true),
+                    sourceRegex = sourceRegex,
+                    javaScript = js,
+                    proxy = null,
+                    post = false,
+                    body = null,
+                    userNameSpace = userNameSpace,
+                    debugLog = logger,
+                    cacheFirst = cacheFirst,
+                    overrideUrlRegex = overrideUrlRegex,
+                    delayTime = delayTime,
+                    resultMode = resultMode
+                )
+            )?.body
+        }
+    }
+
+    fun openVideoPlayer(url: String, title: String) {
+        openVideoPlayer(url, title, false)
+    }
+
+    fun openVideoPlayer(url: String, title: String, isFloat: Boolean) {
+        openMediaPlayer(url, title, isAudio = false, isFloat = isFloat)
+    }
+
+    fun openAudioPlayer(url: String, title: String) {
+        openAudioPlayer(url, title, false)
+    }
+
+    fun openAudioPlayer(url: String, title: String, isFloat: Boolean) {
+        openMediaPlayer(url, title, isAudio = true, isFloat = isFloat)
+    }
+
+    private fun openMediaPlayer(url: String, title: String, isAudio: Boolean, isFloat: Boolean) {
+        val request = MediaPlaybackRequest(
+            url = url,
+            title = title,
+            isAudio = isAudio,
+            isFloat = isFloat,
+            sourceKey = source?.key,
+            sourceName = source?.tag.orEmpty(),
+            userNameSpace = userNameSpace
+        )
+        val handled = ReaderAdapterHelper.getAdapter().openMediaPlayer(request)
+        if (!handled) {
+            log(
+                "open${if (isAudio) "Audio" else "Video"}Player: " +
+                    "$title ($url, isFloat=$isFloat)"
+            )
+        }
     }
 
     fun importScript(path: String): String {
@@ -295,13 +487,23 @@ interface JsExtensions {
     }
 
     fun getFile(path: String): File {
-        val cachePath = io.legado.app.adapters.ReaderAdapterHelper.getAdapter().getCacheDir()
-        val aPath = if (path.startsWith(File.separator)) {
-            cachePath + path
+        val cacheRoot = File(
+            ReaderAdapterHelper.getAdapter().getCacheDir()
+        ).canonicalFile
+        val normalizedPath = path.trimStart('/', '\\')
+        val candidate = if (normalizedPath.isEmpty()) {
+            cacheRoot
         } else {
-            cachePath + File.separator + path
+            File(normalizedPath).let { requested ->
+                if (requested.isAbsolute) requested else File(cacheRoot, normalizedPath)
+            }
+        }.canonicalFile
+        val rootPath = cacheRoot.toPath()
+        val candidatePath = candidate.toPath()
+        if (candidatePath != rootPath && !candidatePath.startsWith(rootPath)) {
+            throw IllegalArgumentException("脚本文件路径超出缓存目录：$path")
         }
-        return File(aPath)
+        return candidate
     }
 
     fun readFile(path: String): ByteArray? {
@@ -332,7 +534,12 @@ interface JsExtensions {
     }
 
     fun deleteFile(path: String) {
-        FileUtils.deleteFile(path)
+        val file = getFile(path)
+        val cacheRoot = File(
+            ReaderAdapterHelper.getAdapter().getCacheDir()
+        ).canonicalFile
+        require(file != cacheRoot) { "不允许删除缓存根目录" }
+        FileUtils.deleteFile(file.absolutePath)
     }
 
     fun unzipFile(zipPath: String): String {
@@ -356,15 +563,29 @@ interface JsExtensions {
             return ""
         }
         val unzipFolder = getFile(unzipPath)
-        val contents = StringBuilder()
-        unzipFolder.listFiles()?.forEach { f ->
-            val charsetName = EncodingDetect.getEncode(f)
-            val byArray = f.readBytes()
-            contents.append(String(byArray, Charset.forName(charsetName))).append("\n")
+        return try {
+            val files = if (unzipFolder.exists()) {
+                unzipFolder.walkTopDown()
+                    .filter { it.isFile }
+                    .sortedBy { it.relativeTo(unzipFolder).invariantSeparatorsPath }
+                    .toList()
+            } else {
+                emptyList()
+            }
+            val contents = StringBuilder()
+            files.forEachIndexed { index, file ->
+                val charsetName = EncodingDetect.getEncode(file)
+                if (index > 0) {
+                    contents.append("\n")
+                }
+                contents.append(String(file.readBytes(), Charset.forName(charsetName)))
+            }
+            contents.toString()
+        } finally {
+            if (unzipFolder.exists()) {
+                FileUtils.deleteFile(unzipFolder.absolutePath)
+            }
         }
-        contents.deleteCharAt(contents.length - 1)
-        FileUtils.deleteFile(unzipFolder.absolutePath)
-        return contents.toString()
     }
 
     fun getZipStringContent(url: String, path: String): String {
@@ -388,15 +609,16 @@ interface JsExtensions {
         } else {
             StringUtils.hexStringToByte(url)
         }
-        val bos = ByteArrayOutputStream()
-        val zis = ZipInputStream(ByteArrayInputStream(bytes))
-        var entry = zis.nextEntry
-        while (entry != null) {
-            if (entry.name == path) {
-                zis.copyTo(bos)
-                return bos.toByteArray()
+        ZipInputStream(ByteArrayInputStream(bytes)).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                if (entry.name == path) {
+                    val bos = ByteArrayOutputStream()
+                    zis.copyTo(bos)
+                    return bos.toByteArray()
+                }
+                entry = zis.nextEntry
             }
-            entry = zis.nextEntry
         }
         Debug.log("getZipContent 未发现内容")
         return null
@@ -622,7 +844,7 @@ interface JsExtensions {
     }
 
     fun androidId(): String {
-        return ""
+        return InstallationId.getOrCreate()
     }
 
     fun aesDecodeArgsBase64Str(
@@ -771,5 +993,40 @@ interface JsExtensions {
 
     fun digestBase64Str(data: String, algorithm: String): String {
         return io.legado.app.utils.Base64.encodeToString(cn.hutool.crypto.digest.DigestUtil.digester(algorithm).digest(data), 2)
+    }
+
+    /** legado-E 兼容：字符串转字节数组（默认 UTF-8）。 */
+    fun strToBytes(str: String): ByteArray {
+        return str.toByteArray(Charsets.UTF_8)
+    }
+
+    /** legado-E 兼容：字符串按指定字符集转字节数组。 */
+    fun strToBytes(str: String, charset: String): ByteArray {
+        return str.toByteArray(charset(charset))
+    }
+
+    /** legado-E 兼容：字节数组转字符串（默认 UTF-8）。 */
+    fun bytesToStr(bytes: ByteArray): String {
+        return String(bytes, Charsets.UTF_8)
+    }
+
+    /** legado-E 兼容：字节数组按指定字符集转字符串。 */
+    fun bytesToStr(bytes: ByteArray, charset: String): String {
+        return String(bytes, charset(charset))
+    }
+
+    /** legado-E 兼容：Hex 字符串解码为字节数组。 */
+    fun hexDecodeToByteArray(hex: String): ByteArray? {
+        return cn.hutool.core.util.HexUtil.decodeHex(hex)
+    }
+
+    /** legado-E 兼容：Hex 字符串解码为 UTF-8 字符串。 */
+    fun hexDecodeToString(hex: String): String? {
+        return cn.hutool.core.util.HexUtil.decodeHexStr(hex)
+    }
+
+    /** legado-E 兼容：UTF-8 字符串编码为 Hex 字符串。 */
+    fun hexEncodeToString(utf8: String): String? {
+        return cn.hutool.core.util.HexUtil.encodeHexStr(utf8)
     }
 }

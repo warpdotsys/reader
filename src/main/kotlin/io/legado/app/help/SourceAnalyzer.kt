@@ -1,10 +1,12 @@
 package io.legado.app.help
 
+import com.google.gson.JsonParser
 import com.jayway.jsonpath.JsonPath
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.rule.BookInfoRule
 import io.legado.app.data.entities.rule.ContentRule
 import io.legado.app.data.entities.rule.ExploreRule
+import io.legado.app.data.entities.rule.ReviewRule
 import io.legado.app.data.entities.rule.SearchRule
 import io.legado.app.data.entities.rule.TocRule
 import io.legado.app.exception.NoStackTraceException
@@ -24,6 +26,17 @@ object SourceAnalyzer {
 
     private val headerPattern = Pattern.compile("@Header:\\{.+?\\}", Pattern.CASE_INSENSITIVE)
     private val jsPattern = Pattern.compile("\\{\\{.+?\\}\\}", Pattern.CASE_INSENSITIVE)
+    private val modernBookSourceKeys = setOf(
+        "ruleToc",
+        "ruleSearch",
+        "ruleExplore",
+        "ruleBookInfo",
+        "ruleContent",
+        "searchUrl",
+        "exploreUrl",
+        "concurrentRate",
+        "loginUi"
+    )
 
     fun jsonToBookSources(json: String): Result<List<BookSource>> = runCatching {
         val bookSources = arrayListOf<BookSource>()
@@ -72,7 +85,7 @@ object SourceAnalyzer {
             }
             .getOrNull()
         return runCatching {
-        if (sourceAny == null || sourceAny.ruleToc == null) {
+        if (sourceAny == null || !isModernBookSource(json)) {
             source.apply {
                 val jsonItem = jsonPath.parse(json.trim())
                 bookSourceUrl = jsonItem.readString("bookSourceUrl") ?: throw NoStackTraceException("格式不对")
@@ -82,12 +95,26 @@ object SourceAnalyzer {
                 bookUrlPattern = jsonItem.readString("ruleBookUrlPattern")
                 customOrder = jsonItem.readInt("serialNumber") ?: 0
                 header = uaToHeader(jsonItem.readString("httpUserAgent"))
+                coverDecodeJs = jsonItem.readString("coverDecodeJs")
+                jsLib = jsonItem.readString("jsLib")
+                eventListener = jsonItem.readBool("eventListener") ?: false
+                customButton = jsonItem.readBool("customButton") ?: false
+                variableComment = jsonItem.readString("variableComment")
+                exploreScreen = jsonItem.readString("exploreScreen")
+                loginUi = when (val loginUi = runCatching {
+                    jsonItem.read<Any>("loginUi")
+                }.getOrNull()) {
+                    null -> null
+                    is String -> loginUi
+                    else -> GSON.toJson(loginUi)
+                }
                 searchUrl = toNewUrl(jsonItem.readString("ruleSearchUrl"))
                 exploreUrl = toNewUrls(jsonItem.readString("ruleFindUrl"))
                 bookSourceType = when (jsonItem.readString("bookSourceType")) {
                     "1", "audio", "AUDIO" -> 1
                     "2", "image", "IMAGE" -> 2
                     "3", "file", "FILE" -> 3
+                    "4", "video", "VIDEO" -> 4
                     else -> 0
                 }
                 enabled = jsonItem.readBool("enable") ?: true
@@ -127,25 +154,19 @@ object SourceAnalyzer {
                     toNewRule(jsonItem.readString("ruleChapterUrl"))
                 )
                 ruleToc = TocRule(
-                    null,
-                    toNewRule(jsonItem.readString("ruleChapterList")),
-                    toNewRule(jsonItem.readString("ruleChapterName")),
-                    toNewRule(jsonItem.readString("ruleContentUrl")),
-                    null,
-                    null,
-                    null,
-                    toNewRule(jsonItem.readString("ruleChapterUrlNext"))
+                    chapterList = toNewRule(jsonItem.readString("ruleChapterList")),
+                    chapterName = toNewRule(jsonItem.readString("ruleChapterName")),
+                    chapterUrl = toNewRule(jsonItem.readString("ruleContentUrl")),
+                    nextTocUrl = toNewRule(jsonItem.readString("ruleChapterUrlNext"))
                 )
                 var content = toNewRule(jsonItem.readString("ruleBookContent")) ?: ""
                 if (content.startsWith("$") && !content.startsWith("$.")) {
                     content = content.substring(1)
                 }
                 ruleContent = ContentRule(
-                    content,
-                    toNewRule(jsonItem.readString("ruleContentUrlNext")),
-                    null,
-                    null,
-                    toNewRule(jsonItem.readString("ruleBookContentReplace"))
+                    content = content,
+                    nextContentUrl = toNewRule(jsonItem.readString("ruleContentUrlNext")),
+                    replaceRegex = toNewRule(jsonItem.readString("ruleBookContentReplace"))
                 )
             }
         } else {
@@ -165,12 +186,23 @@ object SourceAnalyzer {
                 is String -> loginUrl
                 else -> JsonPath.parse(sourceAny.loginUrl).readString("url")
             }
+            source.loginUi = when (val loginUi = sourceAny.loginUi) {
+                null -> null
+                is String -> loginUi
+                else -> GSON.toJson(loginUi)
+            }
             source.loginCheckJs = sourceAny.loginCheckJs
+            source.coverDecodeJs = sourceAny.coverDecodeJs
+            source.jsLib = sourceAny.jsLib
+            source.eventListener = sourceAny.eventListener
+            source.customButton = sourceAny.customButton
             source.bookSourceComment = sourceAny.bookSourceComment
+            source.variableComment = sourceAny.variableComment
             source.lastUpdateTime = sourceAny.lastUpdateTime
             source.respondTime = sourceAny.respondTime
             source.weight = sourceAny.weight
             source.exploreUrl = sourceAny.exploreUrl
+            source.exploreScreen = sourceAny.exploreScreen
             source.ruleExplore = if (sourceAny.ruleExplore is String) {
                 GSON.fromJsonObject<ExploreRule>(sourceAny.ruleExplore.toString()).getOrNull()
             } else {
@@ -197,10 +229,25 @@ object SourceAnalyzer {
             } else {
                 GSON.fromJsonObject<ContentRule>(GSON.toJson(sourceAny.ruleContent)).getOrNull()
             }
+            source.ruleReview = if (sourceAny.ruleReview is String) {
+                GSON.fromJsonObject<ReviewRule>(sourceAny.ruleReview.toString()).getOrNull()
+            } else {
+                GSON.fromJsonObject<ReviewRule>(GSON.toJson(sourceAny.ruleReview)).getOrNull()
+            }
         }
             source
         }
     }
+
+    /**
+     * 不能再以 `ruleToc != null` 判断格式：只配置搜索、尚未填写目录规则的
+     * 现代书源完全合法；落入旧字段分支会把 searchUrl/ruleSearch/
+     * concurrentRate 等字段静默清空。
+     */
+    private fun isModernBookSource(json: String): Boolean = runCatching {
+        val root = JsonParser.parseString(json.trim())
+        root.isJsonObject && modernBookSourceKeys.any(root.asJsonObject::has)
+    }.getOrDefault(false)
 
     private fun toNewRule(oldRule: String?): String? {
         if (oldRule.isNullOrBlank()) {
@@ -343,16 +390,23 @@ object SourceAnalyzer {
         var loginUrl: Any? = null,
         var loginUi: Any? = null,
         var loginCheckJs: String? = null,
+        var coverDecodeJs: String? = null,
+        var jsLib: String? = null,
+        var eventListener: Boolean = false,
+        var customButton: Boolean = false,
         var bookSourceComment: String? = "",
+        var variableComment: String? = null,
         var lastUpdateTime: Long = 0L,
         var respondTime: Long = 180000L,
         var weight: Int = 0,
         var exploreUrl: String? = null,
+        var exploreScreen: String? = null,
         var ruleExplore: Any? = null,
         var searchUrl: String? = null,
         var ruleSearch: Any? = null,
         var ruleBookInfo: Any? = null,
         var ruleToc: Any? = null,
-        var ruleContent: Any? = null
+        var ruleContent: Any? = null,
+        var ruleReview: Any? = null
     )
 }

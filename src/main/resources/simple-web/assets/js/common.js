@@ -913,7 +913,7 @@ var Pagination = function() {
     this.display(this.page + 1)
   }, this.display = function(t) {
     if (!(t < 1 || t > this.pageCount)) {
-      this.onPageChange && this.onPageChange(t), console.log("display", t), this.page = t, this.list.css("display", "none");
+      this.page !== t && this.onPageChange && this.onPageChange(t), console.log("display", t), this.page = t, this.list.css("display", "none");
       for (var t = this.pageIndexList[this.page - 1], i = this.pageIndexList[this.page], s = t; s < i; s++) $(this.list[s]).css("display", "block");
       this.page === this.pageCount ? this.set("next", "nextN") : this.set("next", "nextY"), 1 === this.page ? this.set("before", "beforeN") : this.set("before", "beforeY")
     }

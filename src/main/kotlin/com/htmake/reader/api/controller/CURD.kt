@@ -31,6 +31,24 @@ interface CURD<T> {
         return itemList
     }
 
+    fun convertRequestBodyListOrNull(context: RoutingContext): Array<T>? {
+        val rawBody = context.bodyAsString ?: return null
+        if (rawBody.isBlank()) return null
+        return try {
+            convertToEntityList(rawBody)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun convertRequestBodyObjectOrNull(context: RoutingContext): JsonObject? {
+        return try {
+            context.bodyAsJson
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun onList(var1: JsonArray, userNameSpace: String): JsonArray = var1
 
     fun checker(var1: JsonObject, var2: T): Boolean
@@ -38,7 +56,13 @@ interface CURD<T> {
     fun onCheckEnd(var1: T, var2: Boolean, var3: JsonArray) {
     }
 
-    fun beforeSave(val1: T, db: DB<T>): ReturnData? = null
+    /** 登录之后的统一功能开关检查；返回非空即终止请求。 */
+    fun preCheck(context: RoutingContext): ReturnData? = null
+
+    fun beforeSave(context: RoutingContext, val1: T, db: DB<T>): ReturnData? = null
+
+    /** 仅对新增记录调用；existingCount 为已有记录数，addingCount 为本次新增数。 */
+    fun checkAddQuota(context: RoutingContext, db: DB<T>, existingCount: Int, addingCount: Int): ReturnData? = null
 
     fun beforeAdd(val1: T, db: DB<T>): ReturnData? = null
 
@@ -53,10 +77,11 @@ interface CURD<T> {
         if (!checkUserAuth(context)) {
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
         }
+        preCheck(context)?.let { return it }
         val userNameSpace = getUserNS(context)
         var list = DB.table<T>(userNameSpace, getTableName()).readAll()
         list = onList(list, userNameSpace)
-        return returnData.setData(list.list!!)
+        return returnData.setData(list.list ?: emptyList<Any>())
     }
 
     suspend fun save(context: RoutingContext): ReturnData {
@@ -64,12 +89,24 @@ interface CURD<T> {
         if (!checkUserAuth(context)) {
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
         }
-        val entity = convertToEntity(context.bodyAsJson!!)
+        preCheck(context)?.let { return it }
+        val body = convertRequestBodyObjectOrNull(context)
+            ?: return returnData.setErrorMsg("参数错误")
+        val entity = convertToEntity(body)
         val userNameSpace = getUserNS(context)
         val db = DB.table<T>(userNameSpace, getTableName())
-        val result = beforeSave(entity, db)
+        val existing = db.readAll()
+        var exists = false
+        for (i in 0 until existing.size()) {
+            val json = existing.getValue(i) as? JsonObject ?: continue
+            if (checker(json, entity)) { exists = true; break }
+        }
+        val result = beforeSave(context, entity, db)
         if (result != null) {
             return result
+        }
+        if (!exists) {
+            checkAddQuota(context, db, existing.size(), 1)?.let { return it }
         }
         db.save(entity, this::onCheckEnd) { jsonObject, value -> checker(jsonObject, value) }
         return returnData.setData("")
@@ -80,17 +117,30 @@ interface CURD<T> {
         if (!checkUserAuth(context)) {
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
         }
-        val itemList = convertToEntityList(context.bodyAsString!!)
+        preCheck(context)?.let { return it }
+        val itemList = convertRequestBodyListOrNull(context)
+            ?: return returnData.setErrorMsg("参数错误")
         if (itemList.isEmpty()) {
             return returnData.setErrorMsg("参数错误")
         }
         val userNameSpace = getUserNS(context)
         val db = DB.table<T>(userNameSpace, getTableName())
+        val existing = db.readAll()
+        var newCount = 0
         for (item in itemList) {
-            val result = beforeSave(item, db)
+            var exists = false
+            for (i in 0 until existing.size()) {
+                val json = existing.getValue(i) as? JsonObject ?: continue
+                if (checker(json, item)) { exists = true; break }
+            }
+            if (!exists) newCount++
+            val result = beforeSave(context, item, db)
             if (result != null) {
                 return result
             }
+        }
+        if (newCount > 0) {
+            checkAddQuota(context, db, existing.size(), newCount)?.let { return it }
         }
         db.saveMulti(itemList, this::onCheckEnd) { jsonObject, value -> checker(jsonObject, value) }
         return returnData.setData("")
@@ -101,7 +151,10 @@ interface CURD<T> {
         if (!checkUserAuth(context)) {
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
         }
-        val entity = convertToEntity(context.bodyAsJson!!)
+        preCheck(context)?.let { return it }
+        val body = convertRequestBodyObjectOrNull(context)
+            ?: return returnData.setErrorMsg("参数错误")
+        val entity = convertToEntity(body)
         val userNameSpace = getUserNS(context)
         val db = DB.table<T>(userNameSpace, getTableName())
         val result = beforeDelete(entity, db)
@@ -117,7 +170,9 @@ interface CURD<T> {
         if (!checkUserAuth(context)) {
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
         }
-        var itemList = convertToEntityList(context.bodyAsString!!)
+        preCheck(context)?.let { return it }
+        var itemList = convertRequestBodyListOrNull(context)
+            ?: return returnData.setErrorMsg("参数错误")
         val userNameSpace = getUserNS(context)
         val db = DB.table<T>(userNameSpace, getTableName())
         for (item in itemList) {

@@ -79,8 +79,7 @@
       <div slot="footer" class="dialog-footer">
         <!--
           只有传了 callback 才有「保存」的意义。
-          「生成授权」那个入口（ActiveLicense.vue）只传了标题和内容，是纯展示 ——
-          原来照样渲染「保存」按钮，点下去什么都不发生（saveEditor 里
+          纯展示型编辑器原来照样渲染「保存」按钮，点下去什么都不发生（saveEditor 里
           `if (this.callback)` 直接跳过）。那种按钮比没有更糟：用户会反复点。
         -->
         <el-button size="medium" @click="closeEditor">{{ callback ? "取 消" : "关 闭" }}</el-button>
@@ -132,10 +131,6 @@
 
     <BookConfig v-model="showBookConfigDialog" />
 
-    <License v-model="showLicenseDialog" />
-
-    <ActiveLicense v-model="showActiveLicenseDialog" />
-
     <RemoteBookSourceSub v-model="showRemoteBookSourceSubDialog" />
 
     <RssSourceList v-model="showRssSourceListDialog" />
@@ -179,8 +174,6 @@ import BookGroup from "./components/BookGroup.vue";
 import HttpTTS from "./components/HttpTTS.vue";
 import FileManager from "./components/FileManager.vue";
 import BookConfig from "./components/BookConfig.vue";
-import License from './components/License.vue'
-import ActiveLicense from './components/ActiveLicense.vue'
 import RemoteBookSourceSub from "./components/RemoteBookSourceSub.vue";
 import RssSourceList from "./components/RssSourceList.vue";
 import RssArticleList from "./components/RssArticleList.vue";
@@ -269,14 +262,10 @@ export default {
     RssArticle,
     SearchBookContent,
     Bookmark,
-    License,
-    ActiveLicense,
     BookmarkForm
   },
   data() {
     return {
-      showLicenseDialog: false,
-      showActiveLicenseDialog: false,
       remember: true,
       loginForm: {
         username: "",
@@ -420,8 +409,6 @@ export default {
     this.setMiniInterfaceClass();
     this.setPageTypeClass();
     this.eventBus = eventBus;
-    eventBus.$on("showLicenseDialog", () => { this.showLicenseDialog = true });
-    eventBus.$on("showActiveLicenseDialog", () => { this.showActiveLicenseDialog = true });
     eventBus.$on("showEditor", this.showEditorListener);
     eventBus.$on("showReplaceRuleForm", this.showReplaceRuleFormListener);
     eventBus.$on("showReplaceRuleDialog", () => {

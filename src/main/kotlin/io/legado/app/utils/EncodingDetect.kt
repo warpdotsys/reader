@@ -54,12 +54,16 @@ object EncodingDetect {
     private fun getFileBytes(file: File): ByteArray {
         val tempByte = ByteArray(8000)
         try {
-            FileInputStream(file).use {
-                it.read(tempByte)
+            FileInputStream(file).use { input ->
+                val length = input.read(tempByte)
+                if (length <= 0) {
+                    return ByteArray(0)
+                }
+                return tempByte.copyOf(length)
             }
         } catch (e: Exception) {
             System.err.println("Error: " + e)
         }
-        return tempByte
+        return ByteArray(0)
     }
 }

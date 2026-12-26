@@ -1,7 +1,9 @@
 package com.htmake.reader.api.controller
 
 import com.htmake.reader.api.ReturnData
-import com.htmake.reader.utils.getInstalledLicense
+import com.htmake.reader.license.DefaultUserPolicy
+import com.htmake.reader.license.LicenseService
+import com.htmake.reader.license.UserLimitDecision
 import com.htmake.reader.entity.User
 import com.htmake.reader.utils.asJsonObject
 import com.htmake.reader.utils.deleteRecursively
@@ -33,14 +35,8 @@ private val logger: KLogger = KotlinLogging.logger { }
 
 class UserController(coroutineContext: CoroutineContext) : BaseController(coroutineContext) {
 
-    val userMaxCount: Int = 15
-
     private fun getUserLimit(context: RoutingContext): Int {
-        val license = getInstalledLicense()
-        if (license.validHost(context.request().host())) {
-            return Math.min(Math.max(appConfig.userLimit, 1), license.userMaxLimit)
-        }
-        return Math.min(Math.max(appConfig.userLimit, 1), userMaxCount)
+        return LicenseService.userLimit(LicenseService.policy(context.request().host()))
     }
 
     suspend fun login(context: RoutingContext): ReturnData {
@@ -64,11 +60,16 @@ class UserController(coroutineContext: CoroutineContext) : BaseController(corout
             if (isLogin) {
                 return returnData.setErrorMsg("用户不存在")
             }
+            val policy = LicenseService.policy(context.request().host())
+            if (!policy.feature("allowSelfRegistration")) {
+                return returnData.setErrorMsg("当前许可证未开启自助注册")
+            }
             if (username.length < 5) {
                 return returnData.setErrorMsg("用户名不能低于5位")
             }
-            if (password.length < appConfig.minUserPasswordLength) {
-                return returnData.setErrorMsg("密码不能低于" + appConfig.minUserPasswordLength + '位')
+            val minPasswordLength = LicenseService.effectiveMinPasswordLength(policy, appConfig)
+            if (password.length < minPasswordLength) {
+                return returnData.setErrorMsg("密码不能低于${minPasswordLength}位")
             }
             if (username.equals("default")) {
                 return returnData.setErrorMsg("用户名不能为非法字符")
@@ -77,7 +78,11 @@ class UserController(coroutineContext: CoroutineContext) : BaseController(corout
             if (!usernameReg.matches(username)) {
                 return returnData.setErrorMsg("用户名只能由字母和数字组成")
             }
-            if (appConfig.inviteCode.isNotEmpty()) {
+            val inviteRequired = policy.feature("inviteRequired") || appConfig.inviteCode.isNotEmpty()
+            if (inviteRequired) {
+                if (appConfig.inviteCode.isEmpty()) {
+                    return returnData.setErrorMsg("当前策略要求邀请码，但管理员尚未配置邀请码")
+                }
                 val code = context.bodyAsJson.getString("code") ?: ""
                 if (code.isNullOrEmpty()) {
                     return returnData.setErrorMsg("请输入邀请码")
@@ -93,12 +98,18 @@ class UserController(coroutineContext: CoroutineContext) : BaseController(corout
             val salt = getRandomString(8)
             val passwordEncrypted = genEncryptedPassword(password, salt)
             val newUser = User(username, passwordEncrypted, salt)
-            newUser.enable_webdav = appConfig.defaultUserEnableWebdav
-            newUser.enable_local_store = appConfig.defaultUserEnableLocalStore
-            newUser.enable_book_source = appConfig.defaultUserEnableBookSource
-            newUser.enable_rss_source = appConfig.defaultUserEnableRssSource
-            newUser.book_source_limit = appConfig.defaultUserBookSourceLimit
-            newUser.book_limit = appConfig.defaultUserBookLimit
+            newUser.enable_webdav = policy.defaultUserEnableWebdav && policy.feature("webdav")
+            newUser.enable_local_store = policy.defaultUserEnableLocalStore && policy.feature("localStore")
+            newUser.enable_book_source = policy.defaultUserEnableBookSource && policy.feature("bookSource")
+            newUser.enable_rss_source = policy.defaultUserEnableRssSource && policy.feature("rssSource")
+            newUser.book_source_limit = LicenseService.effectiveLimit(
+                policy.defaultUserBookSourceLimit,
+                policy.userBookSourceLimit
+            )
+            newUser.book_limit = LicenseService.effectiveLimit(
+                policy.defaultUserBookLimit,
+                policy.userBookLimit
+            )
             val loginData = saveUserSession(context, newUser)
             return returnData.setData(loginData)
         }
@@ -164,6 +175,9 @@ class UserController(coroutineContext: CoroutineContext) : BaseController(corout
 
     suspend fun getUserList(context: RoutingContext): ReturnData {
         val returnData = ReturnData()
+        if (!LicenseService.policy(context.request().host()).feature("userManagement")) {
+            return returnData.setErrorMsg("当前许可证未开启用户管理")
+        }
         if (!checkAuth(context)) {
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
         }
@@ -188,6 +202,9 @@ class UserController(coroutineContext: CoroutineContext) : BaseController(corout
 
     suspend fun addUser(context: RoutingContext): ReturnData {
         val returnData = ReturnData()
+        if (!LicenseService.policy(context.request().host()).feature("userManagement")) {
+            return returnData.setErrorMsg("当前许可证未开启用户管理")
+        }
         if (!checkAuth(context)) {
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
         }
@@ -205,8 +222,10 @@ class UserController(coroutineContext: CoroutineContext) : BaseController(corout
         if (username.length < 5) {
             return returnData.setErrorMsg("用户名不能低于5位")
         }
-        if (password.length < 8) {
-            return returnData.setErrorMsg("密码不能低于8位")
+        val policy = LicenseService.policy(context.request().host())
+        val minPasswordLength = LicenseService.effectiveMinPasswordLength(policy, appConfig)
+        if (password.length < minPasswordLength) {
+            return returnData.setErrorMsg("密码不能低于${minPasswordLength}位")
         }
         if (username.equals("default")) {
             return returnData.setErrorMsg("用户名不能为非法字符")
@@ -239,13 +258,29 @@ class UserController(coroutineContext: CoroutineContext) : BaseController(corout
         val bookLimit = context.bodyAsJson.getInteger("bookLimit")
         val salt = getRandomString(8)
         val passwordEncrypted = genEncryptedPassword(password, salt)
+        val sourceLimitDecision = DefaultUserPolicy.resolveLimit(
+            bookSourceLimit,
+            policy.defaultUserBookSourceLimit,
+            policy.userBookSourceLimit
+        )
+        if (sourceLimitDecision is UserLimitDecision.Rejected) {
+            return returnData.setErrorMsg("书源上限不能超过许可证允许的 ${policy.userBookSourceLimit}")
+        }
+        val bookLimitDecision = DefaultUserPolicy.resolveLimit(
+            bookLimit,
+            policy.defaultUserBookLimit,
+            policy.userBookLimit
+        )
+        if (bookLimitDecision is UserLimitDecision.Rejected) {
+            return returnData.setErrorMsg("书籍上限不能超过许可证允许的 ${policy.userBookLimit}")
+        }
         val newUser = User(username, passwordEncrypted, salt)
-        newUser.enable_webdav = enableWebdav ?: appConfig.defaultUserEnableWebdav
-        newUser.enable_local_store = enableLocalStore ?: appConfig.defaultUserEnableLocalStore
-        newUser.enable_book_source = enableBookSource ?: appConfig.defaultUserEnableBookSource
-        newUser.enable_rss_source = enableRssSource ?: appConfig.defaultUserEnableRssSource
-        newUser.book_source_limit = bookSourceLimit ?: appConfig.defaultUserBookSourceLimit
-        newUser.book_limit = bookLimit ?: appConfig.defaultUserBookLimit
+        newUser.enable_webdav = (enableWebdav ?: policy.defaultUserEnableWebdav) && policy.feature("webdav")
+        newUser.enable_local_store = (enableLocalStore ?: policy.defaultUserEnableLocalStore) && policy.feature("localStore")
+        newUser.enable_book_source = (enableBookSource ?: policy.defaultUserEnableBookSource) && policy.feature("bookSource")
+        newUser.enable_rss_source = (enableRssSource ?: policy.defaultUserEnableRssSource) && policy.feature("rssSource")
+        newUser.book_source_limit = (sourceLimitDecision as UserLimitDecision.Allowed).limit
+        newUser.book_limit = (bookLimitDecision as UserLimitDecision.Allowed).limit
         userMap.put(newUser.username, newUser.toMap())
         saveStorage("data", "users", value = Json.encode(userMap))
         var userList: ArrayList<Map<String, Any>>? = null
@@ -258,6 +293,9 @@ class UserController(coroutineContext: CoroutineContext) : BaseController(corout
 
     suspend fun resetPassword(context: RoutingContext): ReturnData {
         val returnData = ReturnData()
+        if (!LicenseService.policy(context.request().host()).feature("userManagement")) {
+            return returnData.setErrorMsg("当前许可证未开启用户管理")
+        }
         if (!checkAuth(context)) {
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
         }
@@ -272,8 +310,10 @@ class UserController(coroutineContext: CoroutineContext) : BaseController(corout
         if (password.isNullOrEmpty()) {
             return returnData.setErrorMsg("请输入密码")
         }
-        if (password.length < appConfig.minUserPasswordLength) {
-            return returnData.setErrorMsg("密码不能低于" + appConfig.minUserPasswordLength + '位')
+        val policy = LicenseService.policy(context.request().host())
+        val minPasswordLength = LicenseService.effectiveMinPasswordLength(policy, appConfig)
+        if (password.length < minPasswordLength) {
+            return returnData.setErrorMsg("密码不能低于${minPasswordLength}位")
         }
         if (username.equals("default")) {
             return returnData.setErrorMsg("用户不存在")
@@ -294,6 +334,8 @@ class UserController(coroutineContext: CoroutineContext) : BaseController(corout
         val passwordEncrypted = genEncryptedPassword(password, salt)
         existedUser.put("salt", salt)
         existedUser.put("password", passwordEncrypted)
+        existedUser.put("token", "")
+        existedUser.put("token_map", linkedMapOf<String, Long>())
         userMap.put(username, existedUser)
         saveStorage("data", "users", value = Json.encode(userMap as MutableMap<String, Map<String, Any>>))
         return returnData.setData("")
@@ -301,6 +343,9 @@ class UserController(coroutineContext: CoroutineContext) : BaseController(corout
 
     suspend fun deleteUsers(context: RoutingContext): ReturnData {
         val returnData = ReturnData()
+        if (!LicenseService.policy(context.request().host()).feature("userManagement")) {
+            return returnData.setErrorMsg("当前许可证未开启用户管理")
+        }
         if (!checkAuth(context)) {
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
         }
@@ -310,10 +355,15 @@ class UserController(coroutineContext: CoroutineContext) : BaseController(corout
         if (!checkManagerAuth(context)) {
             return returnData.setData("NEED_SECURE_KEY").setErrorMsg("请输入管理密码")
         }
+        val userJsonArray = context.bodyAsJsonArray
+        val requestedUsernames = (0 until userJsonArray.size()).mapNotNull { userJsonArray.getString(it) }
+        val currentUsername = context.session().get<String>("username") ?: ""
+        UserSessionSafetyPolicy.deletionError(requestedUsernames, currentUsername)?.let {
+            return returnData.setErrorMsg(it)
+        }
         var userMap: MutableMap<String, MutableMap<String, Any>> = linkedMapOf()
         val userMapJson = asJsonObject(getStorage("data", "users"))
         if (userMapJson != null) {
-            val userJsonArray = context.bodyAsJsonArray
             for (i in 0 until userJsonArray.size()) {
                 val username = userJsonArray.getString(i)
                 if (username != null && userMapJson.containsKey(username)) {
@@ -338,6 +388,9 @@ class UserController(coroutineContext: CoroutineContext) : BaseController(corout
 
     suspend fun clearInactiveUsers(context: RoutingContext): ReturnData {
         val returnData = ReturnData()
+        if (!LicenseService.policy(context.request().host()).feature("userManagement")) {
+            return returnData.setErrorMsg("当前许可证未开启用户管理")
+        }
         if (!checkAuth(context)) {
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
         }
@@ -348,14 +401,23 @@ class UserController(coroutineContext: CoroutineContext) : BaseController(corout
             return returnData.setData("NEED_SECURE_KEY").setErrorMsg("请输入管理密码")
         }
         val inactiveDay = context.bodyAsJson.getInteger("inactiveDay", 0)
-        clearInactiveUsers(inactiveDay)
+        InactiveUserCleanupPolicy.validationError(inactiveDay)?.let {
+            return returnData.setErrorMsg(it)
+        }
+        clearInactiveUsers(inactiveDay, context.session().get<String>("username") ?: "")
         return getUserList(context)
     }
 
-    suspend fun clearInactiveUsers(day: Int) {
-        val expireTime = System.currentTimeMillis() - day * 86400L * 1000L
+    suspend fun clearInactiveUsers(day: Int, currentUsername: String = "") {
+        InactiveUserCleanupPolicy.validationError(day)?.let {
+            logger.warn("忽略非法不活跃用户清理天数：{}", day)
+            return
+        }
+        val expireTime = InactiveUserCleanupPolicy.cutoffMillis(System.currentTimeMillis(), day)
         forEachUser { user ->
-            if (user.last_login_at < expireTime) {
+            if (UserSessionSafetyPolicy.isDeletionProtected(user.username, currentUsername)) {
+                false
+            } else if (user.last_login_at < expireTime) {
                 logger.info("delete user: {}", user)
                 val userHome = File(getWorkDir("storage", "data", user.username))
                 logger.info("delete userHome: {}", userHome)
@@ -371,6 +433,9 @@ class UserController(coroutineContext: CoroutineContext) : BaseController(corout
 
     suspend fun updateUser(context: RoutingContext): ReturnData {
         val returnData = ReturnData()
+        if (!LicenseService.policy(context.request().host()).feature("userManagement")) {
+            return returnData.setErrorMsg("当前许可证未开启用户管理")
+        }
         if (!checkAuth(context)) {
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
         }
@@ -398,23 +463,30 @@ class UserController(coroutineContext: CoroutineContext) : BaseController(corout
             if (existedUser == null) {
                 return returnData.setErrorMsg("用户不存在")
             }
+            val policy = LicenseService.policy(context.request().host())
             if (enableWebdav != null) {
-                existedUser.put("enable_webdav", enableWebdav)
+                existedUser.put("enable_webdav", enableWebdav && policy.feature("webdav"))
             }
             if (enableLocalStore != null) {
-                existedUser.put("enable_local_store", enableLocalStore)
+                existedUser.put("enable_local_store", enableLocalStore && policy.feature("localStore"))
             }
             if (enableBookSource != null) {
-                existedUser.put("enable_book_source", enableBookSource)
+                existedUser.put("enable_book_source", enableBookSource && policy.feature("bookSource"))
             }
             if (enableRssSource != null) {
-                existedUser.put("enable_rss_source", enableRssSource)
+                existedUser.put("enable_rss_source", enableRssSource && policy.feature("rssSource"))
             }
             if (bookSourceLimit != null) {
-                existedUser.put("book_source_limit", bookSourceLimit)
+                if (policy.userBookSourceLimit > 0 && bookSourceLimit > policy.userBookSourceLimit) {
+                    return returnData.setErrorMsg("书源上限不能超过许可证允许的 ${policy.userBookSourceLimit}")
+                }
+                existedUser.put("book_source_limit", LicenseService.effectiveLimit(bookSourceLimit, policy.userBookSourceLimit))
             }
             if (bookLimit != null) {
-                existedUser.put("book_limit", bookLimit)
+                if (policy.userBookLimit > 0 && bookLimit > policy.userBookLimit) {
+                    return returnData.setErrorMsg("书籍上限不能超过许可证允许的 ${policy.userBookLimit}")
+                }
+                existedUser.put("book_limit", LicenseService.effectiveLimit(bookLimit, policy.userBookLimit))
             }
             userMap.put(username, existedUser)
             saveStorage("data", "users", value = Json.encode(userMap))
@@ -495,44 +567,72 @@ class UserController(coroutineContext: CoroutineContext) : BaseController(corout
         if (!checkAuth(context)) {
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
         }
+        val policy = LicenseService.policy(context.request().host())
+        if (!policy.feature("fileManager")) {
+            return returnData.setErrorMsg("当前许可证未开启文件管理")
+        }
         if (context.fileUploads() == null || context.fileUploads().isEmpty()) {
             return returnData.setErrorMsg("请上传文件")
         }
-        var userNameSpace: String? = null
-        userNameSpace = getUserNameSpace(context)
-        var fileList: JsonArray? = null
-        fileList = JsonArray()
-        var type: String? = null
-        type = context.request().getParam("type")
-        if (type.isNullOrEmpty()) {
-            type = "images"
+        val totalBytes = context.fileUploads().sumOf { File(it.uploadedFileName()).length() }
+        if (LicenseService.uploadLimitExceeded(policy, totalBytes)) {
+            return returnData.setErrorMsg("上传文件超过许可证允许的 ${policy.maxUploadSizeMb} MB")
         }
-        context.fileUploads().forEach {
-            val file = File(it.uploadedFileName())
-            logger.info("uploadFile: {} {} {}", it.uploadedFileName(), it.fileName(), file)
-            if (file.exists()) {
-                val fileName = it.fileName()
-                val newFile = File(getWorkDir("storage", "assets", userNameSpace, type, fileName))
-                if (!newFile.parentFile.exists()) {
-                    newFile.parentFile.mkdirs()
+        val userNameSpace = getUserNameSpace(context)
+        val assetsRoot = File(getWorkDir("storage", "assets", userNameSpace))
+        val rawType = context.request().getParam("type")
+        val targets = context.fileUploads().mapNotNull { upload ->
+            val uploadedFile = File(upload.uploadedFileName())
+            if (!uploadedFile.exists()) return@mapNotNull null
+            val target = UploadPathPolicy.resolve(assetsRoot, rawType, upload.fileName())
+                ?: return returnData.setErrorMsg("文件路径不合法")
+            Triple(uploadedFile, upload.fileName(), target)
+        }
+        return StorageQuotaPolicy.withUserLock(userNameSpace) {
+            if (
+                StorageQuotaPolicy.exceedsUserStorage(
+                    policy,
+                    File(getWorkDir("storage")),
+                    userNameSpace,
+                    totalBytes,
+                    targets.map { it.third.file }
+                )
+            ) {
+                return@withUserLock returnData.setErrorMsg(
+                    "存储空间超过许可证允许的 ${policy.maxStorageMb} MB"
+                )
+            }
+            val fileList = JsonArray()
+            targets.forEach { (uploadedFile, originalFileName, target) ->
+                logger.info("uploadFile: {} {} {}", uploadedFile, originalFileName, target.file)
+                val newFile = target.file
+                if (!newFile.parentFile.exists() &&
+                    !newFile.parentFile.mkdirs() &&
+                    !newFile.parentFile.exists()
+                ) {
+                    uploadedFile.deleteRecursively()
+                    return@withUserLock returnData.setErrorMsg("创建目录失败")
                 }
                 if (newFile.exists()) {
                     newFile.delete()
                 }
                 logger.info("moveTo: {}", newFile)
-                if (file.copyRecursively(newFile)) {
-                    fileList.add("/assets/" + userNameSpace + '/' + type + '/' + fileName)
+                if (uploadedFile.copyRecursively(newFile)) {
+                    fileList.add("/assets/$userNameSpace/${target.category}/${target.fileName}")
                 }
-                file.deleteRecursively()
+                uploadedFile.deleteRecursively()
             }
+            returnData.setData(fileList.getList())
         }
-        return returnData.setData(fileList.getList())
     }
 
     suspend fun deleteFile(context: RoutingContext): ReturnData {
         val returnData = ReturnData()
         if (!checkAuth(context)) {
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
+        }
+        if (!LicenseService.policy(context.request().host()).feature("fileManager")) {
+            return returnData.setErrorMsg("当前许可证未开启文件管理")
         }
         var url: String? = null
         if (context.request().method() == HttpMethod.POST) {
@@ -565,6 +665,10 @@ class UserController(coroutineContext: CoroutineContext) : BaseController(corout
         val returnData = ReturnData()
         if (!checkAuth(context)) {
             context.success(returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用"))
+            return
+        }
+        if (!LicenseService.policy(context.request().host()).feature("localBackup")) {
+            context.success(returnData.setErrorMsg("当前许可证未开启本地备份下载"))
             return
         }
         val bookController = BookController(coroutineContext)

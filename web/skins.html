@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Reader · 界面风格候选</title>
+<style>
+  :root {
+    --bg: #f5f4f0; --surface: #ffffff; --ink: #171614; --ink2: #4b4842;
+    --muted: #858078; --line: #e4e1d8; --red: #c94a3d;
+    --font: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 14px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  a { color: inherit; }
+  .head { border-bottom: 1px solid var(--line); background: #fbfaf7; }
+  .wrap { width: min(1280px, calc(100% - 64px)); margin: 0 auto; }
+  .head .wrap { padding: 42px 0 32px; display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; flex-wrap: wrap; }
+  .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .16em; color: var(--red); margin: 0 0 12px; }
+  h1 { margin: 0 0 12px; font-size: clamp(28px, 3.2vw, 42px); line-height: 1.16; letter-spacing: -.035em; font-weight: 780; max-width: 760px; }
+  .lead { margin: 0; color: var(--ink2); font-size: 14px; max-width: 680px; }
+  .head-meta { display: flex; gap: 22px; padding-bottom: 4px; }
+  .hm-k { font-size: 24px; font-weight: 760; letter-spacing: -.03em; line-height: 1.1; }
+  .hm-l { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  main { padding: 30px 0 64px; }
+  .notice { display: flex; gap: 10px; align-items: flex-start; padding: 12px 16px; background: #fbf3ef; border: 1px solid #efd7cd; border-radius: 10px; font-size: 12.5px; color: #7a4337; margin-bottom: 26px; }
+  .notice b { font-weight: 700; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
+  .card.current { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
+  .shot { display: block; background: #e9e7e1; line-height: 0; overflow: hidden; }
+  .shot img { width: 100%; height: 100%; display: block; aspect-ratio: 1360 / 900; object-fit: cover; object-position: top left; transition: transform .35s ease; }
+  .shot:hover img { transform: scale(1.014); }
+  .info { padding: 22px 24px 22px; display: flex; flex-direction: column; gap: 0; min-width: 0; }
+  .card-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .idx { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+  .badge { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; background: #f1efe9; color: var(--ink2); font-size: 11px; font-weight: 650; white-space: nowrap; }
+  .badge.now { background: var(--ink); color: #fff; }
+  h2 { margin: 8px 0 2px; font-size: 23px; line-height: 1.25; letter-spacing: -.02em; font-weight: 770; }
+  .sub { margin: 0 0 10px; font-size: 12.5px; color: var(--red); font-weight: 600; }
+  .desc { margin: 0 0 14px; color: var(--ink2); font-size: 13px; line-height: 1.7; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 18px; padding: 0; list-style: none; }
+  .tags li { font-size: 11px; color: var(--ink2); background: #f4f2ed; border: 1px solid #e9e5dc; border-radius: 4px; padding: 1px 7px; }
+  .thumbs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 18px; }
+  .thumbs a { display: block; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: #eee; line-height: 0; }
+  .thumbs img { width: 100%; aspect-ratio: 1360 / 900; object-fit: cover; object-position: top left; display: block; }
+  .thumbs span { display: block; font-size: 10px; color: var(--muted); padding: 4px 1px 0; line-height: 1.4; }
+  .actions { margin-top: auto; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 16px; border-radius: 8px; font-size: 12.5px; font-weight: 650; text-decoration: none; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+  .btn:hover { background: #f5f3ee; }
+  .btn.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .btn.primary:hover { background: #2c2a26; }
+  .foot { margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+  .foot code { font-family: ui-monospace, Consolas, monospace; font-size: 11px; background: #edeae3; padding: 1px 5px; border-radius: 4px; color: var(--ink2); }
+  @media (max-width: 980px) {
+    .grid { grid-template-columns: 1fr; }
+    .card.current { grid-column: auto; display: flex; }
+    .wrap { width: calc(100% - 36px); }
+  }
+  @media (max-width: 560px) {
+    .head .wrap { padding: 28px 0 22px; }
+    .info { padding: 18px 16px; }
+    .thumbs { grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .shot img { transition: none; } }
+</style>
+</head>
+<body>
+<header class="head">
+  <div class="wrap">
+    <div>
+      <p class="eyebrow">READER · UI DIRECTIONS</p>
+      <h1>六种界面风格，挑一个你愿意天天打开的</h1>
+      <p class="lead">同一套书架、搜索、书源、设置、阅读器与全部功能，只换视觉语言。点「打开这套风格」会进入真实数据的实时预览，你可以在里面翻书、搜索、切夜间、开弹窗，确认手感。</p>
+    </div>
+    <div class="head-meta">
+      <div><div class="hm-k">6</div><div class="hm-l">套完整皮肤</div></div>
+      <div><div class="hm-k">169</div><div class="hm-l">本真实书架</div></div>
+      <div><div class="hm-k">0</div><div class="hm-l">功能改动</div></div>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <div class="notice">
+    <span>ℹ</span>
+    <span><b>怎么挑：</b>先看每套的封面墙大图，再点三张小图看列表 / 搜索 / 阅读器。预览链接会带上 <code>?skin=……</code> 并保留到刷新；想换一套直接回到本页再点即可。选定后我把那套设为默认并重新打包 jar。</span>
+  </div>
+  <div class="grid">
+
+    <article class="card current">
+      <a class="shot" href="/preview/skin-ink-grid.png" target="_blank" rel="noopener" title="点击看大图">
+        <img src="/preview/skin-ink-grid.png" alt="Ink 墨白 风格书架网格视图截图" />
+      </a>
+      <div class="info">
+        <div class="card-top"><span class="idx">01 / 06</span><span class="badge">可选 · 墨白</span></div>
+        <h2>Ink 墨白</h2>
+        <p class="sub">中性纸白 · 利落克制 · 目前线上版本</p>
+        <p class="desc">近白纸面、墨黑正文、朱砂只做小点缀；Instrument Sans 配系统中文，顶部 60px 横栏与 1120px 正文列严格对齐。布面书衣以完整书名排版和 6 色布面呈现，最适合长时间管理 169 本书与密集弹窗。</p>
+        <ul class="tags"><li>纸白 / 墨黑</li><li>朱砂点缀</li><li>横栏导航</li><li>布面书衣</li><li>已完成第三层打磨</li></ul>
+        <div class="thumbs">
+          <a href="/preview/skin-ink-list.png" target="_blank" rel="noopener"><img src="/preview/skin-ink-list.png" alt="Ink 列表视图" loading="lazy" /><span>列表视图</span></a>
+          <a href="/preview/skin-ink-search.png" target="_blank" rel="noopener"><img src="/preview/skin-ink-search.png" alt="Ink 搜索页" loading="lazy" /><span>搜索 / 最近阅读</span></a>
+          <a href="/preview/skin-ink-reader.png" target="_blank" rel="noopener"><img src="/preview/skin-ink-reader.png" alt="Ink 阅读器" loading="lazy" /><span>阅读器</span></a>
+        </div>
+        <div class="actions">
+          <a class="btn primary" href="/?skin=ink#/" target="_blank" rel="noopener">打开这套风格</a>
+          <a class="btn" href="/?skin=ink#/search" target="_blank" rel="noopener">直接看搜索页</a>
+        </div>
+      </div>
+    </article>
+
+    <article class="card">
+      <a class="shot" href="/preview/skin-zen-grid.png" target="_blank" rel="noopener" title="点击看大图">
+        <img src="/preview/skin-zen-grid.png" alt="Zen 宣纸 · 墨韵 风格书架截图" loading="lazy" />
+      </a>
+      <div class="info">
+        <div class="card-top"><span class="idx">02 / 06</span><span class="badge">书卷气</span></div>
+        <h2>Zen 宣纸 · 墨韵</h2>
+        <p class="sub">米纸底 · 宋体竖排书衣 · 朱砂方印</p>
+        <p class="desc">米色宣纸、墨色正文与宋体标题，书名竖排在书衣右侧，右下角压一方朱砂印；全站收成直角细框与无阴影。像从旧书架上取下一册线装书，适合偏爱东方纸本气息的时候。</p>
+        <ul class="tags"><li>宋体竖排书衣</li><li>朱砂方印</li><li>米纸 / 墨色</li><li>直角细框</li></ul>
+        <div class="thumbs">
+          <a href="/preview/skin-zen-list.png" target="_blank" rel="noopener"><img src="/preview/skin-zen-list.png" alt="Zen 列表视图" loading="lazy" /><span>列表视图</span></a>
+          <a href="/preview/skin-zen-search.png" target="_blank" rel="noopener"><img src="/preview/skin-zen-search.png" alt="Zen 搜索页" loading="lazy" /><span>搜索 / 最近阅读</span></a>
+          <a href="/preview/skin-zen-reader.png" target="_blank" rel="noopener"><img src="/preview/skin-zen-reader.png" alt="Zen 阅读器" loading="lazy" /><span>阅读器</span></a>
+        </div>
+        <div class="actions">
+          <a class="btn primary" href="/?skin=zen#/" target="_blank" rel="noopener">打开这套风格</a>
+          <a class="btn" href="/?skin=zen#/search" target="_blank" rel="noopener">直接看搜索页</a>
+        </div>
+      </div>
+    </article>
+
+    <article class="card">
+      <a class="shot" href="/preview/skin-midnight-grid.png" target="_blank" rel="noopener" title="点击看大图">
+        <img src="/preview/skin-midnight-grid.png" alt="Midnight 午夜书廊 风格书架截图" loading="lazy" />
+      </a>
+      <div class="info">
+        <div class="card-top"><span class="idx">03 / 06</span><span class="badge">暗色</span></div>
+        <h2>Midnight 午夜书廊</h2>
+        <p class="sub">深墨蓝 · 暖金灯光 · 悬浮胶囊顶栏</p>
+        <p class="desc">深墨蓝夜色里点亮一盏暖灯：顶栏缩成悬浮胶囊，选中项是暖金色，书衣是烫金的深蓝丝绒，网格卡片浮起带金边投影。打算晚上关灯刷书架，这一套最有氛围。</p>
+        <ul class="tags"><li>深色界面</li><li>暖金主色</li><li>悬浮圆角导航</li><li>烫金布面书衣</li></ul>
+        <div class="thumbs">
+          <a href="/preview/skin-midnight-list.png" target="_blank" rel="noopener"><img src="/preview/skin-midnight-list.png" alt="Midnight 列表视图" loading="lazy" /><span>列表视图</span></a>
+          <a href="/preview/skin-midnight-search.png" target="_blank" rel="noopener"><img src="/preview/skin-midnight-search.png" alt="Midnight 搜索页" loading="lazy" /><span>搜索 / 最近阅读</span></a>
+          <a href="/preview/skin-midnight-reader.png" target="_blank" rel="noopener"><img src="/preview/skin-midnight-reader.png" alt="Midnight 阅读器" loading="lazy" /><span>阅读器</span></a>
+        </div>
+        <div class="actions">
+          <a class="btn primary" href="/?skin=midnight#/" target="_blank" rel="noopener">打开这套风格</a>
+          <a class="btn" href="/?skin=midnight#/search" target="_blank" rel="noopener">直接看搜索页</a>
+        </div>
+      </div>
+    </article>
+
+    <article class="card">
+      <a class="shot" href="/preview/skin-swiss-grid.png" target="_blank" rel="noopener" title="点击看大图">
+        <img src="/preview/skin-swiss-grid.png" alt="Swiss 瑞士档案 风格书架截图" loading="lazy" />
+      </a>
+      <div class="info">
+        <div class="card-top"><span class="idx">04 / 06</span><span class="badge">强对比</span></div>
+        <h2>Swiss 瑞士档案</h2>
+        <p class="sub">黑白灰 · 信号红 · 零圆角硬阴影</p>
+        <p class="desc">全站去掉圆角和软阴影，1.5px 黑框与硬投影直接压住版面，信号红只做重点。书衣是黑、红、钴蓝、黄、白平涂的波普色块，整个书架像一面国际主义海报墙。</p>
+        <ul class="tags"><li>黑白 + 信号红</li><li>全站零圆角</li><li>硬边投影</li><li>波普平涂书衣</li></ul>
+        <div class="thumbs">
+          <a href="/preview/skin-swiss-list.png" target="_blank" rel="noopener"><img src="/preview/skin-swiss-list.png" alt="Swiss 列表视图" loading="lazy" /><span>列表视图</span></a>
+          <a href="/preview/skin-swiss-search.png" target="_blank" rel="noopener"><img src="/preview/skin-swiss-search.png" alt="Swiss 搜索页" loading="lazy" /><span>搜索 / 最近阅读</span></a>
+          <a href="/preview/skin-swiss-reader.png" target="_blank" rel="noopener"><img src="/preview/skin-swiss-reader.png" alt="Swiss 阅读器" loading="lazy" /><span>阅读器</span></a>
+        </div>
+        <div class="actions">
+          <a class="btn primary" href="/?skin=swiss#/" target="_blank" rel="noopener">打开这套风格</a>
+          <a class="btn" href="/?skin=swiss#/search" target="_blank" rel="noopener">直接看搜索页</a>
+        </div>
+      </div>
+    </article>
+
+    <article class="card">
+      <a class="shot" href="/preview/skin-vintage-grid.png" target="_blank" rel="noopener" title="点击看大图">
+        <img src="/preview/skin-vintage-grid.png" alt="Vintage 古典藏书 风格书架截图" loading="lazy" />
+      </a>
+      <div class="info">
+        <div class="card-top"><span class="idx">05 / 06</span><span class="badge">私人藏书室</span></div>
+        <h2>Vintage 古典藏书</h2>
+        <p class="sub">墨绿皮革侧栏 · 羊皮纸 · 金框精装书衣</p>
+        <p class="desc">左侧是 240px 墨绿皮革侧栏与烫金圆徽，主区铺羊皮纸色，书名用 Georgia / 宋体衬线，书衣是金框布面精装、带菱形金徽与烫金线。最像一间私人藏书室，桌面空间感也最强。</p>
+        <ul class="tags"><li>左侧皮革栏</li><li>羊皮纸主区</li><li>衬线标题</li><li>金框精装书衣</li></ul>
+        <div class="thumbs">
+          <a href="/preview/skin-vintage-list.png" target="_blank" rel="noopener"><img src="/preview/skin-vintage-list.png" alt="Vintage 列表视图" loading="lazy" /><span>列表视图</span></a>
+          <a href="/preview/skin-vintage-search.png" target="_blank" rel="noopener"><img src="/preview/skin-vintage-search.png" alt="Vintage 搜索页" loading="lazy" /><span>搜索 / 最近阅读</span></a>
+          <a href="/preview/skin-vintage-reader.png" target="_blank" rel="noopener"><img src="/preview/skin-vintage-reader.png" alt="Vintage 阅读器" loading="lazy" /><span>阅读器</span></a>
+        </div>
+        <div class="actions">
+          <a class="btn primary" href="/?skin=vintage#/" target="_blank" rel="noopener">打开这套风格</a>
+          <a class="btn" href="/?skin=vintage#/search" target="_blank" rel="noopener">直接看搜索页</a>
+        </div>
+      </div>
+    </article>
+
+    <article class="card">
+      <a class="shot" href="/preview/skin-koodo-grid.png" target="_blank" rel="noopener" title="点击看大图">
+        <img src="/preview/skin-koodo-grid.png" alt="Koodo 风 素简 风格书架截图" loading="lazy" />
+      </a>
+      <div class="info">
+        <div class="card-top"><span class="idx">06 / 06</span><span class="badge now">当前默认 · 已选定</span></div>
+        <h2>素简 · Koodo 风</h2>
+        <p class="sub">浅彩布面 · 左侧白栏 · 药丸控件 · 大留白</p>
+        <p class="desc">受 Koodo Reader 与 Readest 启发：大留白的左侧白栏配深灰药丸选中项，斜体衬线字标，搜索与筛选收成圆润灰底胶囊；书衣改成杏、浅蓝、豆绿、薰衣草与姜黄的浅色布面。轻盈、安静，接近原生桌面阅读器。</p>
+        <ul class="tags"><li>Koodo / Readest 启发</li><li>浅色粉彩书衣</li><li>左侧白栏</li><li>药丸控件</li><li>安静留白</li></ul>
+        <div class="thumbs">
+          <a href="/preview/skin-koodo-list.png" target="_blank" rel="noopener"><img src="/preview/skin-koodo-list.png" alt="Koodo 风 列表视图" loading="lazy" /><span>列表视图</span></a>
+          <a href="/preview/skin-koodo-search.png" target="_blank" rel="noopener"><img src="/preview/skin-koodo-search.png" alt="Koodo 风 搜索页" loading="lazy" /><span>搜索 / 最近阅读</span></a>
+          <a href="/preview/skin-koodo-reader.png" target="_blank" rel="noopener"><img src="/preview/skin-koodo-reader.png" alt="Koodo 风 阅读器" loading="lazy" /><span>阅读器</span></a>
+        </div>
+        <div class="actions">
+          <a class="btn primary" href="/?skin=koodo#/" target="_blank" rel="noopener">打开这套风格</a>
+          <a class="btn" href="/?skin=koodo#/search" target="_blank" rel="noopener">直接看搜索页</a>
+        </div>
+      </div>
+    </article>
+
+  </div>
+  <div class="foot">
+    <span>所有风格共用同一份数据与功能；阅读页正文颜色仍遵循你在「阅读设置」里选的主题，不会被皮肤强行改写。</span>
+    <span>实时预览：<code>http://127.0.0.1:8960/skins.html</code></span>
+  </div>
+</main>
+</body>
+</html>

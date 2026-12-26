@@ -6,79 +6,85 @@ import io.legado.app.utils.FileUtils
 import io.legado.app.utils.MD5Utils
 import me.ag2s.umdlib.domain.UmdBook
 import me.ag2s.umdlib.umd.UmdReader
+import mu.KLogger
+import mu.KotlinLogging
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.nio.file.Paths
 import java.util.ArrayList
 
+private val logger: KLogger = KotlinLogging.logger { }
+
 class UmdFile(var book: Book) {
 
     private var umdBook: UmdBook? = null
+    private var loadError: Throwable? = null
 
     init {
         try {
-            getUmdBook()?.let { }
+            getUmdBook()
         } catch (e: Exception) {
-            e.printStackTrace()
+            loadError = e
+            logger.warn("UMD读取失败 {}：{}", book.bookUrl, e.toString())
         }
     }
 
-    private fun getUmdBook(): UmdBook? {
-        if (umdBook != null) {
-            return umdBook
+    private fun getUmdBook(): UmdBook {
+        umdBook?.let { return it }
+        loadError?.let { throw it }
+        return try {
+            readUmd().also { umdBook = it }
+        } catch (e: Exception) {
+            loadError = e
+            throw e
         }
-        umdBook = readUmd()
-        return umdBook
     }
 
-    private fun readUmd(): UmdBook? {
-        val input = LocalBook.getBookInputStream(book)
-        return UmdReader().read(input)
+    private fun readUmd(): UmdBook {
+        LocalBook.getBookInputStream(book).use { input ->
+            return UmdReader().read(input) ?: throw IOException("UMD 解析失败")
+        }
     }
 
     private fun upBookInfo() {
-        if (getUmdBook() == null) {
-            uFile = null
-            book.intro = "书籍导入异常"
-        } else {
-            val hd = getUmdBook()!!.header
-            book.name = hd.title
-            book.author = hd.author
-            book.kind = hd.bookType
-            updateCover()
-        }
+        val hd = getUmdBook().header
+        book.name = hd.title
+        book.author = hd.author
+        book.kind = hd.bookType
+        updateCover()
     }
 
     private fun updateCover() {
-        if (getUmdBook() == null) {
-            uFile = null
-            return
-        }
+        val parsed = getUmdBook()
         val coverFile = MD5Utils.md5Encode16(book.bookUrl) + ".jpg"
         val relativeCoverUrl = Paths.get("assets", book.getUserNameSpace(), "covers", coverFile).toString()
         book.coverUrl = "/" + relativeCoverUrl.replace("\\", "/")
         val coverUrl = Paths.get(book.workRoot(), "storage", relativeCoverUrl).toString()
         if (!File(coverUrl).exists()) {
-            getUmdBook()?.cover?.coverData?.let {
+            parsed.cover?.coverData?.let {
                 FileUtils.writeBytes(coverUrl, it)
             }
         }
     }
 
     private fun getContent(chapter: BookChapter): String? {
-        return getUmdBook()?.chapters?.getContentString(chapter.index)
+        val nativeIndex = chapter.url.toIntOrNull() ?: chapter.index
+        val parsed = getUmdBook()
+        if (nativeIndex < 0 || nativeIndex >= parsed.chapters.contentLengths.size) return null
+        return parsed.chapters.getContentString(nativeIndex)
     }
 
     private fun getChapterList(): ArrayList<BookChapter> {
         val chapterList = ArrayList<BookChapter>()
-        getUmdBook()?.chapters?.titles?.forEachIndexed { index, _ ->
-            val title = getUmdBook()!!.chapters.getTitle(index)
+        val parsed = getUmdBook()
+        parsed.chapters.titles.forEachIndexed { index, _ ->
+            val title = parsed.chapters.getTitle(index)
             val chapter = BookChapter()
             chapter.title = title
             chapter.index = index
             chapter.bookUrl = book.bookUrl
             chapter.url = index.toString()
-            System.out.println("UMD" + chapter.url)
             chapterList.add(chapter)
         }
         book.latestChapterTitle = chapterList.lastOrNull()?.title
@@ -92,40 +98,48 @@ class UmdFile(var book: Book) {
 
     companion object {
 
-        private var uFile: UmdFile? = null
+        private val fileCache = LocalBookInstanceCache<UmdFile>()
 
-        @Synchronized
         private fun getUFile(book: Book): UmdFile {
-            if (uFile == null || uFile?.book?.bookUrl != book.bookUrl) {
-                uFile = UmdFile(book)
-                return uFile!!
-            }
-            uFile?.book = book
-            return uFile!!
+            return fileCache.get(book) { UmdFile(it) }
         }
 
-        @Synchronized
+        private inline fun <T> withFile(book: Book, block: (UmdFile) -> T): T {
+            val umdFile = getUFile(book)
+            return synchronized(umdFile) {
+                umdFile.book = book
+                block(umdFile)
+            }
+        }
+
         fun getChapterList(book: Book): ArrayList<BookChapter> {
-            return getUFile(book).getChapterList()
+            return withFile(book) { it.getChapterList() }
         }
 
-        @Synchronized
         fun getContent(book: Book, chapter: BookChapter): String? {
-            return getUFile(book).getContent(chapter)
+            return withFile(book) { it.getContent(chapter) }
         }
 
-        @Synchronized
         fun getImage(book: Book, href: String): InputStream? {
-            return getUFile(book).getImage(href)
+            return withFile(book) { it.getImage(href) }
         }
 
-        @Synchronized
         fun upBookInfo(book: Book, onlyCover: Boolean = false) {
-            if (onlyCover) {
-                getUFile(book).updateCover()
-                return
+            withFile(book) {
+                if (onlyCover) {
+                    it.updateCover()
+                } else {
+                    it.upBookInfo()
+                }
             }
-            getUFile(book).upBookInfo()
+        }
+
+        internal fun clearCacheForTests() {
+            fileCache.clear()
+        }
+
+        internal fun cachedInstanceCountForTests(): Int {
+            return fileCache.size()
         }
     }
 }

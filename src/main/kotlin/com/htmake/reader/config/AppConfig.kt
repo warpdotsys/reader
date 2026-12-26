@@ -22,13 +22,11 @@ open class AppConfig {
     open var secureKey: String = ""
 
     /**
-     * 离线许可证验签公钥（X.509 SPKI 的 Base64）。
+     * 设备私钥文件路径。留空时使用 workDir/storage/license/device.key。
      *
-     * 只放公钥，私钥在签发端，永不进 jar。
-     * 配置项：READER_APP_LICENSEPUBLICKEY 或 --reader.app.licensePublicKey=...
-     * 留空表示不启用离线验签，此时只走原来的远程激活路径。
+     * 验签公钥固定内置在 jar 中，不支持通过配置覆盖。
      */
-    open var licensePublicKey: String = ""
+    open var licenseDeviceKeyPath: String = ""
 
 
     open var cacheChapterContent: Boolean = false
@@ -55,7 +53,12 @@ open class AppConfig {
 
     open var shelfUpdateInteval: Int = 10
 
+    open var shelfUpdateCron: String = "0 0/10 * * * ?"
+
     open var remoteWebviewApi: String = ""
+
+    /** 可选：可信反向代理直连 IP/CIDR 列表（逗号/空白分隔）。为空时兼容旧行为信任转发协议头；非空时仅当直连来源命中该列表才信任 X-Forwarded-Proto 等头。 */
+    open var trustedProxies: String = ""
 
     open var defaultUserEnableWebdav: Boolean = false
 
@@ -71,7 +74,11 @@ open class AppConfig {
 
     open var autoBackupUserData: Boolean = false
 
+    open var autoBackupCron: String = "0 50 23 * * ?"
+
     open var minUserPasswordLength: Int = 8
 
     open var remoteBookSourceUpdateInterval: Int = 720
+
+    open var remoteBookSourceUpdateCron: String = "0 0/10 * * * ?"
 }

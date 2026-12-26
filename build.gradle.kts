@@ -148,6 +148,11 @@ application {
     mainClass.set("com.htmake.reader.ReaderApplicationKt")
 }
 
+tasks.named<ProcessResources>("processResources") {
+    filesMatching("reader-version.properties") {
+        expand("version" to project.version.toString())
+    }
+}
 tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
     mainClass.set("com.htmake.reader.ReaderApplicationKt")
     isPreserveFileTimestamps = false

@@ -5,6 +5,7 @@ import com.jayway.jsonpath.DocumentContext
 import com.jayway.jsonpath.JsonPath
 import io.legado.app.model.DebugLog
 import kotlin.jvm.Transient
+import io.legado.app.utils.readBool
 import io.legado.app.utils.readLong
 import io.legado.app.utils.readString
 import io.legado.app.utils.GSON
@@ -20,7 +21,7 @@ data class HttpTTS(
     override var loginUrl: String? = null,
     override var loginUi: String? = null,
     override var header: String? = null,
-    var jsLib: String? = null,
+    override var jsLib: String? = null,
     override var enabledCookieJar: Boolean? = false,
     var loginCheckJs: String? = null,
     var lastUpdateTime: Long = System.currentTimeMillis()
@@ -68,7 +69,10 @@ data class HttpTTS(
                     loginUrl = doc.readString("$.loginUrl"),
                     loginUi = loginUi,
                     header = doc.readString("$.header"),
-                    loginCheckJs = doc.readString("$.loginCheckJs")
+                    jsLib = doc.readString("$.jsLib"),
+                    enabledCookieJar = doc.readBool("$.enabledCookieJar") ?: false,
+                    loginCheckJs = doc.readString("$.loginCheckJs"),
+                    lastUpdateTime = doc.readLong("$.lastUpdateTime") ?: System.currentTimeMillis()
                 )
             }
         }

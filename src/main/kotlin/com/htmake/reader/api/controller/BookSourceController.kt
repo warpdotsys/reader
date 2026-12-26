@@ -1,7 +1,10 @@
 package com.htmake.reader.api.controller
 
 import com.htmake.reader.api.ReturnData
+import com.htmake.reader.api.SourceSubscriptionPolicy
 import com.htmake.reader.entity.User
+import com.htmake.reader.license.LicensePayload
+import com.htmake.reader.license.LicenseService
 import com.htmake.reader.utils.toIntOr
 import com.htmake.reader.utils.SpringContextUtils
 import com.htmake.reader.utils.asJsonArray
@@ -12,16 +15,15 @@ import com.htmake.reader.utils.getWorkDir
 import com.htmake.reader.utils.parseJsonStringList
 import com.htmake.reader.utils.success
 import io.legado.app.data.entities.BookSource
-import io.vertx.core.Future
+import io.vertx.core.buffer.Buffer
 import io.vertx.core.http.HttpMethod
 import io.vertx.core.json.JsonArray
 import io.vertx.core.json.JsonObject
 import io.vertx.ext.web.RoutingContext
+import io.vertx.ext.web.client.HttpResponse
 import io.vertx.ext.web.client.WebClient
 import io.vertx.kotlin.coroutines.awaitResult
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.slf4j.MDCContext
+import kotlinx.coroutines.CancellationException
 import mu.KLogger
 import mu.KotlinLogging
 import java.io.File
@@ -37,14 +39,16 @@ class BookSourceController(coroutineContext: CoroutineContext) : BaseController(
     fun getUserBookSourceJsonOpt(
         userNameSpace: String,
         fields: Set<String>? = null,
-        checkNotEmpty: Set<String>? = null
+        checkNotEmpty: Set<String>? = null,
+        booleanFields: Set<String>? = null
     ): JsonArray? {
         val bookSourceFile = resolveBookSourceFile(userNameSpace)
             ?: return null
         val bookSourceList = parseJsonStringList(
             bookSourceFile,
             fields,
-            checkNotEmpty = checkNotEmpty
+            checkNotEmpty = checkNotEmpty,
+            booleanFields = booleanFields
         )
         return bookSourceList
     }
@@ -67,16 +71,29 @@ class BookSourceController(coroutineContext: CoroutineContext) : BaseController(
          * 对用户来说「没有自己的表」和「表是空的」是同一个意思，
          * 应该走同一条路：都用共享表。
          */
-        if ((bookSourceList == null || bookSourceList.isEmpty) && !userNameSpace.equals("default")) {
+        if ((bookSourceList == null || !isBookSourceListValid(bookSourceList)) && !userNameSpace.equals("default")) {
             val systemBookSourceList = asJsonArray(getUserStorage("default", "bookSource"))
-            if (systemBookSourceList != null && !systemBookSourceList.isEmpty) {
+            if (systemBookSourceList != null && isBookSourceListValid(systemBookSourceList)) {
                 bookSourceList = systemBookSourceList
             }
         }
         return bookSourceList
     }
 
+    private fun isBookSourceListValid(bookSourceList: JsonArray?): Boolean {
+        if (bookSourceList == null || bookSourceList.isEmpty) return false
+        return try {
+            val first = bookSourceList.getJsonObject(0) ?: return false
+            !first.getString("bookSourceUrl").isNullOrBlank()
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     suspend fun canEditBookSource(context: RoutingContext): Boolean {
+        if (!LicenseService.policy(context.request().host()).feature("bookSource")) {
+            return false
+        }
         if (!appConfig.secure) {
             return true
         }
@@ -118,8 +135,10 @@ class BookSourceController(coroutineContext: CoroutineContext) : BaseController(
             bookSourceList = JsonArray(sourceList)
         } else {
             val userInfo = context.get<User>("userInfo")
-            if (userInfo != null && bookSourceList.size() >= userInfo.book_source_limit) {
-                return returnData.setErrorMsg("你已达到书源数上限，请联系管理员")
+            val policy = LicenseService.policy(context.request().host())
+            val sourceLimit = LicenseService.effectiveLimit(userInfo?.book_source_limit ?: 0, policy.userBookSourceLimit)
+            if (sourceLimit > 0 && bookSourceList.size() >= sourceLimit) {
+                return returnData.setErrorMsg("你已达到书源数上限 $sourceLimit，请联系管理员")
             }
             bookSourceList.add(JsonObject.mapFrom(bookSource))
         }
@@ -147,14 +166,16 @@ class BookSourceController(coroutineContext: CoroutineContext) : BaseController(
         return saveUserBookSources(
             getUserNameSpace(context),
             context.get<User>("userInfo"),
-            bookSourceJsonArray
+            bookSourceJsonArray,
+            LicenseService.policy(context.request().host())
         )
     }
 
     fun saveUserBookSources(
         userNameSpace: String,
         userInfo: User?,
-        bookSourceJsonArray: JsonArray
+        bookSourceJsonArray: JsonArray,
+        policy: LicensePayload = LicenseService.policy()
     ): ReturnData {
         val returnData = ReturnData()
         var bookSourceList = getUserBookSourceJson(userNameSpace)
@@ -167,6 +188,10 @@ class BookSourceController(coroutineContext: CoroutineContext) : BaseController(
                 bookSourceList.getJsonObject(i).getString("bookSourceUrl")
             urlMap[bookSourceUrl] = i
         }
+        if (!policy.feature("bookSource")) {
+            return returnData.setErrorMsg("当前许可证未开启书源功能")
+        }
+        val sourceLimit = LicenseService.effectiveLimit(userInfo?.book_source_limit ?: 0, policy.userBookSourceLimit)
         var isOverLimit = false
         var addCnt = 0
         val maxIndex = bookSourceList.size() - 1
@@ -185,7 +210,7 @@ class BookSourceController(coroutineContext: CoroutineContext) : BaseController(
                 updateIndex.add(existIndex)
                 continue
             }
-            if (userInfo != null && bookSourceList.size() >= userInfo.book_source_limit) {
+            if (sourceLimit > 0 && bookSourceList.size() >= sourceLimit) {
                 isOverLimit = true
                 break
             }
@@ -204,7 +229,12 @@ class BookSourceController(coroutineContext: CoroutineContext) : BaseController(
 
     suspend fun getBookSource(context: RoutingContext): ReturnData {
         val returnData = ReturnData()
-        checkAuth(context)
+        if (!checkAuth(context)) {
+            return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
+        }
+        if (!LicenseService.policy(context.request().host()).feature("bookSource")) {
+            return returnData.setErrorMsg("当前许可证未开启书源功能")
+        }
         var bookSourceUrl: String
         if (context.request().method() == HttpMethod.POST) {
             bookSourceUrl = context.bodyAsJson.getString("bookSourceUrl") ?: ""
@@ -232,7 +262,12 @@ class BookSourceController(coroutineContext: CoroutineContext) : BaseController(
 
     suspend fun getBookSources(context: RoutingContext): ReturnData {
         val returnData = ReturnData()
-        checkAuth(context)
+        if (!checkAuth(context)) {
+            return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
+        }
+        if (!LicenseService.policy(context.request().host()).feature("bookSource")) {
+            return returnData.setErrorMsg("当前许可证未开启书源功能")
+        }
         var simple = 0
         if (context.request().method() == HttpMethod.POST) {
             simple = context.bodyAsJson.getInteger("simple", 0)
@@ -242,8 +277,12 @@ class BookSourceController(coroutineContext: CoroutineContext) : BaseController(
         val userNameSpace = getUserNameSpace(context)
         val bookSourceList = getUserBookSourceJsonOpt(
             userNameSpace,
-            if (simple > 0) setOf("bookSourceGroup", "bookSourceName", "bookSourceUrl") else null,
-            if (simple > 0) setOf("exploreUrl") else null
+            if (simple > 0) setOf(
+                "bookSourceGroup", "bookSourceName", "bookSourceUrl",
+                "customButton", "eventListener"
+            ) else null,
+            if (simple > 0) setOf("exploreUrl") else null,
+            if (simple > 0) setOf("enabled", "customButton", "eventListener") else null
         )
         if (bookSourceList != null) {
             return returnData.setData(bookSourceList.list.map { JsonObject(it as String).map })
@@ -338,6 +377,9 @@ class BookSourceController(coroutineContext: CoroutineContext) : BaseController(
             return returnData.setData("NEED_SECURE_KEY").setErrorMsg("请输入管理密码")
         }
         val username = context.bodyAsJson.getString("username") ?: ""
+        if (!SafePathSegment.isValid(username)) {
+            return returnData.setErrorMsg("用户名不合法")
+        }
         val bookSourceList = asJsonArray(getUserStorage(username, "bookSource"))
             ?: return returnData.setErrorMsg("用户书源不存在")
         saveUserStorage("default", "bookSource", bookSourceList.list)
@@ -347,6 +389,13 @@ class BookSourceController(coroutineContext: CoroutineContext) : BaseController(
 
     suspend fun readSourceFile(context: RoutingContext): ReturnData {
         val returnData = ReturnData()
+        if (!checkAuth(context)) {
+            return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
+        }
+        val policy = LicenseService.policy(context.request().host())
+        if (!policy.feature("bookSource") || !policy.feature("localImport")) {
+            return returnData.setErrorMsg("当前许可证未开启书源文件导入")
+        }
         if (context.fileUploads() == null || context.fileUploads().isEmpty()) {
             return returnData.setErrorMsg("请上传文件")
         }
@@ -368,6 +417,10 @@ class BookSourceController(coroutineContext: CoroutineContext) : BaseController(
             context.success(returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用"))
             return
         }
+        if (!SourceSubscriptionPolicy.manualImportEnabled(LicenseService.policy(context.request().host()))) {
+            context.success(returnData.setErrorMsg("当前许可证未开启远程书源订阅"))
+            return
+        }
         var url = ""
         if (context.request().method() == HttpMethod.POST) {
             url = context.bodyAsJson.getString("url") ?: ""
@@ -378,16 +431,20 @@ class BookSourceController(coroutineContext: CoroutineContext) : BaseController(
             context.success(returnData.setErrorMsg("请输入远程书源链接"))
             return
         }
-        launch(MDCContext() + Dispatchers.IO) {
-            webClient.getAbs(url).timeout(3000).send { res ->
-                val body = res.result()?.bodyAsJsonArray()
-                if (body != null) {
-                    context.success(saveBookSources(context, body))
-                } else {
-                    context.success(returnData.setErrorMsg("远程书源链接错误"))
-                }
-            }
+        val body = fetchRemoteBookSources(url)
+        if (body == null) {
+            context.success(returnData.setErrorMsg("远程书源链接错误"))
+            return
         }
+        val result = try {
+            saveBookSources(context, body)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.warn("保存远程书源失败: {}", e.message ?: e.javaClass.simpleName)
+            returnData.setErrorMsg("远程书源内容格式错误")
+        }
+        context.success(result)
     }
 
     suspend fun updateRemoteSourceSub(userNameSpace: String, user: User?) {
@@ -397,26 +454,70 @@ class BookSourceController(coroutineContext: CoroutineContext) : BaseController(
             var remoteBookSource = remoteBookSourceList.getJsonObject(i)
             var url = remoteBookSource.getString("link")
             if (url.isNullOrEmpty()) continue
-            awaitResult<Boolean> { handler ->
-                webClient.getAbs(url).timeout(3000).send { res ->
-                    val body = res.result()?.bodyAsJsonArray()
-                    if (body != null) {
-                        try {
-                            logger.info(
-                                "updateRemoteSourceSub link={}, result={}",
-                                url,
-                                saveUserBookSources(userNameSpace, user, body).errorMsg
-                            )
-                            saveUserStorage(userNameSpace, "remoteBookSourceSub", remoteBookSourceList.set(i, remoteBookSource.put("lastSyncTime", System.currentTimeMillis())))
-                        } catch (e: Exception) {
-                            logger.error(e) { "更新远程书源失败" }
-                        }
-                    }
-                    handler.handle(Future.succeededFuture(true))
-                }
+            val body = fetchRemoteBookSources(url)
+            if (body == null) {
+                logger.warn("跳过无效远程书源订阅更新: url={}", url)
+                continue
+            }
+            try {
+                logger.info(
+                    "updateRemoteSourceSub link={}, result={}",
+                    url,
+                    saveUserBookSources(userNameSpace, user, body).errorMsg
+                )
+                saveUserStorage(
+                    userNameSpace,
+                    "remoteBookSourceSub",
+                    remoteBookSourceList.set(
+                        i,
+                        remoteBookSource.put("lastSyncTime", System.currentTimeMillis())
+                    )
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.warn(e) { "更新远程书源失败: url=$url" }
             }
         }
         generateBookSourceMap(userNameSpace)
+    }
+
+    private suspend fun fetchRemoteBookSources(url: String): JsonArray? {
+        val normalizedUrl = url.trim()
+        if (!normalizedUrl.startsWith("http://", ignoreCase = true) &&
+            !normalizedUrl.startsWith("https://", ignoreCase = true)
+        ) {
+            logger.warn("远程书源链接协议无效: url={}", normalizedUrl)
+            return null
+        }
+        return try {
+            val response = awaitResult<HttpResponse<Buffer>> { handler ->
+                webClient.getAbs(normalizedUrl).timeout(3000L).send(handler)
+            }
+            if (response.statusCode() !in 200..299) {
+                logger.warn(
+                    "远程书源下载返回异常状态: url={}, status={}",
+                    normalizedUrl,
+                    response.statusCode()
+                )
+                return null
+            }
+            val rawBody = response.bodyAsString()?.trim().orEmpty()
+            if (rawBody.isEmpty()) {
+                logger.warn("远程书源响应为空: url={}", normalizedUrl)
+                return null
+            }
+            JsonArray(rawBody)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.warn(
+                "远程书源获取或解析失败: url={}, reason={}",
+                normalizedUrl,
+                e.message ?: e.javaClass.simpleName
+            )
+            null
+        }
     }
 
     suspend fun deleteUserBookSource(context: RoutingContext): ReturnData {
@@ -428,12 +529,16 @@ class BookSourceController(coroutineContext: CoroutineContext) : BaseController(
             return returnData.setData("NEED_SECURE_KEY").setErrorMsg("请输入管理密码")
         }
         val userJsonArray = context.bodyAsJsonArray
+        val dataRoot = File(getWorkDir("storage", "data"))
         for (i in 0 until userJsonArray.size()) {
             val username = userJsonArray.getString(i)
+            if (!SafePathSegment.isValid(username)) continue
+            val userDir = resolveUnder(dataRoot, username, allowRoot = false) ?: continue
             val userBookSourceFile =
-                File(getWorkDir("storage", "data", username, "bookSource.json"))
-            if (!userBookSourceFile.exists()) continue
-            userBookSourceFile.deleteRecursively()
+                resolveUnder(userDir, "bookSource.json", allowRoot = false) ?: continue
+            if (userBookSourceFile.isFile) {
+                userBookSourceFile.delete()
+            }
         }
         return returnData.setData("删除书源成功")
     }

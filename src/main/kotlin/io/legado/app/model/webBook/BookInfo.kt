@@ -2,6 +2,7 @@ package io.legado.app.model.webBook
 
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookSource
+import io.legado.app.constant.BookType
 import io.legado.app.help.BookHelp
 import io.legado.app.model.DebugLog
 import io.legado.app.model.analyzeRule.AnalyzeRule
@@ -28,6 +29,7 @@ object BookInfo {
         }
         debugLog?.log(bookSource.bookSourceUrl, "≡获取成功:$baseUrl")
         val analyzeRule = AnalyzeRule(book, bookSource, debugLog)
+        analyzeRule.setCoroutineContext(coroutineContext)
         analyzeRule.setContent(body).setBaseUrl(baseUrl)
         analyzeRule.setRedirectUrl(redirectUrl)
         analyzeBookInfo(
@@ -52,7 +54,7 @@ object BookInfo {
         }
         val infoRule = bookSource.bookInfoRule
         infoRule.init?.let {
-            if (it.isNotEmpty()) {
+            if (it.isNotBlank()) {
                 coroutineContext.ensureActive()
                 debugLog?.log(bookSource.bookSourceUrl, "≡执行详情页初始化规则")
                 analyzeRule.setContent(analyzeRule.getElement(it))
@@ -85,6 +87,7 @@ object BookInfo {
             }
             debugLog?.log(bookSource.bookSourceUrl, "└${book.kind}")
         } catch (e: Exception) {
+            coroutineContext.ensureActive()
             debugLog?.log(bookSource.bookSourceUrl, "└${e.localizedMessage}")
         }
         coroutineContext.ensureActive()
@@ -97,6 +100,7 @@ object BookInfo {
             }
             debugLog?.log(bookSource.bookSourceUrl, "└${book.wordCount}")
         } catch (e: Exception) {
+            coroutineContext.ensureActive()
             debugLog?.log(bookSource.bookSourceUrl, "└${e.localizedMessage}")
         }
         coroutineContext.ensureActive()
@@ -109,6 +113,7 @@ object BookInfo {
             }
             debugLog?.log(bookSource.bookSourceUrl, "└${book.latestChapterTitle}")
         } catch (e: Exception) {
+            coroutineContext.ensureActive()
             debugLog?.log(bookSource.bookSourceUrl, "└${e.localizedMessage}")
         }
         coroutineContext.ensureActive()
@@ -121,6 +126,7 @@ object BookInfo {
             }
             debugLog?.log(bookSource.bookSourceUrl, "└${book.intro}")
         } catch (e: Exception) {
+            coroutineContext.ensureActive()
             debugLog?.log(bookSource.bookSourceUrl, "└${e.localizedMessage}")
         }
         coroutineContext.ensureActive()
@@ -133,6 +139,7 @@ object BookInfo {
             }
             debugLog?.log(bookSource.bookSourceUrl, "└${book.coverUrl}")
         } catch (e: Exception) {
+            coroutineContext.ensureActive()
             debugLog?.log(bookSource.bookSourceUrl, "└${e.localizedMessage}")
         }
         coroutineContext.ensureActive()
@@ -145,5 +152,20 @@ object BookInfo {
             book.tocHtml = body
         }
         debugLog?.log(bookSource.bookSourceUrl, "└${book.tocUrl}")
+        if (book.type == BookType.file) {
+            coroutineContext.ensureActive()
+            debugLog?.log(bookSource.bookSourceUrl, "┌获取文件下载链接")
+            val urls = infoRule.downloadUrls
+                ?.takeIf { it.isNotBlank() }
+                ?.let { analyzeRule.getStringList(it, isUrl = true) }
+                ?.filter { it.isNotBlank() }
+                ?.distinct()
+                .orEmpty()
+            book.downloadUrls = urls.takeIf { it.isNotEmpty() }
+            debugLog?.log(
+                bookSource.bookSourceUrl,
+                "└" + urls.joinToString("，\n")
+            )
+        }
     }
 }

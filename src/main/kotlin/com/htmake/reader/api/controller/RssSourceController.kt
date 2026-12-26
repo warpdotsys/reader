@@ -2,6 +2,8 @@ package com.htmake.reader.api.controller
 
 import com.htmake.reader.api.ReturnData
 import com.htmake.reader.entity.User
+import com.htmake.reader.license.LicenseService
+import com.htmake.reader.license.RssSourcePolicy
 import com.htmake.reader.utils.toIntOr
 import com.htmake.reader.utils.asJsonArray
 import io.legado.app.data.entities.RssArticle
@@ -26,6 +28,9 @@ class RssSourceController(coroutineContext: CoroutineContext) : BaseController(c
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
         }
         val userNameSpace = getUserNameSpace(context)
+        if (!RssSourcePolicy.featureEnabled(LicenseService.policy(context.request().host()))) {
+            return returnData.setErrorMsg("当前许可证未开启 RSS 功能")
+        }
         val list = asJsonArray(getUserStorage(userNameSpace, "rssSources"))
         if (list != null) {
             return returnData.setData(list.getList())
@@ -34,6 +39,9 @@ class RssSourceController(coroutineContext: CoroutineContext) : BaseController(c
     }
 
     suspend fun canEditRssSource(context: RoutingContext): Boolean {
+        if (!RssSourcePolicy.featureEnabled(LicenseService.policy(context.request().host()))) {
+            return false
+        }
         if (!appConfig.secure) {
             return true
         }
@@ -41,7 +49,7 @@ class RssSourceController(coroutineContext: CoroutineContext) : BaseController(c
         if (userInfo == null) {
             return false
         }
-        return userInfo.enable_book_source
+        return userInfo.enable_rss_source
     }
 
     suspend fun saveRssSource(context: RoutingContext): ReturnData {
@@ -81,6 +89,11 @@ class RssSourceController(coroutineContext: CoroutineContext) : BaseController(c
             list[existIndex] = JsonObject.mapFrom(rssSource)
             rssSourceList = JsonArray(list)
         } else {
+            val policy = LicenseService.policy(context.request().host())
+            val limit = RssSourcePolicy.effectiveLimit(policy)
+            if (RssSourcePolicy.quotaReached(rssSourceList.size(), limit)) {
+                return returnData.setErrorMsg("RSS 源已达到许可证上限 $limit")
+            }
             rssSourceList.add(JsonObject.mapFrom(rssSource))
         }
         saveUserStorage(userNameSpace, "rssSources", rssSourceList)
@@ -122,6 +135,16 @@ class RssSourceController(coroutineContext: CoroutineContext) : BaseController(c
                 list[existIndex] = JsonObject.mapFrom(rssSource)
                 rssSourceList = JsonArray(list)
                 continue
+            }
+            val policy = LicenseService.policy(context.request().host())
+            val limit = RssSourcePolicy.effectiveLimit(policy)
+            if (RssSourcePolicy.quotaReached(rssSourceList.size(), limit)) {
+                /*
+                 * 批量导入必须以整批为单位成功或失败。前面已经进入内存的更新/新增
+                 * 只有在全部校验通过后的末尾才落盘；这里若提前保存，会让客户端收到
+                 * “超过上限”的同时留下半批数据。
+                 */
+                return returnData.setErrorMsg("RSS 源已达到许可证上限 $limit")
             }
             rssSourceList.add(JsonObject.mapFrom(rssSource))
         }
@@ -179,6 +202,9 @@ class RssSourceController(coroutineContext: CoroutineContext) : BaseController(c
         if (!checkAuth(context)) {
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
         }
+        if (!RssSourcePolicy.featureEnabled(LicenseService.policy(context.request().host()))) {
+            return returnData.setErrorMsg("当前许可证未开启 RSS 功能")
+        }
         var sourceUrl: String
         var sortName: String
         var sortUrl: String
@@ -212,6 +238,9 @@ class RssSourceController(coroutineContext: CoroutineContext) : BaseController(c
         if (!checkAuth(context)) {
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
         }
+        if (!RssSourcePolicy.featureEnabled(LicenseService.policy(context.request().host()))) {
+            return returnData.setErrorMsg("当前许可证未开启 RSS 功能")
+        }
         var sourceUrl: String
         var link: String
         var origin: String
@@ -238,8 +267,9 @@ class RssSourceController(coroutineContext: CoroutineContext) : BaseController(c
             ?: return returnData.setErrorMsg("RSS源不存在")
         val rssArticle = RssArticle(origin = origin, link = link)
         var content = ""
-        if (rssSource.ruleContent != null) {
-            content = Rss.getContent(rssArticle, rssSource.ruleContent!!, rssSource, Debug)
+        val ruleContent = rssSource.ruleContent
+        if (ruleContent != null) {
+            content = Rss.getContent(rssArticle, ruleContent, rssSource, Debug)
         }
         return returnData.setData(content)
     }

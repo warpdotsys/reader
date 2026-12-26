@@ -2,6 +2,7 @@ package com.htmake.reader.api.controller
 
 import com.htmake.reader.api.ReturnData
 import com.htmake.reader.db.DB
+import com.htmake.reader.license.LicenseService
 import com.htmake.reader.utils.asJsonArray
 import com.htmake.reader.utils.asJsonObject
 import io.legado.app.data.entities.BookGroup
@@ -60,7 +61,34 @@ class BookGroupController(coroutineContext: CoroutineContext) :
         }
     }
 
-    override fun beforeSave(var1: BookGroup, db: DB<BookGroup>): ReturnData? {
+    override fun preCheck(context: RoutingContext): ReturnData? {
+        if (!LicenseService.policy(context.request().host()).feature("bookGroups")) {
+            return ReturnData().setErrorMsg("当前许可证未开启书籍分组功能")
+        }
+        return null
+    }
+
+    override fun checkAddQuota(
+        context: RoutingContext,
+        db: DB<BookGroup>,
+        existingCount: Int,
+        addingCount: Int
+    ): ReturnData? {
+        val limit = LicenseService.policy(context.request().host()).bookGroupLimit
+        if (limit <= 0) return null
+        val list = db.readAll()
+        var custom = 0
+        for (i in 0 until list.size()) {
+            val obj = list.getValue(i) as? JsonObject ?: continue
+            if ((obj.getLong("groupId", 0L) ?: 0L) > 0L) custom++
+        }
+        if (custom + addingCount > limit) {
+            return ReturnData().setErrorMsg("已达到分组数上限 $limit")
+        }
+        return null
+    }
+
+    override fun beforeSave(context: RoutingContext, var1: BookGroup, db: DB<BookGroup>): ReturnData? {
         val returnData = ReturnData()
         if (var1.groupName.isEmpty()) {
             return returnData.setErrorMsg("分组名称不能为空")
@@ -84,6 +112,9 @@ class BookGroupController(coroutineContext: CoroutineContext) :
         val returnData = ReturnData()
         if (!checkAuth(context)) {
             return returnData.setData("NEED_LOGIN").setErrorMsg("请登录后使用")
+        }
+        if (!LicenseService.policy(context.request().host()).feature("bookGroups")) {
+            return returnData.setErrorMsg("当前许可证未开启书籍分组功能")
         }
         val bookGroupOrder = context.bodyAsJson.getJsonArray("order", null)
             ?: return returnData.setErrorMsg("参数错误")

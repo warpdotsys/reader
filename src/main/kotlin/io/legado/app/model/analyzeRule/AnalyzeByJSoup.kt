@@ -45,7 +45,7 @@ class AnalyzeByJSoup(doc: Any) {
             textS.add(element.data() ?: "")
         } else {
             val ruleAnalyzes = RuleAnalyzer(sourceRule.elementsRule)
-            val ruleStrS = ruleAnalyzes.splitRule("&&", "||", "%%")
+            val ruleStrS = ruleAnalyzes.splitRule("&&", "||", "%%").map { it.trim() }
             val results = ArrayList<List<String>>()
             for (ruleStrX in ruleStrS) {
                 val temp = if (sourceRule.isCss) {
@@ -86,7 +86,7 @@ class AnalyzeByJSoup(doc: Any) {
         val elements = Elements()
         val sourceRule = SourceRule(rule)
         val ruleAnalyzes = RuleAnalyzer(sourceRule.elementsRule)
-        val ruleStrS = ruleAnalyzes.splitRule("&&", "||", "%%")
+        val ruleStrS = ruleAnalyzes.splitRule("&&", "||", "%%").map { it.trim() }
         val elementsList = ArrayList<Elements>()
         if (sourceRule.isCss) {
             for (ruleStr in ruleStrS) {
@@ -143,7 +143,7 @@ class AnalyzeByJSoup(doc: Any) {
         elements.add(element)
         val rule = RuleAnalyzer(ruleStr)
         rule.trim()
-        val rules = rule.splitRule("@")
+        val rules = rule.splitRule("@").map { it.trim() }
         val last = rules.size - 1
         for (i in 0 until last) {
             val es = Elements()
@@ -308,10 +308,11 @@ class AnalyzeByJSoup(doc: Any) {
                 }
             }
             if (split == '!') {
-                for (pcInt in indexSet) {
-                    elements.set(pcInt, null)
+                val kept = Elements()
+                for (index in elements.indices) {
+                    if (index !in indexSet) kept.add(elements[index])
                 }
-                elements.removeAll(listOf(null))
+                elements = kept
             } else if (split == '.') {
                 val es = Elements()
                 for (pcInt in indexSet) {

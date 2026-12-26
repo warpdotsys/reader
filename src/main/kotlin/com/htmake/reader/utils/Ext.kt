@@ -1,6 +1,5 @@
 package com.htmake.reader.utils
 
-import com.htmake.reader.utils.LicenseToken
 import com.fasterxml.jackson.core.JsonToken
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.JsonNode
@@ -8,8 +7,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode
 import com.google.gson.GsonBuilder
 import com.google.gson.reflect.TypeToken
 import com.htmake.reader.config.AppConfig
-import com.htmake.reader.entity.License
 import com.htmake.reader.entity.MongoFile
+import com.mongodb.WriteConcern
 import com.mongodb.client.MongoCollection
 import com.mongodb.client.model.Filters
 import com.mongodb.client.model.ReplaceOptions
@@ -18,6 +17,7 @@ import io.legado.app.utils.EncoderUtils
 import io.legado.app.utils.FileUtils
 import io.legado.app.utils.MD5Utils
 import io.legado.app.utils.MapDeserializerDoubleAsIntFix
+import io.legado.app.utils.ZipUtils
 import io.vertx.core.json.JsonArray
 import io.vertx.core.json.JsonObject
 import mu.KLogger
@@ -83,6 +83,31 @@ private val lockMap = object : LinkedHashMap<String, ReadWriteLock>(16, 0.75f, t
     }
 }
 
+private fun getStorageLock(file: File): ReadWriteLock {
+    val key = file.canonicalFile.path
+    return synchronized(lockMap) {
+        lockMap.getOrPut(key) {
+            ReentrantReadWriteLock()
+        }
+    }
+}
+
+fun <T> withStorageReadLock(file: File, block: () -> T): T {
+    val lock = getStorageLock(file)
+    var acquired = false
+    try {
+        acquired = lock.readLock().tryLock(10L, TimeUnit.SECONDS)
+        if (!acquired) {
+            throw Exception("读取文件超时: " + file.absolutePath)
+        }
+        return block()
+    } finally {
+        if (acquired) {
+            lock.readLock().unlock()
+        }
+    }
+}
+
 fun String.url(): String {
     if (startsWith("//")) {
         return "http:$this".toHttpUrl().toString()
@@ -138,41 +163,7 @@ fun File.unzip(descDir: String): Boolean {
     if (!exists()) {
         return false
     }
-    val buffer = ByteArray(1024)
-    var outputStream: OutputStream? = null
-    var inputStream: InputStream? = null
-    try {
-        val zf = ZipFile(toString())
-        val entries = zf.entries()
-        while (entries.hasMoreElements()) {
-            val zipEntry = entries.nextElement() as ZipEntry
-            val zipEntryName = zipEntry.name
-            val descFilePath = descDir + File.separator + zipEntryName
-            if (zipEntry.isDirectory) {
-                createDir(descFilePath)
-                continue
-            }
-            inputStream = zf.getInputStream(zipEntry)
-            val descFile = createFile(descFilePath)
-            outputStream = FileOutputStream(descFile)
-            var len = 0
-            while (true) {
-                if (inputStream.read(buffer).also { len = it } <= 0) {
-                    break
-                }
-                outputStream.write(buffer, 0, len)
-            }
-            inputStream.close()
-            outputStream.close()
-        }
-        return true
-    } catch (e: Exception) {
-        e.printStackTrace()
-    } finally {
-        inputStream?.close()
-        outputStream?.close()
-    }
-    return false
+    return ZipUtils.unzipFile(this, File(descDir)) != null
 }
 
 fun File.zip(zipFilePath: String): Boolean {
@@ -192,34 +183,28 @@ fun zip(files: List<File>, zipFilePath: String): Boolean {
         return false
     }
     val zipFile = createFile(zipFilePath)
-    val buffer = ByteArray(1024)
-    var zipOutputStream: ZipOutputStream? = null
-    var inputStream: java.io.FileInputStream? = null
-    try {
-        zipOutputStream = ZipOutputStream(FileOutputStream(zipFile))
-        for (file in files) {
-            if (!file.exists()) {
-                continue
-            }
-            zipOutputStream.putNextEntry(ZipEntry(file.name))
-            inputStream = java.io.FileInputStream(file)
-            var len = 0
-            while (true) {
-                if (inputStream.read(buffer).also { len = it } <= 0) {
-                    break
+    val buffer = ByteArray(8192)
+    return try {
+        ZipOutputStream(FileOutputStream(zipFile)).use { zipOutputStream ->
+            for (file in files) {
+                if (!file.exists()) {
+                    continue
                 }
-                zipOutputStream.write(buffer, 0, len)
+                zipOutputStream.putNextEntry(ZipEntry(file.name))
+                java.io.FileInputStream(file).use { inputStream ->
+                    var len: Int
+                    while (inputStream.read(buffer).also { len = it } > 0) {
+                        zipOutputStream.write(buffer, 0, len)
+                    }
+                }
+                zipOutputStream.closeEntry()
             }
-            zipOutputStream.closeEntry()
         }
-        return true
+        true
     } catch (e: Exception) {
-        e.printStackTrace()
-    } finally {
-        inputStream?.close()
-        zipOutputStream?.close()
+        logger.error("压缩文件失败: {}", zipFilePath, e)
+        false
     }
-    return false
 }
 
 fun createDir(filePath: String): File {
@@ -332,15 +317,68 @@ fun getStoragePath(): String {
  * 原子语义拿不到就退一步用普通移动 —— 内容照样写进去，不会让一次
  * 偶发的文件系统限制把整个目录加载搞失败。
  */
-private fun moveWithFallback(from: java.nio.file.Path, to: java.nio.file.Path) {
-    try {
-        Files.move(from, to, StandardCopyOption.ATOMIC_MOVE)
+private fun moveWithFallback(
+    from: java.nio.file.Path,
+    to: java.nio.file.Path,
+    replaceExisting: Boolean = false
+) {
+    val backoffMs = longArrayOf(0L, 30L, 60L, 120L)
+    var lastError: Exception? = null
+    for ((attempt, delayMs) in backoffMs.withIndex()) {
+        if (delayMs > 0L) {
+            Thread.sleep(delayMs)
+        }
+        try {
+            if (attempt == 0) {
+                if (replaceExisting) {
+                    Files.move(
+                        from,
+                        to,
+                        StandardCopyOption.ATOMIC_MOVE,
+                        StandardCopyOption.REPLACE_EXISTING
+                    )
+                } else {
+                    Files.move(from, to, StandardCopyOption.ATOMIC_MOVE)
+                }
+            } else {
+                if (replaceExisting) {
+                    Files.move(from, to, StandardCopyOption.REPLACE_EXISTING)
+                } else {
+                    Files.move(from, to)
+                }
+            }
+            return
+        } catch (e: Exception) {
+            lastError = e
+            if (attempt == 0) {
+                logger.warn(
+                    "ATOMIC_MOVE 失败，退回普通移动: {} -> {} ({})",
+                    from, to, e.message
+                )
+            }
+            val retryable = e is java.nio.file.FileSystemException
+            if (!retryable && attempt > 0) {
+                throw e
+            }
+        }
+    }
+    throw lastError!!
+}
+
+fun replaceFileAtomically(source: File, target: File): Boolean {
+    if (source == target) {
+        return true
+    }
+    return try {
+        val parent = target.parentFile
+        if (parent != null && !parent.exists() && !parent.mkdirs()) {
+            return false
+        }
+        moveWithFallback(source.toPath(), target.toPath(), replaceExisting = true)
+        true
     } catch (e: Exception) {
-        logger.warn(
-            "ATOMIC_MOVE 失败，退回普通移动: {} -> {} ({})",
-            from, to, e.message
-        )
-        Files.move(from, to, StandardCopyOption.REPLACE_EXISTING)
+        logger.warn("原子替换文件失败 {} -> {}：{}", source, target, e.toString())
+        false
     }
 }
 
@@ -385,11 +423,7 @@ fun saveStorage(vararg name: String, value: Any, pretty: Boolean = false, ext: S
     if (!file.parentFile.exists()) {
         file.parentFile.mkdirs()
     }
-    val lock = synchronized(lockMap) {
-        lockMap.getOrPut(file.absoluteFile.nameWithoutExtension) {
-            ReentrantReadWriteLock()
-        }
-    }
+    val lock = getStorageLock(file)
     var acquired = false
     /*
      * tmp 提到 try 外面 —— 保存中途失败时要在 catch 里把它删掉。
@@ -410,9 +444,9 @@ fun saveStorage(vararg name: String, value: Any, pretty: Boolean = false, ext: S
         val filePath = Paths.get(file.path)
         val backupPath = Paths.get(file.parentFile.path, "$filename.backup.json").toAbsolutePath()
         if (Files.exists(filePath)) {
-            moveWithFallback(filePath, backupPath)
+            Files.copy(filePath, backupPath, StandardCopyOption.REPLACE_EXISTING)
         }
-        moveWithFallback(tmp, filePath)
+        moveWithFallback(tmp, filePath, replaceExisting = true)
         Files.deleteIfExists(tmp)
         if (filename.length >= 32) {
             Files.deleteIfExists(backupPath)
@@ -427,7 +461,7 @@ fun saveStorage(vararg name: String, value: Any, pretty: Boolean = false, ext: S
             val md5Encode = MD5Utils.md5Encode("userCount=$userCount").toString()
             verifyKeyFile.writeText(md5Encode.substring(md5Encode.length - 16))
         }
-        saveMongoFile(path, toJson)
+        MongoStorageMirror.schedule(path, toJson)
     } catch (e: Exception) {
         logger.error("保存文件失败: ", e)
         /* 失败时把临时文件删掉，别留在磁盘上占空间 */
@@ -515,11 +549,7 @@ fun getStorage(vararg name: String, ext: String = ".json"): String? {
             }
         }
     }
-    val lock = synchronized(lockMap) {
-        lockMap.getOrPut(file.absolutePath) {
-            ReentrantReadWriteLock()
-        }
-    }
+    val lock = getStorageLock(file)
     var content = ""
     var acquired = false
     try {
@@ -591,39 +621,117 @@ fun getMongoFileStorage(): MongoCollection<MongoFile>? {
     return MongoManager.fileStorage(appConfig.mongoDbName, "storage")
 }
 
-fun readMongoFile(path: String): String? {
-    if (MongoManager.isInit()) {
-        logger.info("Get mongoFile {}", path)
-        val doc = getMongoFileStorage()?.find(Filters.eq("path", path))?.first()
+internal fun normalizeMongoFilePath(path: String): String =
+    path.replace('\\', '/').trimStart('/')
+
+internal fun mongoFilePathCandidates(path: String): List<String> {
+    val normalized = normalizeMongoFilePath(path)
+    if (normalized.isEmpty()) {
+        return emptyList()
+    }
+    val rawTrimmed = path.trimStart('/')
+    return linkedSetOf(
+        normalized,
+        path,
+        normalized.replace('/', '\\'),
+        rawTrimmed,
+        rawTrimmed.replace('\\', '/'),
+        rawTrimmed.replace('/', '\\')
+    ).filter { it.isNotEmpty() }
+}
+
+private fun findMongoFile(
+    collection: MongoCollection<MongoFile>,
+    candidates: List<String>
+): MongoFile? {
+    for (candidate in candidates) {
+        val doc = collection.find(Filters.eq("path", candidate)).first()
         if (doc != null) {
-            return doc.content
+            return doc
         }
     }
     return null
 }
 
-fun saveMongoFile(path: String, content: String): Boolean {
-    if (MongoManager.isInit()) {
-        logger.info("Save mongoFile {}", path)
-        val doc = getMongoFileStorage()?.find(Filters.eq("path", path))?.first()
-        if (doc != null) {
-            doc.content = content
-            doc.updated_at = System.currentTimeMillis()
-            val result = getMongoFileStorage()?.replaceOne(Filters.eq("path", path), doc, ReplaceOptions().upsert(true))
-            return result != null && result.modifiedCount > 0L
-        }
-        val newDoc = MongoFile(path, content)
-        try {
-            getMongoFileStorage()?.insertOne(newDoc)
-            return true
-        } catch (e: Exception) {
-            logger.info("Save mongoFile {} failed", path)
-            e.printStackTrace()
-        }
+fun readMongoFile(path: String): String? {
+    if (!MongoManager.isInit()) {
+        return null
     }
-    return false
+    return try {
+        val candidates = mongoFilePathCandidates(path)
+        val collection = getMongoFileStorage()
+        if (candidates.isNotEmpty() && collection != null) {
+            logger.info("Get mongoFile {}", candidates.first())
+            findMongoFile(collection, candidates)?.content
+        } else {
+            null
+        }
+    } catch (e: Exception) {
+        logger.warn("Get mongoFile {} failed: {}", normalizeMongoFilePath(path), e.message)
+        null
+    }
 }
 
+fun saveMongoFile(
+    path: String,
+    content: String,
+    durable: Boolean = false,
+    revision: Long = MongoStorageMirror.nextRevision()
+): Boolean {
+    if (!MongoManager.isInit()) {
+        return false
+    }
+    val normalized = normalizeMongoFilePath(path)
+    if (normalized.isEmpty()) {
+        return false
+    }
+    return try {
+        val baseCollection = getMongoFileStorage() ?: return false
+        val collection = baseCollection.withWriteConcern(
+            if (durable) WriteConcern.JOURNALED else WriteConcern.ACKNOWLEDGED
+        )
+        val candidates = mongoFilePathCandidates(path)
+        val existing = findMongoFile(collection, candidates)
+        if (existing != null && existing.updated_at > revision) {
+            logger.info(
+                "Skip stale mongoFile {} existingRevision={} incomingRevision={}",
+                normalized, existing.updated_at, revision
+            )
+            return true
+        }
+        val effectiveRevision = maxOf(revision, (existing?.updated_at ?: 0L) + 1L)
+        val doc = MongoFile(
+            path = normalized,
+            content = content,
+            created_at = existing?.created_at ?: effectiveRevision,
+            updated_at = effectiveRevision
+        )
+        logger.info("Save mongoFile {}", normalized)
+        val result = collection.replaceOne(
+            Filters.eq("path", normalized),
+            doc,
+            ReplaceOptions().upsert(true)
+        )
+        val saved = result.wasAcknowledged() &&
+            (result.matchedCount > 0L || result.modifiedCount > 0L || result.upsertedId != null)
+        if (!saved) {
+            logger.warn("Save mongoFile {} was not acknowledged", normalized)
+            return false
+        }
+        for (legacyPath in candidates) {
+            if (legacyPath == normalized) continue
+            try {
+                collection.deleteOne(Filters.eq("path", legacyPath))
+            } catch (e: Exception) {
+                logger.warn("Cleanup legacy mongoFile {} failed: {}", legacyPath, e.message)
+            }
+        }
+        true
+    } catch (e: Exception) {
+        logger.warn("Save mongoFile {} failed: {}", normalized, e.message)
+        false
+    }
+}
 fun countOccurrences(str: String, subStr: String): Int {
     var count = 0
     var startIndex = 0
@@ -647,7 +755,11 @@ fun asJsonArray(value: Any?): JsonArray? {
         try {
             return JsonArray(value)
         } catch (e: Exception) {
-            logger.error("解析内容出错: {}  内容: \n{}", e, value)
+            logger.warn(
+                "解析 JSON 数组失败: error={}, length={}",
+                e.javaClass.simpleName,
+                value.length
+            )
             throw e
         }
     }
@@ -661,7 +773,8 @@ fun parseJsonStringList(
     startIndex: Int = 0,
     endIndex: Int = Int.MAX_VALUE,
     checkNotEmpty: Set<String>? = null,
-    filter: ((ObjectNode) -> Boolean)? = null
+    filter: ((ObjectNode) -> Boolean)? = null,
+    booleanFields: Set<String>? = null
 ): JsonArray? {
     if (!file.exists()) {
         return null
@@ -721,6 +834,15 @@ fun parseJsonStringList(
                         while (parser.nextToken() != JsonToken.END_OBJECT) {
                             val fieldName = parser.currentName
                             parser.nextToken()
+                            if (booleanFields != null && booleanFields.contains(fieldName)) {
+                                val value = when (parser.currentToken) {
+                                    JsonToken.VALUE_TRUE -> true
+                                    JsonToken.VALUE_FALSE -> false
+                                    else -> parser.valueAsString.toBoolean()
+                                }
+                                item.put(fieldName, value)
+                                continue
+                            }
                             if (fields.contains(fieldName)) {
                                 item.put(fieldName, parser.valueAsString)
                                 continue
@@ -751,7 +873,11 @@ fun asJsonObject(value: Any?): JsonObject? {
         try {
             return JsonObject(value)
         } catch (e: Exception) {
-            logger.error("解析内容出错: {}  内容: \n{}", e, value)
+            logger.warn(
+                "解析 JSON 对象失败: error={}, length={}",
+                e.javaClass.simpleName,
+                value.length
+            )
             throw e
         }
     }
@@ -838,202 +964,6 @@ fun File.deepListFiles(allowExtensions: Array<String>?): List<File> {
 
 fun getTraceId(): String {
     return UUID.randomUUID().toString().subSequence(0, 8).toString()
-}
-
-var _licenseValid = true
-
-fun setLicenseValid(isValid: Boolean) {
-    _licenseValid = isValid
-}
-
-// 离线令牌的公钥从配置读；读不到就只走旧格式
-private val licensePubKey: String
-    get() = try {
-        SpringContextUtils.getBean("appConfig", AppConfig::class.java)?.licensePublicKey ?: ""
-    } catch (e: Exception) {
-        ""
-    }
-
-fun getInstalledLicense(ignoreInvalid: Boolean = false): License {
-    val licenseKeyString = getStorage("data", "license", ext = ".key")
-    if (licenseKeyString.isNullOrEmpty()) {
-        return License()
-    }
-
-    // ---- 新格式：离线令牌，本地验签 ----
-    //
-    // 形如 <payload_b64url>.<signature_b64url>。这条路径不需要联网，
-    // 也不依赖 _licenseValid 那个由远程检查维护的标志——签名通过就说明
-    // 票据是签发的正品，是否过期由 payload 自己决定。
-    val pub = licensePubKey
-    val trimmed = licenseKeyString.trim()
-    if (pub.isNotEmpty() && trimmed.contains('.') && !trimmed.startsWith("{")) {
-        when (val r = LicenseToken.verify(trimmed, pub)) {
-            is LicenseToken.VerifyResult.Ok -> {
-                val p = r.payload
-                val lic = License(
-                    host = p.host,
-                    userMaxLimit = p.userMaxLimit,
-                    expiredAt = p.expiredAt,
-                    openApi = p.openApi,
-                    simpleWebExpiredAt = p.simpleWebExpiredAt,
-                    instances = p.instances,
-                    type = p.type,
-                    id = p.id.ifEmpty { "offline" },
-                    code = trimmed,
-                    verified = true,
-                    verifyTime = System.currentTimeMillis()
-                )
-                if (ignoreInvalid || lic.isValid()) {
-                    logger.info("离线授权有效: host={} type={}", p.host, p.type)
-                    return lic
-                }
-                logger.info("离线授权已过期: expiredAt={}", p.expiredAt)
-                return License()
-            }
-            is LicenseToken.VerifyResult.Bad -> {
-                logger.info("离线令牌验签未通过，按旧格式处理: {}", r.reason)
-            }
-        }
-    }
-
-    // ---- 旧格式：沿用原有解密与远程校验 ----
-    if (!ignoreInvalid && !_licenseValid) {
-        return License()
-    }
-    val license = decryptToLicense(licenseKeyString)
-    logger.info("license: {}", license)
-    if (license == null || !license.verified) {
-        return License()
-    }
-    return license
-}
-
-fun decryptToLicense(content: String): License? {
-    if (content.isNullOrEmpty()) {
-        return null
-    }
-    return decryptData(content)?.let {
-        it.toMap().toDataClass<License>()
-    }
-}
-
-fun decryptData(content: String): String? {
-    val publicKeyString = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAj0G3qEPjVTvVd7pXFUVYZFHT8KaoG4onc5rLUKqFQ2DCh/5hFK9t2nKh2XB+C2Jp/GSK2ONwD7ceXenmA6uvr90uCK/gp6j62XFVRvc8sIm0d/bGbzZFJRk3HKtxEckBmASduPObY691DVVixxNtUrSJktx/TZaB42pUQk4j+7FuOVNNPra44hDdnyGhmYBBf2B4kjXVMjL+0NCblFIN1+qjmcol44k6NFKFF54q05bjR3CRyYdAnNTCOyt9va0oB6lDlKHplSZmAOH9JGMUki/HDJbABESXMnyIpux27w9SQ8aJStYttnJWHALO1hiFJsxbz5KUkldH6Ny1p/2W5QIDAQAB"
-    val publicKey = KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(io.legado.app.utils.Base64.decode(publicKeyString, 2)))
-    return EncoderUtils.decryptSegmentByPublicKey(content, publicKey)
-}
-
-fun validateEmail(email: String): Boolean {
-    val regex = Regex("^[A-Za-z0-9._%+-]+@(163|126|qq|yahoo|sina|sohu|yeah|139|189|21cn|outlook|gmail|icloud).com$")
-    return regex.matches(email)
-}
-
-fun sendEmail(toEmail: String, subject: String, body: String): Boolean {
-    val host = "smtp.qiye.aliyun.com"
-    val port = 465
-    val sendCommand = fun(writer: OutputStreamWriter, reader: BufferedReader, command: Pair<String, Int>): Boolean {
-        val cmd = command.first
-        val expectCode = command.second
-        logger.debug("Send command {}, expect code {}", cmd.trim(), expectCode)
-        writer.write("$cmd")
-        writer.flush()
-        val response = reader.readLine()
-        logger.debug("Response {}", response)
-        if (!response.isNullOrEmpty()) {
-            if (!response.startsWith("" + expectCode)) {
-                logger.error("Error response from SMTP server.")
-                return false
-            }
-            return true
-        }
-        logger.error("SMTP server no response.")
-        return false
-    }
-    try {
-        val sslSocketFactory = SSLSocketFactory.getDefault()
-        val socket = sslSocketFactory.createSocket(host, port)
-        val outputStream: OutputStream = socket.getOutputStream()
-        val writer = OutputStreamWriter(outputStream)
-        val inputStream: InputStream = socket.getInputStream()
-        val reader = inputStream.reader(Charsets.UTF_8).buffered()
-        val response = reader.readLine()
-        if (!response.startsWith("220")) {
-            logger.error("Error connecting to the SMTP server.")
-            return false
-        }
-        val commandList = getCommand(arrayListOf(toEmail), subject, body)
-        var res = false
-        var i = 0
-        val n = commandList.size
-        while (i < n) {
-            res = sendCommand(writer, reader, commandList[i++])
-            if (!res) {
-                break
-            }
-        }
-        writer.close()
-        reader.close()
-        socket.close()
-        return res
-    } catch (e: Exception) {
-        e.printStackTrace()
-        return false
-    }
-}
-
-fun getCommand(to: List<String>, subject: String, body: String): List<Pair<String, Int>> {
-    val username = "no-reply@onmy.top"
-    val password = "no-reply@1."
-    val from = "no-reply@onmy.top"
-    val fromname = "Reader"
-    val separator = "----=_Part_" + System.currentTimeMillis() + UUID.randomUUID()
-    val command = mutableListOf(Pair("HELO sendmail\r\n", 250))
-    if (!username.isNullOrEmpty()) {
-        command.add(Pair("AUTH LOGIN\r\n", 334))
-        command.add(Pair(encodeBase64(username) + "\r\n", 334))
-        command.add(Pair(encodeBase64(password) + "\r\n", 235))
-    }
-    command.add(Pair("MAIL FROM: <" + from + ">\r\n", 250))
-    var header = "FROM: " + fromname + '<' + from + ">\r\n"
-    if (!to.isNullOrEmpty()) {
-        val count = to.size
-        if (count == 1) {
-            command.add(Pair("RCPT TO: <" + to[0] + ">\r\n", 250))
-            header = header + "TO: <" + to[0] + ">\r\n"
-        } else {
-            var index = 0
-            while (index < count) {
-                val i = index++
-                command.add(Pair("RCPT TO: <" + to[i] + ">\r\n", 250))
-                header = if (i == 0) {
-                    header + "TO: <" + to[i] + '>'
-                } else if (i + 1 == count) {
-                    header + ",<" + to[i] + ">\r\n"
-                } else {
-                    header + ",<" + to[i] + '>'
-                }
-            }
-        }
-    }
-    header = header + "Subject: =?UTF-8?B?" + encodeBase64(subject) + "?=\r\n"
-    header = header + "Content-Type: multipart/alternative;\r\n"
-    header = header + "\tboundary=\"" + separator + '"'
-    header = header + "\r\nMIME-Version: 1.0\r\n"
-    header = header + "\r\n--" + separator + "\r\n"
-    header = header + "Content-Type:text/html; charset=utf-8\r\n"
-    header = header + "Content-Transfer-Encoding: base64\r\n\r\n"
-    header = header + encodeBase64(body) + "\r\n"
-    header = header + "--" + separator + "\r\n"
-    header = header + "\r\n.\r\n"
-    command.add(Pair("DATA\r\n", 354))
-    command.add(Pair(header, 250))
-    command.add(Pair("QUIT\r\n", 221))
-    return command
-}
-
-fun encodeBase64(text: String): String {
-    return Base64.getEncoder().encodeToString(text.toByteArray())
 }
 
 /**

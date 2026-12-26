@@ -1,121 +1,100 @@
-self.addEventListener("message", event => {
-  if (event.data && event.data.type === "CLEAR_HOME_CACHE") {
-    self.caches.delete("home");
-  }
+/*
+ * Reader PWA runtime is self-contained. The previous copy depended on the
+ * Workbox global but the generated page never imported it, so registration
+ * could install a worker that failed on every fetch.
+ */
+const READER_ASSET_VERSION = "__READER_ASSET_VERSION__";
+const READER_CACHE_PREFIX = "reader-pwa-" + READER_ASSET_VERSION + "-";
+const READER_SHELL_CACHE = READER_CACHE_PREFIX + "shell";
+const READER_RUNTIME_CACHE = READER_CACHE_PREFIX + "runtime";
+const READER_SHELL_FILES = [
+  "/", "/favicon.ico", "/manifest.json", "/vendor/vue.global.prod.js",
+  "/js/core.js", "/js/api.js", "/js/store.js", "/js/ui.js", "/js/shelf.js",
+  "/js/search.js", "/js/sources.js", "/js/library.js", "/js/account.js",
+  "/js/settings.js", "/js/media-engine.js", "/js/reader.js", "/js/media.js", "/js/app.js",
+  "/css/app.css", "/css/reader.css", "/css/skin-koodo.css", "/css/skin-midnight.css",
+  "/css/skin-swiss.css", "/css/skin-vintage.css", "/css/skin-zen.css",
+  "/static/fonts/instrument-sans.woff2", "/static/fonts/noto-sans-sc.woff2",
+  "/static/fonts/noto-serif-sc.woff2"
+];
+
+self.addEventListener("install", event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(READER_SHELL_CACHE);
+    await Promise.allSettled(READER_SHELL_FILES.map(async url => {
+      const response = await fetch(url, { cache: "reload" });
+      if (response.ok) await cache.put(url, response);
+    }));
+    await self.skipWaiting();
+  })());
 });
 
-workbox.routing.setDefaultHandler(async ({ event }) => {
-  let { request, target } = event;
+self.addEventListener("activate", event => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys
+      .filter(key => key.startsWith("reader-pwa-") && !key.startsWith(READER_CACHE_PREFIX))
+      .map(key => caches.delete(key)));
+    await self.clients.claim();
+  })());
+});
 
-  // 处理首页请求 networkFirst
-  try {
-    const url = new URL(request.url);
-    if (
-      url.origin === target.origin &&
-      (!url.pathname || url.pathname === "/")
-    ) {
-      const homeCache = await self.caches.open("home");
-      return fetch(request)
-        .then(fetchRes => {
-          if (fetchRes.type !== "opaque") {
-            let resClone = fetchRes.clone();
-            homeCache.put(request, fetchRes);
-            return resClone;
-          }
-        })
-        .catch(() => {
-          return homeCache.match(request);
-        });
-    }
-  } catch (error) {
-    //
+self.addEventListener("fetch", event => {
+  const request = event.request;
+  if (!request || request.method !== "GET") return;
+  let url;
+  try { url = new URL(request.url); } catch (e) { return; }
+  if (url.origin !== self.location.origin || url.pathname.indexOf("/reader3/") === 0) return;
+
+  if (request.mode === "navigate") {
+    event.respondWith((async () => {
+      try {
+        const response = await fetch(request);
+        if (response && response.ok) {
+          const cache = await caches.open(READER_SHELL_CACHE);
+          try { await cache.put("/", response.clone()); } catch (e) {}
+        }
+        return response;
+      } catch (e) {
+        const cache = await caches.open(READER_SHELL_CACHE);
+        return (await cache.match(request)) || (await cache.match("/")) || Response.error();
+      }
+    })());
+    return;
   }
 
-  // 判断是否有 precache
-  const precache = await self.caches.open(workbox.core.cacheNames.precache);
-  const precacheRes = await precache.match(
-    workbox.precaching.getCacheKeyForURL(request.url)
-  );
-  if (precacheRes) {
-    return precacheRes;
+  const cacheablePrefixes = ["/js/", "/css/", "/vendor/", "/static/", "/img/", "/bg/"];
+  if (!cacheablePrefixes.some(prefix => url.pathname.indexOf(prefix) === 0)) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(READER_RUNTIME_CACHE);
+    const cached = await cache.match(request, { ignoreSearch: true });
+    const network = fetch(request).then(async response => {
+      if (response && response.ok) {
+        try { await cache.put(request, response.clone()); } catch (e) {}
+      }
+      return response;
+    }).catch(() => null);
+    return cached || (await network) || Response.error();
+  })());
+});
+
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(clients => {
+    const client = clients.find(item => item.url.indexOf(self.location.origin) === 0);
+    return client ? client.focus() : self.clients.openWindow("/");
+  }));
+});
+
+self.addEventListener("message", event => {
+  const type = event.data && event.data.type;
+  if (type === "CLEAR_HOME_CACHE" || type === "CLEAR_READER_CACHE") {
+    event.waitUntil(caches.keys().then(keys => Promise.all(
+      keys.filter(key => key.startsWith("reader-pwa-") || key === "home").map(key => caches.delete(key))
+    )));
+  } else if (type === "CLEAR_RUNTIME_CACHE") {
+    event.waitUntil(caches.delete(READER_RUNTIME_CACHE));
+  } else if (type === "SKIP_WAITING") {
+    event.waitUntil(self.skipWaiting());
   }
-
-  // 处理api请求 networkOnly
-  if (request.url.indexOf("/reader3/") !== -1) {
-    return fetch(request);
-  }
-
-  const siteCache = await self.caches.open("SITE_CAHCE");
-  const opaqueCache = await self.caches.open("OPAQUE_CAHCE");
-
-  /**
-   *
-   * @param {Response} res
-   */
-  const isImage = function(res) {
-    const contentType = res.headers.get("Content-Type");
-    if (contentType && contentType.indexOf("image/") !== -1) {
-      return true;
-    }
-    return false;
-  };
-
-  /**
-   *
-   * @param {Response} res
-   */
-  const isFont = function(res) {
-    const contentType = res.headers.get("Content-Type");
-    if (contentType && contentType.indexOf("application/x-font") !== -1) {
-      return true;
-    }
-    return false;
-  };
-
-  // 通用请求，缓存 opaque 资源 和 图片资源
-  const doRequest = function(request) {
-    var originRequest = request;
-    // 站外资源去掉 referrer
-    if (
-      request.mode !== "navigate" &&
-      request.url.indexOf(request.referrer) === -1
-    ) {
-      // 站外资源强制缓存
-      request = new Request(request, { referrer: "" });
-    }
-
-    // 对于不在 caches 中的资源进行请求
-    return fetch(request).then(fetchRes => {
-      if (fetchRes.type === "opaque") {
-        let resClone = fetchRes.clone();
-        opaqueCache.put(originRequest, fetchRes);
-        return resClone;
-      }
-      // 这里只缓存成功 && 请求是 GET 方式的结果，对于 POST 等请求，可把 indexDB 给用上
-      if (!fetchRes || fetchRes.status !== 200 || request.method !== "GET") {
-        return fetchRes;
-      }
-
-      // 只能缓存同源的图片、字体，跨域的资源都访问不了
-      let resClone = fetchRes.clone();
-      if (isImage(fetchRes) || isFont(fetchRes)) {
-        siteCache.put(originRequest, fetchRes);
-      }
-
-      return resClone;
-    });
-  };
-
-  // 先从 caches 中寻找是否有匹配
-  return opaqueCache.match(request).then(res => {
-    if (res) {
-      return res;
-    }
-    return siteCache.match(request).then(res => {
-      if (res) {
-        return res;
-      }
-      return doRequest(request);
-    });
-  });
 });

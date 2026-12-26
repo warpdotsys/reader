@@ -2,6 +2,8 @@ package com.htmake.reader.api.controller
 
 import com.google.gson.reflect.TypeToken
 import com.htmake.reader.config.AppConfig
+import com.htmake.reader.license.LicenseService
+import com.htmake.reader.license.ManagerAuthPolicy
 import com.htmake.reader.entity.User
 import com.htmake.reader.utils.SpringContextUtils
 import com.htmake.reader.utils.asJsonObject
@@ -34,6 +36,23 @@ import kotlin.coroutines.CoroutineContext
 
 private val logger: KLogger = KotlinLogging.logger { }
 
+internal class ContiguousIndexWatermark(startIndex: Int) {
+    private val pending = HashSet<Int>()
+    private var watermark = startIndex
+
+    @Synchronized
+    fun markCompleted(index: Int) {
+        if (index <= watermark) return
+        pending.add(index)
+        while (pending.remove(watermark + 1)) {
+            watermark++
+        }
+    }
+
+    @Synchronized
+    fun value(): Int = watermark
+}
+
 open class BaseController(override val coroutineContext: CoroutineContext) : CoroutineScope {
 
     private var loginExpireDays: Int = 7
@@ -65,6 +84,17 @@ open class BaseController(override val coroutineContext: CoroutineContext) : Cor
                     tokenMap[user.token] = expire
                 }
                 tokenMap.values.removeAll { it < user.last_login_at }
+                val policy = LicenseService.policy(context.request().host())
+                val sessionLimit = policy.maxSessionsPerUser
+                if (sessionLimit > 0 && tokenMap.size > sessionLimit) {
+                    val removeCount = tokenMap.size - sessionLimit
+                    tokenMap.entries
+                        .filter { it.key != user.token }
+                        .sortedBy { it.value }
+                        .take(removeCount)
+                        .map { it.key }
+                        .forEach { tokenMap.remove(it) }
+                }
                 user.token_map = tokenMap
             }
             var userMap: MutableMap<String, Map<String, Any>> = linkedMapOf()
@@ -76,6 +106,7 @@ open class BaseController(override val coroutineContext: CoroutineContext) : Cor
             saveStorage("data", "users", value = Json.encode(userMap))
             val loginData = formatUser(user)
             context.session().put("username", user.username)
+            context.session().put("authFingerprint", UserSessionSafetyPolicy.sessionFingerprint(user))
             context.put("username", user.username)
             return loginData
         } finally {
@@ -88,14 +119,17 @@ open class BaseController(override val coroutineContext: CoroutineContext) : Cor
             return true
         }
         val username = context.session().get<String>("username") ?: ""
+        val sessionFingerprint = context.session().get<String>("authFingerprint") ?: ""
         val userInfo = getUserInfoClass(username)
-        if (userInfo != null) {
+        if (userInfo != null && UserSessionSafetyPolicy.isSessionValid(userInfo, sessionFingerprint)) {
             context.put("username", userInfo.username)
             context.put("userInfo", userInfo)
             return true
         }
         val accessToken = context.queryParam("accessToken").firstOrNull() ?: ""
-        if (!accessToken.isNullOrEmpty()) {
+        /* openApi 关闭时只允许会话 Cookie 鉴权，令牌不能绕过许可证的开放 API 开关。 */
+        val openApiAllowed = LicenseService.policy(context.request().host()).feature("openApi")
+        if (!accessToken.isNullOrEmpty() && openApiAllowed) {
             var userMap: MutableMap<String, Map<String, Any>> = LinkedHashMap()
             val userMapJson = asJsonObject(getStorage("data", "users"))
             if (userMapJson != null) {
@@ -139,19 +173,17 @@ open class BaseController(override val coroutineContext: CoroutineContext) : Cor
     }
 
     fun checkManagerAuth(context: RoutingContext): Boolean {
-        if (!appConfig.secure) {
-            return true
-        }
-        if (appConfig.secureKey.isEmpty()) {
-            return true
-        }
-        val secureKey = context.queryParam("secureKey").firstOrNull() ?: ""
-        if (secureKey == appConfig.secureKey) {
+        val secureKey = context.queryParam("secureKey").firstOrNull().orEmpty()
+        if (ManagerAuthPolicy.verify(appConfig.secure, appConfig.secureKey, secureKey)) {
             val userNS = context.queryParam("userNS").firstOrNull()
+            if (!userNS.isNullOrEmpty() && !SafePathSegment.isValid(userNS)) {
+                context.remove<Any>("userNameSpace")
+                return false
+            }
             if (!userNS.isNullOrEmpty()) {
                 context.put("userNameSpace", userNS)
             } else {
-                context.remove("userNameSpace")
+                context.remove<Any>("userNameSpace")
             }
             return true
         }
@@ -162,13 +194,20 @@ open class BaseController(override val coroutineContext: CoroutineContext) : Cor
         if (!appConfig.secure) {
             return "default"
         }
+        val requestedNamespace = context.queryParam("userNS").firstOrNull()
+        if (!requestedNamespace.isNullOrEmpty() && !SafePathSegment.isValid(requestedNamespace)) {
+            throw IllegalArgumentException("非法用户名空间")
+        }
         checkManagerAuth(context)
         val userNS: String? = context.get<String>("userNameSpace")
-        if (!userNS.isNullOrEmpty()) {
+        if (!userNS.isNullOrEmpty() && SafePathSegment.isValid(userNS)) {
             return userNS
         }
         val username: String? = context.get<String>("username")
-        if (username != null) {
+        if (!username.isNullOrEmpty()) {
+            if (!SafePathSegment.isValid(username)) {
+                throw IllegalArgumentException("非法用户存储空间")
+            }
             return username
         }
         return "default"
@@ -180,10 +219,17 @@ open class BaseController(override val coroutineContext: CoroutineContext) : Cor
             is RoutingContext -> userNameSpace = getUserNameSpace(context)
             is String -> userNameSpace = context
         }
-        if (userNameSpace.isEmpty()) {
-            return getStorage("data", *path)
+        val pathParts = path
+            .flatMap { it.split('/', '\\') }
+            .filter { it.isNotBlank() }
+            .toTypedArray()
+        if (pathParts.isEmpty()) {
+            return null
         }
-        return getStorage("data", userNameSpace, *path)
+        if (userNameSpace.isEmpty()) {
+            return getStorage("data", *pathParts)
+        }
+        return getStorage("data", userNameSpace, *pathParts)
     }
 
     fun saveUserStorage(context: Any, path: String, value: Any) {
@@ -192,11 +238,15 @@ open class BaseController(override val coroutineContext: CoroutineContext) : Cor
             is RoutingContext -> userNameSpace = getUserNameSpace(context)
             is String -> userNameSpace = context
         }
-        if (userNameSpace.isEmpty()) {
-            saveStorage("data", path, value = value)
+        val pathParts = path.split('/', '\\').filter { it.isNotBlank() }.toTypedArray()
+        if (pathParts.isEmpty()) {
             return
         }
-        saveStorage("data", userNameSpace, path, value = value)
+        if (userNameSpace.isEmpty()) {
+            saveStorage("data", *pathParts, value = value)
+            return
+        }
+        saveStorage("data", userNameSpace, *pathParts, value = value)
     }
 
     fun getUserInfoClass(username: String): User? {
@@ -284,12 +334,12 @@ open class BaseController(override val coroutineContext: CoroutineContext) : Cor
         startIndex: Int,
         endIndex: Int,
         handler: suspend CoroutineScope.(Int) -> Any?,
-        onResult: suspend (Any?) -> Unit
+        onResult: suspend (Int, Any?) -> Unit
     ) = coroutineScope {
         if (startIndex >= endIndex) return@coroutineScope
         val total = endIndex - startIndex
         val workers = minOf(maxOf(concurrentCount, 1), total)
-        val channel = Channel<Any?>(Channel.UNLIMITED)
+        val channel = Channel<Pair<Int, Any?>>(Channel.UNLIMITED)
         val next = AtomicInteger(startIndex)
         val remaining = AtomicInteger(workers)
         repeat(workers) {
@@ -305,15 +355,15 @@ open class BaseController(override val coroutineContext: CoroutineContext) : Cor
                         } catch (e: Exception) {
                             null
                         }
-                        if (r != null) channel.send(r)
+                        if (r != null) channel.send(i to r)
                     }
                 } finally {
                     if (remaining.decrementAndGet() == 0) channel.close()
                 }
             }
         }
-        for (item in channel) {
-            onResult(item)
+        for ((index, item) in channel) {
+            onResult(index, item)
         }
     }
 
@@ -436,16 +486,23 @@ open class BaseController(override val coroutineContext: CoroutineContext) : Cor
                 deferredList.clear()
                 break
             }
-            if (lastIndex < endIndex - 1) {
+            if (lastIndex < endIndex) {
                 continue
             }
+            val tailResults = arrayListOf<Any?>()
             for (i in deferredList.indices) {
                 try {
-                    resultList.add(deferredList[i].await())
+                    tailResults.add(deferredList[i].await())
                 } catch (e: Exception) {
                 }
             }
             deferredList.clear()
+            // 这一批是在最后一个下标派发后才完成的：此前 needContinue 只拿到了
+            // 先完成的子集。尾部结果必须再回传一次，否则换源搜索等调用方会丢掉
+            // 慢源（尤其是队列里最后一个源）的结果。
+            if (tailResults.isNotEmpty()) {
+                needContinue(tailResults, loopCount)
+            }
             break
         }
     }
@@ -484,7 +541,13 @@ open class BaseController(override val coroutineContext: CoroutineContext) : Cor
     protected fun resolveBookSourceFile(userNameSpace: String): File? {
         val userFile = getStorageFile("data", userNameSpace, "bookSource")
         val defaultFile = getStorageFile("data", "default", "bookSource")
+        if (!userFile.exists()) {
+            getStorage("data", userNameSpace, "bookSource")
+        }
         if (userFile.exists() && isBookSourceTable(userFile)) return userFile
+        if (!defaultFile.exists()) {
+            getStorage("data", "default", "bookSource")
+        }
         if (defaultFile.exists()) return defaultFile
         return if (userFile.exists()) userFile else null
     }
@@ -510,12 +573,20 @@ open class BaseController(override val coroutineContext: CoroutineContext) : Cor
         }
     }
 
-    protected fun resolveUnder(rootDir: File, relative: String): File? {
+    protected fun resolveUnder(
+        rootDir: File,
+        relative: String,
+        allowRoot: Boolean = true
+    ): File? {
         return try {
             val root = rootDir.canonicalFile
             val target = File(root, relative.trimStart('/', '\\')).canonicalFile
             val rootPath = root.path
-            if (target.path == rootPath || target.path.startsWith(rootPath + File.separator)) target else null
+            when {
+                target.path == rootPath -> if (allowRoot) root else null
+                target.path.startsWith(rootPath + File.separator) -> target
+                else -> null
+            }
         } catch (e: Exception) {
             null
         }

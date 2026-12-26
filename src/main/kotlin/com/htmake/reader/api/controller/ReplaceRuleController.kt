@@ -2,6 +2,7 @@ package com.htmake.reader.api.controller
 
 import com.htmake.reader.api.ReturnData
 import com.htmake.reader.db.DB
+import com.htmake.reader.license.LicenseService
 import io.legado.app.data.entities.ReplaceRule
 import io.vertx.core.json.JsonObject
 import io.vertx.ext.web.RoutingContext
@@ -33,7 +34,27 @@ class ReplaceRuleController(coroutineContext: CoroutineContext) :
         return var2.name == var1.getString("name")
     }
 
-    override fun beforeSave(var1: ReplaceRule, db: DB<ReplaceRule>): ReturnData? {
+    override fun preCheck(context: RoutingContext): ReturnData? {
+        if (!LicenseService.policy(context.request().host()).feature("replaceRules")) {
+            return ReturnData().setErrorMsg("当前许可证未开启替换净化规则")
+        }
+        return null
+    }
+
+    override fun checkAddQuota(
+        context: RoutingContext,
+        db: DB<ReplaceRule>,
+        existingCount: Int,
+        addingCount: Int
+    ): ReturnData? {
+        val limit = LicenseService.policy(context.request().host()).replaceRuleLimit
+        if (limit > 0 && existingCount + addingCount > limit) {
+            return ReturnData().setErrorMsg("已达到替换规则数上限 $limit")
+        }
+        return null
+    }
+
+    override fun beforeSave(context: RoutingContext, var1: ReplaceRule, db: DB<ReplaceRule>): ReturnData? {
         val returnData = ReturnData()
         if (var1.name.isEmpty()) {
             return returnData.setErrorMsg("名称不能为空")

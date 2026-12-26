@@ -17,7 +17,7 @@ class ReturnData {
         return this
     }
 
-    fun setData(data: Any, msg: String = ""): ReturnData {
+    fun setData(data: Any?, msg: String = ""): ReturnData {
         isSuccess = true
         errorMsg = msg
         this.data = data

@@ -330,16 +330,6 @@
                   <span class="row-main"><span class="row-title">下载数据备份</span><span class="row-desc">导出完整备份到本地</span></span>
                   <span class="row-go"><i class="el-icon-arrow-right"></i></span>
                 </button>
-                <button class="row row-act" type="button" v-if="isShowActiveLicenseBtn" @click="showActiveLicenseDialog">
-                  <span class="row-ic"><i class="el-icon-medal"></i></span>
-                  <span class="row-main"><span class="row-title">授权管理</span><span class="row-desc">激活或更换授权码</span></span>
-                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
-                </button>
-                <button class="row row-act" type="button" @click="showLicense">
-                  <span class="row-ic"><i class="el-icon-info"></i></span>
-                  <span class="row-main"><span class="row-title">查看授权信息</span><span class="row-desc">当前授权状态与有效期</span></span>
-                  <span class="row-go"><i class="el-icon-arrow-right"></i></span>
-                </button>
                 <button class="row row-act" type="button" v-if="$store.state.showManagerMode && !$store.state.isManagerMode" @click="loadUserList">
                   <span class="row-ic"><i class="el-icon-s-custom"></i></span>
                   <span class="row-main"><span class="row-title">进入管理模式</span><span class="row-desc">管理多用户与权限</span></span>
@@ -2049,7 +2039,7 @@ export default {
         username: "",
         password: ""
       },
-      isTauri: window.__TAURI__,
+      isTauri: !!(window.__TAURI__ || window.__TAURI_INTERNALS__),
       keyword: "",
       showShelfSettingsDialog: false,
       searchBookSourceListMap: {},
@@ -2295,13 +2285,6 @@ export default {
       this.webviewLoginName = source.bookSourceName || "";
       this.webviewLoginNS = this.$store.state.userNS || "default";
       this.showWebviewLogin = true;
-    },
-    // 触发授权弹窗（实际显示由 App.vue 的 eventBus 监听控制）
-    showLicense() {
-      eventBus.$emit("showLicenseDialog");
-    },
-    showActiveLicenseDialog() {
-      eventBus.$emit("showActiveLicenseDialog");
     },
     init(refresh) {
       this.$root.$children[0].init(refresh);
@@ -4395,14 +4378,6 @@ export default {
         me: "后端连接、用户空间、备份与 WebDAV",
       };
       return m[this.navSection] || "";
-    },
-    // 原版逻辑：管理员模式 + 官方域名才显示「授权管理」入口，
-    // 自建部署下恒为 false（「查看授权信息」不受此限制）
-    isShowActiveLicenseBtn() {
-      return (
-        this.$store.state.isManagerMode &&
-        window.location.host.indexOf("htmake") >= 0
-      );
     },
     ...mapGetters([
       "collapseMenu",

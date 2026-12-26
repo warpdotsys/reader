@@ -29,6 +29,7 @@ data class RssSource(
     override var header: String? = null,
     override var loginUrl: String? = null,
     override var loginUi: String? = null,
+    override var jsLib: String? = null,
     var loginCheckJs: String? = null,
     var sortUrl: String? = null,
     var singleUrl: Boolean = false,
@@ -77,6 +78,7 @@ data class RssSource(
                 enabledCookieJar == source.enabledCookieJar &&
                 equal(sourceComment, source.sourceComment) &&
                 equal(sourceGroup, source.sourceGroup) &&
+                equal(jsLib, source.jsLib) &&
                 equal(ruleArticles, source.ruleArticles) &&
                 equal(ruleNextPage, source.ruleNextPage) &&
                 equal(ruleTitle, source.ruleTitle) &&
@@ -145,6 +147,7 @@ data class RssSource(
                     concurrentRate = doc.readString("$.concurrentRate"),
                     header = doc.readString("$.header"),
                     loginUrl = doc.readString("$.loginUrl"),
+                    jsLib = doc.readString("$.jsLib"),
                     loginCheckJs = doc.readString("$.loginCheckJs"),
                     sortUrl = doc.readString("$.sortUrl"),
                     singleUrl = doc.readBool("$.singleUrl") ?: false,

@@ -387,6 +387,90 @@
       "description": "Permission identifier",
       "oneOf": [
         {
+          "description": "Enables the check_java command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-check-java",
+          "markdownDescription": "Enables the check_java command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_config command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-config",
+          "markdownDescription": "Enables the get_config command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the relaunch_app command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-relaunch-app",
+          "markdownDescription": "Enables the relaunch_app command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the save_config command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-save-config",
+          "markdownDescription": "Enables the save_config command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the server_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-server-status",
+          "markdownDescription": "Enables the server_status command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the server_url command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-server-url",
+          "markdownDescription": "Enables the server_url command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the stop_server command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-stop-server",
+          "markdownDescription": "Enables the stop_server command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the check_java command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-check-java",
+          "markdownDescription": "Denies the check_java command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_config command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-config",
+          "markdownDescription": "Denies the get_config command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the relaunch_app command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-relaunch-app",
+          "markdownDescription": "Denies the relaunch_app command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the save_config command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-save-config",
+          "markdownDescription": "Denies the save_config command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the server_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-server-status",
+          "markdownDescription": "Denies the server_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the server_url command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-server-url",
+          "markdownDescription": "Denies the server_url command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the stop_server command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-stop-server",
+          "markdownDescription": "Denies the stop_server command without any pre-configured scope."
+        },
+        {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",
           "type": "string",
           "const": "core:default",

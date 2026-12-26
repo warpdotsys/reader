@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import io.legado.app.data.entities.rule.BookInfoRule
 import io.legado.app.data.entities.rule.ContentRule
 import io.legado.app.data.entities.rule.ExploreRule
+import io.legado.app.data.entities.rule.ReviewRule
 import io.legado.app.data.entities.rule.SearchRule
 import io.legado.app.data.entities.rule.TocRule
 import io.legado.app.help.SourceAnalyzer
@@ -33,18 +34,24 @@ data class BookSource(
     override var loginUrl: String? = null,
     override var loginUi: String? = null,
     var loginCheckJs: String? = null,
+    var coverDecodeJs: String? = null,
+    override var jsLib: String? = null,
+    var eventListener: Boolean = false,
     var bookSourceComment: String? = null,
     var variableComment: String? = null,
     var lastUpdateTime: Long = 0L,
     var respondTime: Long = 180000L,
     var weight: Int = 0,
     var exploreUrl: String? = null,
+    var exploreScreen: String? = null,
     var ruleExplore: ExploreRule? = null,
     var searchUrl: String? = null,
     var ruleSearch: SearchRule? = null,
     var ruleBookInfo: BookInfoRule? = null,
     var ruleToc: TocRule? = null,
-    var ruleContent: ContentRule? = null
+    var ruleContent: ContentRule? = null,
+    var ruleReview: ReviewRule? = null,
+    var customButton: Boolean = false
 ) : BaseSource {
 
     private var searchRuleV: SearchRule? = null
@@ -105,13 +112,22 @@ data class BookSource(
             enabledCookieJar == source.enabledCookieJar &&
             equal(header, source.header) &&
             equal(loginUrl, source.loginUrl) &&
+            equal(loginUi, source.loginUi) &&
+            equal(loginCheckJs, source.loginCheckJs) &&
+            equal(coverDecodeJs, source.coverDecodeJs) &&
+            equal(jsLib, source.jsLib) &&
+            eventListener == source.eventListener &&
+            customButton == source.customButton &&
+            equal(variableComment, source.variableComment) &&
+            equal(exploreScreen, source.exploreScreen) &&
             equal(exploreUrl, source.exploreUrl) &&
             equal(searchUrl, source.searchUrl) &&
             searchRule == source.searchRule &&
             exploreRule == source.exploreRule &&
             bookInfoRule == source.bookInfoRule &&
             tocRule == source.tocRule &&
-            contentRule == source.contentRule
+            contentRule == source.contentRule &&
+            ruleReview == source.ruleReview
     }
 
     private fun equal(a: String?, b: String?): Boolean {

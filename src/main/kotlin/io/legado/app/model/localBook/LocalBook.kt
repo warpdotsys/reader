@@ -42,6 +42,12 @@ object LocalBook {
         if (chapters.isEmpty()) {
             throw TocEmptyException("Chapterlist is empty  ${book.getLocalFile()}")
         }
+        if (book.getReverseToc()) {
+            chapters.reverse()
+            chapters.forEachIndexed { index, chapter ->
+                chapter.index = index
+            }
+        }
         return chapters
     }
 

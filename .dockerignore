@@ -23,16 +23,14 @@ desktop/node_modules/
 desktop/src-tauri/target/
 desktop/dist/
 
-# 前端产物：镜像内由 node 阶段自行构建，不要把本地产物带进去
-src/main/resources/web/js/main.*.js
-src/main/resources/web/js/chunk-vendors.*.js
-src/main/resources/web/js/index.*.js
-src/main/resources/web/js/index~reader.*.js
-src/main/resources/web/js/reader.*.js
-src/main/resources/web/js/setting.*.js
-src/main/resources/web/css/*.css
-src/main/resources/web/index.html
-src/main/resources/web/service-worker.js
+# 本地截图、测试与 Agent 目录
+.agents/
+web/preview/
+web/test/
+web/shot_*.json
+
+# 前端产物：镜像内由 node 阶段执行 node web/build.mjs 自行生成
+src/main/resources/web/
 .git/
 .gitignore
 

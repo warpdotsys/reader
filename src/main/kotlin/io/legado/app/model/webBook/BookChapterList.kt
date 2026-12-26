@@ -4,10 +4,13 @@ import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.rule.TocRule
+import io.legado.app.constant.AppPattern
 import io.legado.app.exception.TocEmptyException
+import io.legado.app.help.SafeScriptEngine
 import io.legado.app.model.DebugLog
 import io.legado.app.model.analyzeRule.AnalyzeRule
 import io.legado.app.model.analyzeRule.AnalyzeUrl
+import io.legado.app.utils.NetworkUtils
 import io.legado.app.utils.TextUtils
 import io.legado.app.utils.isTrue
 import kotlinx.coroutines.Dispatchers
@@ -21,7 +24,8 @@ import kotlin.coroutines.coroutineContext
  *
  * 分页策略：`nextTocUrl` 只给出一个下一页链接时串行翻页（每翻一页把新链接写回 while 条件），
  * 给出多个时用 [async] 并发抓取再合并。合并后按 `chapterList` 规则的前缀决定是否倒序
- * （`-` 倒序、`+` 顺序），最后用 [LinkedHashSet] 去重并按列表长度回写书籍的章节数。
+ * （`-` 倒序、`+` 顺序），去重后默认恢复正向阅读顺序；逐书开启 `readConfig.reverseToc`
+ * 时保留倒序展示，同时按最终展示顺序重写章节索引。
  */
 object BookChapterList {
 
@@ -42,6 +46,9 @@ object BookChapterList {
         }
         val tocRule = bookSource.tocRule
         val nextUrlList = arrayListOf(redirectUrl)
+        val seenNextUrls = linkedSetOf(
+            NetworkUtils.getAbsoluteURLWithoutOptions(redirectUrl, redirectUrl)
+        )
         var reverse = false
         var listRule = tocRule.chapterList ?: ""
         if (listRule.startsWith("-")) {
@@ -60,7 +67,10 @@ object BookChapterList {
             0 -> Unit
             1 -> {
                 var nextUrl = chapterData.second[0]
-                while (nextUrl.isNotEmpty() && !nextUrlList.contains(nextUrl)) {
+                while (
+                    nextUrl.isNotEmpty() &&
+                    seenNextUrls.add(NetworkUtils.getAbsoluteURLWithoutOptions(redirectUrl, nextUrl))
+                ) {
                     nextUrlList.add(nextUrl)
                     val analyzeUrl = AnalyzeUrl(
                         nextUrl,
@@ -71,8 +81,9 @@ object BookChapterList {
                     )
                     val res = analyzeUrl.getStrResponseAwait()
                     res.body?.let { nextBody ->
+                        val responseUrl = res.getUrl()
                         chapterData = analyzeChapterList(
-                            book, nextUrl, nextUrl, nextBody,
+                            book, responseUrl, responseUrl, nextBody,
                             tocRule, listRule, bookSource, true, false, debugLog
                         )
                         nextUrl = chapterData.second.firstOrNull() ?: ""
@@ -99,8 +110,9 @@ object BookChapterList {
                                 debugLog = debugLog
                             )
                             val res = analyzeUrl.getStrResponseAwait()
+                            val responseBody = res.body ?: return@async emptyList()
                             analyzeChapterList(
-                                book, urlStr, res.getUrl(), res.body!!,
+                                book, urlStr, res.getUrl(), responseBody,
                                 tocRule, listRule, bookSource, false, false, debugLog
                             ).first
                         }
@@ -119,8 +131,12 @@ object BookChapterList {
         }
         coroutineContext.ensureActive()
         val lh = LinkedHashSet(chapterList)
-        val list = ArrayList(lh)
-        list.reverse()
+        val latestChapter = lh.firstOrNull()
+        val list = if (book.getReverseToc()) {
+            ArrayList(lh)
+        } else {
+            ArrayList(lh).apply { reverse() }
+        }
         debugLog?.let {
             it.log(book.origin, "◇目录总数:${list.size}")
         }
@@ -128,8 +144,9 @@ object BookChapterList {
         list.forEachIndexed { index, bookChapter ->
             bookChapter.index = index
         }
-        if (list.size > 0) {
-            book.latestChapterTitle = list.last().title
+        applyFormatJs(book, bookSource, list, tocRule, debugLog)
+        if (latestChapter != null) {
+            book.latestChapterTitle = latestChapter.title
         }
         if (book.totalChapterNum < list.size) {
             book.lastCheckCount = list.size - book.totalChapterNum
@@ -152,6 +169,7 @@ object BookChapterList {
         debugLog: DebugLog? = null
     ): Pair<List<BookChapter>, List<String>> {
         val analyzeRule = AnalyzeRule(book, bookSource, debugLog)
+        analyzeRule.setCoroutineContext(coroutineContext)
         analyzeRule.setContent(body).setBaseUrl(baseUrl)
         analyzeRule.setRedirectUrl(redirectUrl)
         val chapterList = ArrayList<BookChapter>()
@@ -170,8 +188,16 @@ object BookChapterList {
             }
             analyzeRule.getStringList(nextTocRule, isUrl = true)?.let {
                 it.forEach { item ->
-                    if (item == redirectUrl) return@forEach
-                    nextUrlList.add(item)
+                    val itemKey = NetworkUtils.getAbsoluteURLWithoutOptions(redirectUrl, item)
+                    val pageKey = NetworkUtils.getAbsoluteURLWithoutOptions(redirectUrl, redirectUrl)
+                    if (
+                        itemKey != pageKey &&
+                        nextUrlList.none {
+                            NetworkUtils.getAbsoluteURLWithoutOptions(redirectUrl, it) == itemKey
+                        }
+                    ) {
+                        nextUrlList.add(item)
+                    }
                 }
             }
             if (log) {
@@ -189,6 +215,7 @@ object BookChapterList {
             val nameRule = analyzeRule.splitSourceRule(tocRule.chapterName)
             val urlRule = analyzeRule.splitSourceRule(tocRule.chapterUrl)
             val vipRule = analyzeRule.splitSourceRule(tocRule.isVip)
+            val payRule = analyzeRule.splitSourceRule(tocRule.isPay)
             val upTimeRule = analyzeRule.splitSourceRule(tocRule.updateTime)
             val isVolumeRule = analyzeRule.splitSourceRule(tocRule.isVolume)
             elements.forEachIndexed { index, item ->
@@ -201,12 +228,24 @@ object BookChapterList {
                 analyzeRule.chapter = bookChapter
                 bookChapter.title = analyzeRule.getString(nameRule)
                 bookChapter.url = analyzeRule.getString(urlRule)
-                bookChapter.tag = analyzeRule.getString(upTimeRule)
                 bookChapter.setUserNameSpace(book.getUserNameSpace())
                 val isVolume = analyzeRule.getString(isVolumeRule)
+                val updateInfo = analyzeRule.getString(upTimeRule)
                 bookChapter.isVolume = false
                 if (isVolume.isTrue()) {
                     bookChapter.isVolume = true
+                    bookChapter.tag = updateInfo
+                } else {
+                    val wordCountMatch = AppPattern.wordCountRegex.find(updateInfo)
+                    if (wordCountMatch != null) {
+                        bookChapter.wordCount = wordCountMatch.groupValues[1].trim()
+                        bookChapter.tag = updateInfo
+                            .replaceFirst(wordCountMatch.value, "")
+                            .trim()
+                            .ifEmpty { null }
+                    } else {
+                        bookChapter.tag = updateInfo
+                    }
                 }
                 if (bookChapter.url.isEmpty()) {
                     if (bookChapter.isVolume) {
@@ -229,9 +268,11 @@ object BookChapterList {
                 }
                 if (bookChapter.title.isNotEmpty()) {
                     val isVip = analyzeRule.getString(vipRule)
+                    bookChapter.isVip = isVip.isTrue()
                     if (isVip.isTrue()) {
                         bookChapter.title = "🔒" + bookChapter.title
                     }
+                    bookChapter.isPay = analyzeRule.getString(payRule).isTrue()
                     chapterList.add(bookChapter)
                 } else {
                     if (log) {
@@ -277,5 +318,45 @@ object BookChapterList {
             }
         }
         return Pair(chapterList, nextUrlList)
+    }
+
+    private suspend fun applyFormatJs(
+        book: Book,
+        bookSource: BookSource,
+        chapterList: List<BookChapter>,
+        tocRule: TocRule,
+        debugLog: DebugLog?
+    ) {
+        val formatJs = tocRule.formatJs?.takeIf { it.isNotBlank() } ?: return
+        val activeContext = coroutineContext
+        val results = SafeScriptEngine.evalBatch(
+            js = formatJs,
+            bindings = mapOf(
+                "gInt" to 0,
+                "book" to book,
+                "source" to bookSource
+            ),
+            iterations = chapterList.mapIndexed { index, chapter ->
+                mapOf(
+                    "index" to index + 1,
+                    "chapter" to chapter,
+                    "title" to chapter.title
+                )
+            },
+            cancellationCheck = { activeContext.ensureActive() }
+        )
+        results.forEachIndexed { index, result ->
+            val failure = result.failure
+            if (failure != null) {
+                debugLog?.log(
+                    bookSource.bookSourceUrl,
+                    "◇formatJs 第${index + 1}章失败：${failure.localizedMessage}"
+                )
+            } else {
+                result.value?.toString()?.takeIf { it.isNotEmpty() }?.let { title ->
+                    chapterList[index].title = title
+                }
+            }
+        }
     }
 }

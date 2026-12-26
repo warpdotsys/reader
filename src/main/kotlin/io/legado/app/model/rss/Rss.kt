@@ -7,6 +7,7 @@ import io.legado.app.model.analyzeRule.AnalyzeRule
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.model.analyzeRule.RuleData
 import io.legado.app.utils.NetworkUtils
+import kotlin.coroutines.coroutineContext
 
 object Rss {
 
@@ -49,6 +50,7 @@ object Rss {
         )
         val body = analyzeUrl.getStrResponseAwait().body
         val analyzeRule = AnalyzeRule(rssArticle, rssSource, debugLog)
+        analyzeRule.setCoroutineContext(coroutineContext)
         analyzeRule.setContent(body).setBaseUrl(
             NetworkUtils.getAbsoluteURL(rssArticle.origin, rssArticle.link)
         )

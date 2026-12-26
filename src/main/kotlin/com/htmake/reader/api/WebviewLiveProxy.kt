@@ -1,5 +1,6 @@
 package com.htmake.reader.api
 
+import com.htmake.reader.license.LicenseService
 import com.htmake.reader.utils.RemoteWebview
 import io.vertx.core.Vertx
 import io.vertx.core.http.HttpClient
@@ -9,6 +10,7 @@ import io.vertx.core.http.WebSocket
 import io.vertx.core.http.WebSocketConnectOptions
 import mu.KotlinLogging
 import java.net.URI
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 浏览器直通的 WebSocket 转发。
@@ -41,6 +43,34 @@ object WebviewLiveProxy {
      * @param local 已经升级好的、面向浏览器的那一端
      */
     fun handleUpgrade(vertx: Vertx, local: ServerWebSocket) {
+        val host = local.host()
+        val policy = LicenseService.policy(host)
+        if (!policy.feature("remoteWebview")) {
+            runCatching { local.reject(403) }
+            return
+        }
+        if (!WebviewIngressPolicy.ipAllowed(policy, local.remoteAddress())) {
+            logger.debug { "WebView 客户端 IP 校验失败，拒绝直通请求" }
+            runCatching { local.reject(403) }
+            return
+        }
+        val origin = local.headers().get("Origin")
+        val secureTransport = WebviewOriginPolicy.transportIsSecure(
+            isSsl = local.isSsl(),
+            remoteIp = local.remoteAddress()?.host()
+        ) { name ->
+            local.headers().get(name)
+        }
+        if (!WebviewIngressPolicy.transportAllowed(policy, secureTransport)) {
+            logger.debug { "WebView 握手不满足许可证 HTTPS 要求" }
+            runCatching { local.reject(403) }
+            return
+        }
+        if (!WebviewOriginPolicy.isAllowed(origin, host, secureTransport, policy.allowedOrigins)) {
+            logger.debug { "WebView Origin 校验失败，拒绝直通请求" }
+            runCatching { local.reject(403) }
+            return
+        }
         val base = RemoteWebview.remoteWebviewApi
         if (base.isNullOrEmpty()) {
             logger.debug { "渲染服务未配置，拒绝直通请求" }
@@ -77,9 +107,26 @@ object WebviewLiveProxy {
             .setURI(path)
             .setSsl(backend.secure)
 
+        // 浏览器侧握手已经完成，但渲染服务侧的握手仍可能进行中。先暂停读取，
+        // 让 Vert.x 在连接建立前对首帧做背压缓冲；pipe 挂好处理器后再恢复。
+        // 否则浏览器在 WebSocket.open 后立刻发送的首帧会因为此刻还没有 message
+        // handler 而丢失。
+        val localClosed = AtomicBoolean(false)
+        local.closeHandler {
+            localClosed.set(true)
+            client.close()
+        }
+        local.pause()
         client.webSocket(opts).onComplete { ar ->
             if (ar.succeeded()) {
-                pipe(local, ar.result(), client)
+                val remote = ar.result()
+                if (localClosed.get()) {
+                    runCatching { remote.close() }
+                    client.close()
+                    return@onComplete
+                }
+                pipe(local, remote, client)
+                local.resume()
             } else {
                 logger.warn(ar.cause()) { "连渲染服务失败: ${backend.host}:${backend.port}$path" }
                 runCatching { local.reject(502) }

@@ -3,6 +3,8 @@ package io.legado.app.data.entities
 import io.legado.app.constant.AppConst
 import io.legado.app.help.CacheManager
 import io.legado.app.help.JsExtensions
+import io.legado.app.help.SafeScriptEngine
+import io.legado.app.help.SharedJsLibrary
 import io.legado.app.help.http.CookieStore
 import io.legado.app.utils.Base64
 import io.legado.app.utils.EncoderUtils
@@ -18,6 +20,7 @@ interface BaseSource : JsExtensions {
     var loginUi: String?
     var header: String?
     var enabledCookieJar: Boolean?
+    var jsLib: String?
     val tag: String
 
     val key: String
@@ -130,6 +133,13 @@ interface BaseSource : JsExtensions {
 
     @Throws(Exception::class)
     fun evalJS(jsStr: String, bindingsConfig: SimpleBindings.() -> Unit = {}): Any? {
+        return evalJSDetailed(jsStr, bindingsConfig).value
+    }
+
+    fun evalJSDetailed(
+        jsStr: String,
+        bindingsConfig: SimpleBindings.() -> Unit = {}
+    ): SafeScriptEngine.Evaluation {
         val bindings = SimpleBindings()
         bindings.bindingsConfig()
         bindings["java"] = this
@@ -137,11 +147,20 @@ interface BaseSource : JsExtensions {
         bindings["baseUrl"] = key
         bindings["cookie"] = CookieStore(userNameSpace)
         bindings["cache"] = CacheManager(userNameSpace)
+        val libraries = try {
+            SharedJsLibrary.resolve(jsLib, userNameSpace)
+        } catch (e: Throwable) {
+            return SafeScriptEngine.Evaluation(null, e)
+        }
         /*
          * 走 SafeScriptEngine，不用内置引擎。
          * 内置引擎的黑名单只有 Runtime / File / AccessController 三条，
          * 实测一条普通书源规则就能读 /etc/passwd 并起进程。详见 SafeScriptEngine 注释。
          */
-        return io.legado.app.help.SafeScriptEngine.eval(jsStr, bindings)
+        return SafeScriptEngine.evalDetailed(
+            jsStr,
+            bindings,
+            librarySources = libraries
+        )
     }
 }

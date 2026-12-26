@@ -2,6 +2,7 @@ package com.htmake.reader.api.controller
 
 import com.htmake.reader.api.ReturnData
 import com.htmake.reader.db.DB
+import com.htmake.reader.license.LicenseService
 import io.legado.app.data.entities.Bookmark
 import io.vertx.core.json.JsonObject
 import io.vertx.ext.web.RoutingContext
@@ -22,7 +23,27 @@ class BookmarkController(coroutineContext: CoroutineContext) :
         return var2.time.equals(var1.getLong("time"))
     }
 
-    override fun beforeSave(var1: Bookmark, db: DB<Bookmark>): ReturnData? {
+    override fun preCheck(context: RoutingContext): ReturnData? {
+        if (!LicenseService.policy(context.request().host()).feature("bookmarks")) {
+            return ReturnData().setErrorMsg("当前许可证未开启书签功能")
+        }
+        return null
+    }
+
+    override fun checkAddQuota(
+        context: RoutingContext,
+        db: DB<Bookmark>,
+        existingCount: Int,
+        addingCount: Int
+    ): ReturnData? {
+        val limit = LicenseService.policy(context.request().host()).bookmarkLimit
+        if (limit > 0 && existingCount + addingCount > limit) {
+            return ReturnData().setErrorMsg("已达到书签数上限 $limit")
+        }
+        return null
+    }
+
+    override fun beforeSave(context: RoutingContext, var1: Bookmark, db: DB<Bookmark>): ReturnData? {
         val returnData = ReturnData()
         if (var1.bookName.isEmpty()) {
             if (var1.bookAuthor.isEmpty()) {

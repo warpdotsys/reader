@@ -107,7 +107,7 @@ object RssParserByRule {
             debugLog?.log(sourceUrl, "└${rssArticle.description}", log)
         }
         debugLog?.log(sourceUrl, "┌获取图片url", log)
-        rssArticle.image = analyzeRule.getString(ruleImage, null, true)
+        rssArticle.image = if (ruleImage.isEmpty()) null else analyzeRule.getString(ruleImage, null, true)
         debugLog?.log(sourceUrl, "└${rssArticle.image}", log)
         debugLog?.log(sourceUrl, "┌获取文章链接", log)
         rssArticle.link =

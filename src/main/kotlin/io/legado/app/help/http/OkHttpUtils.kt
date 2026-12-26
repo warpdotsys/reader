@@ -9,8 +9,11 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.CookieJar
 import okhttp3.FormBody
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Interceptor
 import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
@@ -26,78 +29,106 @@ import java.io.IOException
 import java.nio.charset.Charset
 import kotlin.coroutines.coroutineContext
 
+interface RawResponseCookieRecorder {
+    fun recordResponse(
+        url: HttpUrl,
+        requestMethod: String,
+        responseCode: Int,
+        location: String?,
+        setCookieHeaders: List<String>
+    )
+}
+
+private fun OkHttpClient.withCookieJar(cookieJar: CookieJar?): OkHttpClient {
+    if (cookieJar == null) return this
+    val builder = newBuilder().cookieJar(cookieJar)
+    if (cookieJar is RawResponseCookieRecorder) {
+        builder.addNetworkInterceptor(Interceptor { chain ->
+            val response = chain.proceed(chain.request())
+            cookieJar.recordResponse(
+                response.request.url,
+                response.request.method,
+                response.code,
+                response.header("Location"),
+                response.headers("Set-Cookie")
+            )
+            response
+        })
+    }
+    return builder.build()
+}
+
 suspend fun OkHttpClient.newCallResponse(
     retry: Int = 0,
+    cookieJar: CookieJar? = null,
     builder: Request.Builder.() -> Unit
-): Response = withContext(Dispatchers.IO) {
-    val requestBuilder = Request.Builder()
-    builder.invoke(requestBuilder)
-    var response: Response? = null
-    var i = 0
-    while (i <= retry) {
-        val index = i++
-        response = newCall(requestBuilder.build()).await()
-        if (response.isSuccessful) {
-            return@withContext response
+): Response {
+    val client = withCookieJar(cookieJar)
+    return withContext(Dispatchers.IO) {
+        val requestBuilder = Request.Builder()
+        builder.invoke(requestBuilder)
+        val lastAttempt = retry.coerceAtLeast(0)
+        var lastError: IOException? = null
+        for (attempt in 0..lastAttempt) {
+            val response = try {
+                client.newCall(requestBuilder.build()).await()
+            } catch (e: IOException) {
+                lastError = e
+                if (attempt == lastAttempt) throw e
+                continue
+            }
+            if (response.isSuccessful || attempt == lastAttempt) {
+                return@withContext response
+            }
+            // 重试前释放非最终响应体，避免 4xx/5xx 重试把连接池占满。
+            response.close()
         }
-        if (index != retry) {
-            continue
-        }
-        break
+        throw lastError ?: IOException("request failed")
     }
-    response!!
 }
 
 suspend fun OkHttpClient.newCallResponseBody(
     retry: Int = 0,
+    cookieJar: CookieJar? = null,
     builder: Request.Builder.() -> Unit
-): ResponseBody = newCallResponse(retry, builder).let {
+): ResponseBody = newCallResponse(retry, cookieJar, builder).let {
     it.body ?: throw IOException(it.message)
 }
 
 suspend fun OkHttpClient.newCall(
     retry: Int = 0,
+    cookieJar: CookieJar? = null,
     builder: Request.Builder.() -> Unit
 ): ResponseBody {
-    val requestBuilder = Request.Builder()
-    builder.invoke(requestBuilder)
-    var response: Response? = null
-    var i = 0
-    while (i <= retry) {
-        val index = i++
-        response = newCall(requestBuilder.build()).await()
-        if (response.isSuccessful) {
-            return response.body!!
-        }
-        if (index != retry) {
-            continue
-        }
-        break
-    }
-    return response!!.body ?: throw IOException(response.message)
+    return newCallResponse(retry, cookieJar, builder).body ?: throw IOException("response body is null")
 }
 
 suspend fun OkHttpClient.newCallStrResponse(
     retry: Int = 0,
+    cookieJar: CookieJar? = null,
     builder: Request.Builder.() -> Unit
 ): StrResponse {
+    val client = withCookieJar(cookieJar)
     val requestBuilder = Request.Builder()
     builder.invoke(requestBuilder)
-    var response: Response? = null
-    var i = 0
-    while (i <= retry) {
-        val index = i++
+    val lastAttempt = retry.coerceAtLeast(0)
+    var lastError: IOException? = null
+    for (attempt in 0..lastAttempt) {
         coroutineContext.ensureActive()
-        response = newCall(requestBuilder.build()).await()
-        if (response.isSuccessful) {
-            return StrResponse(response, response.body!!.text())
+        try {
+            val response = client.newCall(requestBuilder.build()).await()
+            if (!response.isSuccessful && attempt != lastAttempt) {
+                response.close()
+                continue
+            }
+            val body = response.body?.text() ?: response.message
+            return StrResponse(response, body)
+        } catch (e: IOException) {
+            lastError = e
+            if (attempt == lastAttempt) throw e
         }
-        if (index != retry) {
-            continue
-        }
-        break
     }
-    return StrResponse(response!!, response.body?.text() ?: response.message)
+    throw lastError ?: IOException("request failed")
 }
 
 suspend fun Call.await(): Response = suspendCancellableCoroutine { block ->
@@ -144,24 +175,36 @@ fun Request.Builder.get(
     queryMap: Map<String, String>,
     encoded: Boolean = false
 ) {
+    get(url, queryMap.toList(), encoded)
+}
+
+fun Request.Builder.get(
+    url: String,
+    queryList: List<Pair<String, String>>,
+    encoded: Boolean = false
+) {
     val httpBuilder = url.toHttpUrl().newBuilder()
-    queryMap.forEach {
+    queryList.forEach { (key, value) ->
         if (encoded) {
-            httpBuilder.addEncodedQueryParameter(it.key, it.value)
+            httpBuilder.addEncodedQueryParameter(key, value)
         } else {
-            httpBuilder.addQueryParameter(it.key, it.value)
+            httpBuilder.addQueryParameter(key, value)
         }
     }
     url(httpBuilder.build())
 }
 
 fun Request.Builder.postForm(form: Map<String, String>, encoded: Boolean = false) {
+    postForm(form.toList(), encoded)
+}
+
+fun Request.Builder.postForm(form: List<Pair<String, String>>, encoded: Boolean = false) {
     val formBody = FormBody.Builder()
-    form.forEach {
+    form.forEach { (key, value) ->
         if (encoded) {
-            formBody.addEncoded(it.key, it.value)
+            formBody.addEncoded(key, value)
         } else {
-            formBody.add(it.key, it.value)
+            formBody.add(key, value)
         }
     }
     post(formBody.build())

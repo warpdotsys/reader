@@ -5,8 +5,13 @@ import io.legado.app.data.entities.BookChapter
 import io.legado.app.utils.FileUtils
 import io.legado.app.utils.MD5Utils
 import io.legado.app.utils.XmlUtils
+import io.legado.app.utils.ZipUtils
+import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.nio.file.Paths
 import java.util.ArrayList
 import java.util.zip.ZipEntry
@@ -18,30 +23,40 @@ class CbzFile(var book: Book) {
     var info: Map<String, @JvmSuppressWildcards Any>? = null
 
     var cover: InputStream? = null
+    private var coverBytes: ByteArray? = null
+    private var parsed = false
 
     private fun parseBookInfo(): Pair<Map<String, @JvmSuppressWildcards Any>?, InputStream?> {
-        if (cover != null || info != null) {
-            return Pair(info, cover)
-        }
-        val zf = ZipFile(book.getLocalFile())
-        val entries = zf.entries()
-        val imageExt = listOf("jpg", "jpeg", "gif", "png", "bmp", "webp", "svg")
-        while (entries.hasMoreElements()) {
-            val entry = entries.nextElement() as ZipEntry
-            if (!entry.isDirectory) {
-                val name = entry.name
-                if (name.equals("ComicInfo.xml")) {
-                    val inputStream = zf.getInputStream(entry)
-                    info = XmlUtils.xml2map(inputStream)
-                } else if (cover == null) {
-                    val ext = FileUtils.getFileExtetion(name).toLowerCase(Locale.ROOT)
-                    if (imageExt.contains(ext)) {
-                        cover = zf.getInputStream(entry)
+        if (!parsed) {
+            val localFile = book.getLocalFile()
+            ZipUtils.validateArchive(localFile)
+            ZipFile(localFile).use { zf ->
+                val entries = zf.entries()
+                val imageExt = listOf("jpg", "jpeg", "gif", "png", "bmp", "webp", "svg")
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement() as ZipEntry
+                    if (!ZipUtils.isSafeEntryName(entry.name)) {
+                        throw IOException("Unsafe CBZ entry: ${entry.name}")
                     }
+                    if (!entry.isDirectory) {
+                        val name = entry.name
+                        if (name.equals("ComicInfo.xml") && info == null) {
+                            zf.getInputStream(entry).use { inputStream ->
+                                info = XmlUtils.xml2map(inputStream)
+                            }
+                        } else if (coverBytes == null) {
+                            val ext = FileUtils.getFileExtetion(name).toLowerCase(Locale.ROOT)
+                            if (imageExt.contains(ext)) {
+                                coverBytes = ZipUtils.readEntryBytes(zf, entry)
+                            }
+                        }
+                    }
+                    if (info != null && coverBytes != null) break
                 }
             }
-            if (cover != null && info != null) break
+            parsed = true
         }
+        cover = coverBytes?.let { ByteArrayInputStream(it) }
         return Pair(info, cover)
     }
 
@@ -62,40 +77,62 @@ class CbzFile(var book: Book) {
         book.coverUrl = "/" + relativeCoverUrl.replace("\\", "/")
         val coverUrl = Paths.get(book.workRoot(), "storage", relativeCoverUrl).toString()
         if (!File(coverUrl).exists()) {
-            val result = parseBookInfo()
-            if (result.second != null) {
-                val coverStream = result.second as InputStream
-                FileUtils.writeInputStream(coverUrl, coverStream)
+            parseBookInfo()
+            val bytes = coverBytes
+            if (bytes != null) {
+                FileUtils.writeInputStream(coverUrl, ByteArrayInputStream(bytes))
             }
         }
     }
 
     private fun getContent(chapter: BookChapter): String? {
-        return ""
+        val normalized = chapter.url.replace('\\', '/')
+        if (!ZipUtils.isSafeEntryName(normalized)) return ""
+        val encodedHref = normalized.split('/').joinToString("/") { segment ->
+            URLEncoder.encode(segment, StandardCharsets.UTF_8.name()).replace("+", "%20")
+        }
+        val alt = escapeHtml((book.name + " " + chapter.title).trim())
+        return "<img src=\"$encodedHref\" alt=\"$alt\" />"
+    }
+
+    private fun escapeHtml(value: String): String {
+        return value
+            .replace("&", "&amp;")
+            .replace("\"", "&quot;")
+            .replace("'", "&#39;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
     }
 
     private fun getChapterList(): ArrayList<BookChapter> {
         val chapterList = ArrayList<BookChapter>()
-        val zf = ZipFile(book.getLocalFile())
-        val entries = zf.entries()
         val imageFileList = ArrayList<String>()
-        while (entries.hasMoreElements()) {
-            val entry = entries.nextElement() as ZipEntry
-            if (!entry.isDirectory) {
-                val name = entry.name
-                if (!name.endsWith(".xml")) {
-                    imageFileList.add(name)
+        val localFile = book.getLocalFile()
+        ZipUtils.validateArchive(localFile)
+        ZipFile(localFile).use { zf ->
+            val entries = zf.entries()
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement() as ZipEntry
+                if (!ZipUtils.isSafeEntryName(entry.name)) {
+                    throw IOException("Unsafe CBZ entry: ${entry.name}")
+                }
+                if (!entry.isDirectory) {
+                    val name = entry.name
+                    if (!name.endsWith(".xml")) {
+                        imageFileList.add(name)
+                    }
                 }
             }
         }
         imageFileList.sort()
         for (i in 0 until imageFileList.size) {
             val name = imageFileList.get(i)
+            val normalizedName = name.replace('\\', '/')
             val chapter = BookChapter()
-            chapter.title = name
+            chapter.title = normalizedName
             chapter.index = i
             chapter.bookUrl = book.bookUrl
-            chapter.url = name
+            chapter.url = normalizedName
             chapterList.add(chapter)
         }
         book.latestChapterTitle = chapterList.lastOrNull()?.title
@@ -105,35 +142,44 @@ class CbzFile(var book: Book) {
 
     companion object {
 
-        private var cFile: CbzFile? = null
+        private val fileCache = LocalBookInstanceCache<CbzFile>()
 
-        @Synchronized
         private fun getCbzFile(book: Book): CbzFile {
-            if (cFile == null || cFile?.book?.bookUrl != book.bookUrl) {
-                cFile = CbzFile(book)
-                return cFile!!
-            }
-            cFile?.book = book
-            return cFile!!
+            return fileCache.get(book) { CbzFile(it) }
         }
 
-        @Synchronized
+        private inline fun <T> withFile(book: Book, block: (CbzFile) -> T): T {
+            val cbzFile = getCbzFile(book)
+            return synchronized(cbzFile) {
+                cbzFile.book = book
+                block(cbzFile)
+            }
+        }
+
         fun getChapterList(book: Book): ArrayList<BookChapter> {
-            return getCbzFile(book).getChapterList()
+            return withFile(book) { it.getChapterList() }
         }
 
-        @Synchronized
         fun getContent(book: Book, chapter: BookChapter): String? {
-            return getCbzFile(book).getContent(chapter)
+            return withFile(book) { it.getContent(chapter) }
         }
 
-        @Synchronized
         fun upBookInfo(book: Book, onlyCover: Boolean = false) {
-            if (onlyCover) {
-                getCbzFile(book).updateCover()
-                return
+            withFile(book) { cbzFile ->
+                if (onlyCover) {
+                    cbzFile.updateCover()
+                } else {
+                    cbzFile.upBookInfo()
+                }
             }
-            getCbzFile(book).upBookInfo()
+        }
+
+        internal fun clearCacheForTests() {
+            fileCache.clear()
+        }
+
+        internal fun cachedInstanceCountForTests(): Int {
+            return fileCache.size()
         }
     }
 }

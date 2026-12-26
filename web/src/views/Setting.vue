@@ -99,17 +99,47 @@
 <script>
 // 桌面客户端的启动器设置页。
 //
-// 在 Tauri 壳里通过 window.__TAURI__.invoke 与本机通信：
+// 在 Tauri 壳里通过 Tauri v1/v2 的 invoke 桥与本机通信：
 //   get_config   → 读启动参数
 //   check_java   → 校验 Java 路径（返回 bool）
 //   save_config  → 写启动参数（返回 bool）
 //   stop_server  → 停掉已启动的 reader 进程（返回 bool）
-//   process.relaunch() → 重启应用
+//   relaunch_app → 重启应用（兼容旧 process.relaunch / 插件进程 API）
 //
 // 在浏览器里没有 Tauri 运行时，表单禁用并给出说明，避免误以为改动会生效。
 
 const TAURI = () => (typeof window !== 'undefined' ? window.__TAURI__ : null);
-const canTauri = () => !!(TAURI() && TAURI().invoke);
+const canTauri = () => !!(
+  (TAURI() && (TAURI().invoke || (TAURI().core && TAURI().core.invoke))) ||
+  (typeof window !== 'undefined' && window.__TAURI_INTERNALS__ &&
+    typeof window.__TAURI_INTERNALS__.invoke === 'function')
+);
+const tauriInvoke = (cmd, args) => {
+  const t = TAURI();
+  if (t && typeof t.invoke === 'function') return t.invoke(cmd, args || {});
+  if (t && t.core && typeof t.core.invoke === 'function') return t.core.invoke(cmd, args || {});
+  if (window.__TAURI_INTERNALS__ && typeof window.__TAURI_INTERNALS__.invoke === 'function') {
+    return window.__TAURI_INTERNALS__.invoke(cmd, args || {});
+  }
+  return Promise.reject(new Error('必须在 Tauri 桌面客户端中打开'));
+};
+const relaunchTauri = () => {
+  const t = TAURI();
+  if (t && t.process && typeof t.process.relaunch === 'function') {
+    try {
+      return Promise.resolve(t.process.relaunch()).catch(() => tauriInvoke('relaunch_app'));
+    } catch (e) {}
+  }
+  if (typeof window !== 'undefined' && window.__TAURI_PLUGIN_PROCESS__ &&
+    typeof window.__TAURI_PLUGIN_PROCESS__.relaunch === 'function') {
+    try {
+      return Promise.resolve(window.__TAURI_PLUGIN_PROCESS__.relaunch())
+        .catch(() => tauriInvoke('relaunch_app'));
+    } catch (e) {}
+  }
+  if (canTauri()) return Promise.resolve(tauriInvoke('relaunch_app'));
+  return Promise.reject(new Error('当前桌面端未提供自动重启接口'));
+};
 
 const toForm = (cfg) => ({
   javaPath: cfg.javaPath || '',
@@ -150,7 +180,7 @@ export default {
     async loadConfig() {
       if (!canTauri()) return;
       try {
-        const cfg = await TAURI().invoke('get_config');
+        const cfg = await tauriInvoke('get_config');
         if (cfg && typeof cfg === 'object') this.form = toForm(cfg);
       } catch (e) {
         // 读不到就保持默认值，不阻塞页面
@@ -231,7 +261,7 @@ export default {
         // 1. 校验 Java
         let javaOk = false;
         try {
-          javaOk = await TAURI().invoke('check_java', { javaPath: cfg.javaPath || '' });
+          javaOk = await tauriInvoke('check_java', { javaPath: cfg.javaPath || '' });
         } catch (e) {
           javaOk = false;
         }
@@ -246,7 +276,7 @@ export default {
         // 2. 写配置
         let saved = false;
         try {
-          saved = await TAURI().invoke('save_config', { config: cfg });
+          saved = await tauriInvoke('save_config', { config: cfg });
         } catch (e) {
           this.$message.error('配置保存失败' + e);
           return;
@@ -256,15 +286,19 @@ export default {
         // 3. 停服务
         let stopped = false;
         try {
-          stopped = await TAURI().invoke('stop_server', { config: cfg });
+          stopped = await tauriInvoke('stop_server', { config: cfg });
         } catch (e) {
           this.$message.error('reader停止失败，请手动重启软件' + e);
           return;
         }
         if (!stopped) return;
 
-        // 4. 重启
-        TAURI().process.relaunch();
+        // 4. 重启（旧 process 插件优先，缺失时调用应用自带 relaunch_app）
+        try {
+          await relaunchTauri();
+        } catch (e) {
+          this.$message.error('配置已保存，请手动重启软件' + e);
+        }
       } finally {
         this.saving = false;
       }
@@ -274,9 +308,13 @@ export default {
       this.$router.push({ path: "/" });
     },
 
-    onCancel() {
+    async onCancel() {
       if (canTauri()) {
-        TAURI().process.relaunch();
+        try {
+          await relaunchTauri();
+        } catch (e) {
+          this.$message.error('重启失败，请手动重启软件' + e);
+        }
       } else {
         // 浏览器里 loadConfig 会直接 return（非 Tauri），点了没反应。返回书架。
         this.goBack();

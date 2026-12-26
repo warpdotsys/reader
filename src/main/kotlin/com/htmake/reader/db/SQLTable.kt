@@ -66,8 +66,8 @@ class SQLTable<T>(userNameSpace: String, name: String) : DB<T>(userNameSpace, na
         checker: (JsonObject, T) -> Boolean
     ) {
         var dataList = readAll()
-        var existIndex = -1
         for (j in value) {
+            var existIndex = -1
             for (i in 0 until dataList.size()) {
                 val jsonObject = dataList.getJsonObject(i)
                 if (checker(jsonObject, j)) {

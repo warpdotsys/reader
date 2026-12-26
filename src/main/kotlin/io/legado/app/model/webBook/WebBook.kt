@@ -5,13 +5,20 @@ import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.exception.NoStackTraceException
+import io.legado.app.help.http.CookieStore
 import io.legado.app.help.http.StrResponse
 import io.legado.app.model.Debug
 import io.legado.app.model.DebugLog
+import io.legado.app.model.analyzeRule.AnalyzeRule
 import io.legado.app.model.analyzeRule.AnalyzeUrl
-import kotlin.jvm.internal.Ref
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import mu.KLogger
 import mu.KotlinLogging
+import kotlin.coroutines.coroutineContext
 
 /**
  * 网络书源调度器。
@@ -63,6 +70,101 @@ class WebBook(
     val userNS: String
         get() = userNameSpace ?: "unknow"
 
+    /**
+     * 上游行为：正常响应与异常分支都要执行 `loginCheckJs`。
+     * 请求抛错时先构造真实 500 错误响应供脚本检查；若脚本返回 500、再次抛错
+     * 或未配置脚本，则保留并抛出原始异常，不能把错误栈当正文解析。
+     */
+    private suspend fun getStrResponseWithLoginCheck(
+        analyzeUrl: AnalyzeUrl,
+        jsStr: String? = null,
+        sourceRegex: String? = null
+    ): StrResponse {
+        val checkJs = getBookSource().loginCheckJs
+        if (checkJs.isNullOrBlank()) {
+            return analyzeUrl.getStrResponseAwait(jsStr, sourceRegex)
+        }
+
+        val gateKey = "${userNS}\u0000$sourceUrl"
+        val requestRevision = CookieStore.revisionOf(userNS)
+        val initialOutcome = try {
+            Result.success(analyzeUrl.getStrResponseAwait(jsStr, sourceRegex))
+        } catch (throwable: Throwable) {
+            if (throwable is CancellationException) throw throwable
+            Result.failure(throwable)
+        }
+
+        return loginRecoveryGates.computeIfAbsent(gateKey) { Mutex() }.withLock {
+            /*
+             * 多个并发入口拿到同一过期响应时，只允许第一个请求执行真正会写 Cookie 的
+             * loginCheckJs。后续请求若发现快照之后已有成功恢复，先带着新 Cookie 重放，
+             * 避免严格单会话站点被重复登录互相顶掉。
+             */
+            val lastRecovery = loginRecoveryRevisions[gateKey]?.get() ?: 0L
+            val outcome = if (lastRecovery > requestRevision) {
+                try {
+                    Result.success(analyzeUrl.getStrResponseAwait(jsStr, sourceRegex))
+                } catch (throwable: Throwable) {
+                    if (throwable is CancellationException) throw throwable
+                    Result.failure(throwable)
+                }
+            } else {
+                initialOutcome
+            }
+            if (outcome.isSuccess) {
+                try {
+                    evaluateLoginCheck(
+                        analyzeUrl,
+                        checkJs,
+                        outcome.getOrThrow(),
+                        gateKey
+                    )
+                } catch (throwable: Throwable) {
+                    if (throwable is CancellationException) throw throwable
+                    val errResponse = analyzeUrl.getErrStrResponse(throwable)
+                    val checked = try {
+                        evaluateLoginCheck(analyzeUrl, checkJs, errResponse, gateKey)
+                    } catch (inner: Throwable) {
+                        if (inner is CancellationException) throw inner
+                        throw throwable
+                    }
+                    if (checked.code() == 500) throw throwable
+                    checked
+                }
+            } else {
+                val throwable = outcome.exceptionOrNull()
+                    ?: IllegalStateException("WebBook 请求失败但未保留异常")
+                if (throwable is CancellationException) throw throwable
+                val errResponse = analyzeUrl.getErrStrResponse(throwable)
+                val checked = try {
+                    evaluateLoginCheck(analyzeUrl, checkJs, errResponse, gateKey)
+                } catch (inner: Throwable) {
+                    if (inner is CancellationException) throw inner
+                    throw throwable
+                }
+                if (checked.code() == 500) throw throwable
+                checked
+            }
+        }
+    }
+
+    private fun evaluateLoginCheck(
+        analyzeUrl: AnalyzeUrl,
+        checkJs: String,
+        response: StrResponse,
+        gateKey: String
+    ): StrResponse {
+        val before = CookieStore.revisionOf(userNS)
+        try {
+            return analyzeUrl.evalJS(checkJs, response) as StrResponse
+        } finally {
+            val after = CookieStore.revisionOf(userNS)
+            if (after != before) {
+                loginRecoveryRevisions.computeIfAbsent(gateKey) { AtomicLong() }.set(after)
+            }
+        }
+    }
+
     suspend fun searchBook(
         key: String,
         page: Int? = 1
@@ -82,18 +184,12 @@ class WebBook(
                 headerMapF = getBookSource().getHeaderMap(true),
                 debugLog = debugger
             )
-            val res = Ref.ObjectRef<StrResponse>()
-            res.element = analyzeUrl.getStrResponseAwait()
-            getBookSource().loginCheckJs?.let { checkJs ->
-                if (checkJs.isNotBlank()) {
-                    res.element = analyzeUrl.evalJS(checkJs, res.element) as StrResponse
-                }
-            }
+            val res = getStrResponseWithLoginCheck(analyzeUrl)
             BookList.analyzeBookList(
-                res.element.body,
+                res.body,
                 getBookSource(),
                 analyzeUrl,
-                res.element.getUrl(),
+                res.getUrl(),
                 variableBook,
                 true,
                 debugLog = debugger
@@ -122,18 +218,12 @@ class WebBook(
             headerMapF = getBookSource().getHeaderMap(true),
             debugLog = debugger
         )
-        val res = Ref.ObjectRef<StrResponse>()
-        res.element = analyzeUrl.getStrResponseAwait()
-        getBookSource().loginCheckJs?.let {
-            if (it.isNotBlank()) {
-                res.element = analyzeUrl.evalJS(it, res.element) as StrResponse
-            }
-        }
+        val res = getStrResponseWithLoginCheck(analyzeUrl)
         return BookList.analyzeBookList(
-            res.element.body,
+            res.body,
             getBookSource(),
             analyzeUrl,
-            res.element.getUrl(),
+            res.getUrl(),
             variableBook,
             false,
             debugLog = debugger
@@ -167,19 +257,13 @@ class WebBook(
             headerMapF = getBookSource().getHeaderMap(true),
             debugLog = debugger
         )
-        val res = Ref.ObjectRef<StrResponse>()
-        res.element = analyzeUrl.getStrResponseAwait()
-        getBookSource().loginCheckJs?.let { checkJs ->
-            if (checkJs.isNotBlank()) {
-                res.element = analyzeUrl.evalJS(checkJs, res.element) as StrResponse
-            }
-        }
+        val res = getStrResponseWithLoginCheck(analyzeUrl)
         BookInfo.analyzeBookInfo(
             book,
-            res.element.body,
+            res.body,
             getBookSource(),
             book.bookUrl,
-            res.element.getUrl(),
+            res.getUrl(),
             canReName,
             debugger
         )
@@ -201,11 +285,42 @@ class WebBook(
         return getBookInfo(book, canReName)
     }
 
-    suspend fun getChapterList(book: Book): List<BookChapter> {
+    suspend fun runPreUpdateJs(book: Book): Result<Unit> {
+        return try {
+            val js = getBookSource().ruleToc?.preUpdateJs
+            if (!js.isNullOrBlank()) {
+                val result = AnalyzeRule(
+                    book,
+                    getBookSource(),
+                    debugger,
+                    preUpdateJs = true
+                ).setCoroutineContext(coroutineContext).evalJSDetailed(js)
+                result.failure?.let { throw it }
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logger.warn(
+                "执行 preUpdateJs 失败 书源:{}：{}",
+                getBookSource().bookSourceName,
+                e.toString()
+            )
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getChapterList(
+        book: Book,
+        runPreUpdateJs: Boolean = false
+    ): List<BookChapter> {
         book.type = getBookSource().bookSourceType
         book.setUserNameSpace(userNS)
         getBookSource().setUserNameSpace(userNS)
         getBookSource().setLogger(debugger)
+        if (runPreUpdateJs) {
+            this.runPreUpdateJs(book).getOrThrow()
+        }
         if (book.bookUrl == book.tocUrl) {
             if (!book.tocHtml.isNullOrEmpty()) {
                 return BookChapterList.analyzeChapterList(
@@ -225,19 +340,13 @@ class WebBook(
             headerMapF = getBookSource().getHeaderMap(true),
             debugLog = debugger
         )
-        val res = Ref.ObjectRef<StrResponse>()
-        res.element = analyzeUrl.getStrResponseAwait()
-        getBookSource().loginCheckJs?.let { checkJs ->
-            if (checkJs.isNotBlank()) {
-                res.element = analyzeUrl.evalJS(checkJs, res.element) as StrResponse
-            }
-        }
+        val res = getStrResponseWithLoginCheck(analyzeUrl)
         return BookChapterList.analyzeChapterList(
             book,
-            res.element.body,
+            res.body,
             getBookSource(),
             book.tocUrl,
-            res.element.getUrl(),
+            res.getUrl(),
             debugger
         )
     }
@@ -268,7 +377,8 @@ class WebBook(
             headerMapF = getBookSource().getHeaderMap(true),
             debugLog = debugger
         )
-        val res = analyzeUrl.getStrResponseAwait(
+        val res = getStrResponseWithLoginCheck(
+            analyzeUrl,
             getBookSource().contentRule.webJs,
             getBookSource().contentRule.sourceRegex
         )
@@ -294,6 +404,11 @@ class WebBook(
             }
             book
         } ?: throw NoStackTraceException("未搜索到 $name($author) 书籍")
+    }
+
+    private companion object {
+        val loginRecoveryGates = ConcurrentHashMap<String, Mutex>()
+        val loginRecoveryRevisions = ConcurrentHashMap<String, AtomicLong>()
     }
 }
 

@@ -12,29 +12,20 @@
 # 运行时用 -e 或 compose 的 env_file 传入。参见 README「部署」一节。
 
 # ---------- 前端构建阶段 ----------
-# webpack 4.47 自带 md4 的 wasm polyfill，Node 17+ 的 OpenSSL 3 也能跑，
-# 不需要 --openssl-legacy-provider。这里固定 20，与 CI 保持一致。
+# 现役前端为无构建静态 SPA（web/js + web/css + web/index.html）。
+# 通过 node web/build.mjs 同步到 src/main/resources/web/ 并注入资源版本号。
 FROM node:20-alpine AS web
 
-# .git 被 .dockerignore 排除了（58MB，不该进构建上下文），
-# 所以 webpack 在镜像里拿不到 git SHA，版本号会退化成 v6.1.0-nogit。
-# 用 build-arg 把 SHA 传进来，镜像里的前端才能追溯到具体 commit：
-#   docker build --build-arg GIT_SHA=$(git rev-parse --short HEAD) -t reader .
+# 保留 build-arg 兼容 CI；资源版本号由 web/build.mjs 基于产物内容哈希生成。
 ARG GIT_SHA=
 
 WORKDIR /src
 
-# 先只拷依赖清单，利用层缓存：源码改动时不必重下依赖
-COPY web/package.json web/package-lock.json ./web/
-RUN cd web && npm ci --no-audit --no-fund
-
-# 再拷前端源码，以及产物目录下的源资源
-# （webpack.prod.js 的 CopyPlugin 会从 ../src/main/resources/web/{bg,img,fonts,...} 复制）
 COPY web/ ./web/
-COPY src/main/resources/web/ ./src/main/resources/web/
 
-RUN cd web && GIT_SHA="${GIT_SHA}" node node_modules/webpack/bin/webpack.js --config webpack.prod.js \
+RUN node web/build.mjs \
  && test -f /src/src/main/resources/web/index.html \
+ && test -f /src/src/main/resources/web/js/app.js \
  || (echo "前端产物缺失" && exit 1)
 
 # ---------- 后端构建阶段 ----------
@@ -54,9 +45,8 @@ COPY src/lib/             ./src/lib/
 RUN chmod +x ./gradlew || true
 
 # 顺序很重要：
-#   先前端产物再拷源码，源码会把产物覆盖掉（src/main/resources/web/ 里
-#   本地只有 bg/img/fonts 等源资源，index.html 和 js/css 是被 .gitignore 的）。
-#   所以必须反过来 —— 先拷源码，再把 node 阶段构建出来的产物盖上去。
+#   先拷源码，再把 node 阶段通过 node web/build.mjs 生成的产物覆盖到
+#   src/main/resources/web/（该目录已从 git 忽略，镜像内统一由 web/ 生成）。
 COPY src/                 ./src/
 COPY --from=web /src/src/main/resources/web/ ./src/main/resources/web/
 

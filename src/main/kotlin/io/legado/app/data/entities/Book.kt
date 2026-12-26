@@ -3,14 +3,17 @@ package io.legado.app.data.entities
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.jayway.jsonpath.DocumentContext
+import com.htmake.reader.api.controller.SafePathSegment
 import io.legado.app.constant.AppPattern
 import io.legado.app.model.localBook.CbzFile
 import io.legado.app.model.localBook.EpubFile
 import io.legado.app.model.localBook.LocalBook
+import io.legado.app.model.localBook.PdfFile
 import io.legado.app.model.localBook.UmdFile
 import io.legado.app.utils.FileUtils
 import io.legado.app.utils.GSON
 import io.legado.app.utils.MD5Utils
+import io.legado.app.utils.ZipExtractionException
 import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.jsonPath
 import io.legado.app.utils.readBool
@@ -22,6 +25,7 @@ import mu.KotlinLogging
 import org.jsoup.Jsoup
 import java.io.File
 import java.nio.charset.Charset
+import java.nio.file.Paths
 import kotlin.math.max
 import kotlin.math.min
 
@@ -35,7 +39,7 @@ val logger: KLogger = KotlinLogging.logger { }
         "variableMap", "infoHtml", "tocHtml", "config", "rootDir", "localBook", "epub",
         "epubRootDir", "onLineTxt", "localTxt", "umd", "realAuthor", "unreadChapterNum",
         "folderName", "pdfImageWidth", "localFile", "kindList", "_userNameSpace", "bookDir",
-        "userNameSpace"
+        "userNameSpace", "reverseToc"
     ]
 )
 data class Book(
@@ -55,6 +59,7 @@ data class Book(
     var type: Int = 0,
     var group: Long = 0,
     var latestChapterTitle: String? = null,
+    var downloadUrls: List<String>? = null,
     var latestChapterTime: Long = System.currentTimeMillis(),
     var lastCheckTime: Long = System.currentTimeMillis(),
     var lastCheckCount: Int = 0,
@@ -73,7 +78,10 @@ data class Book(
     @get:JsonProperty("isInShelf")
     @get:JvmName("isInShelf")
     var isInShelf: Boolean = false,
-    var lastCheckError: String? = null
+    var lastCheckError: String? = null,
+    var lastReadError: String? = null,
+    var durVolumeIndex: Int = 0,
+    var chapterInVolumeIndex: Int = 0
 ): BaseBook {
 
     fun isLocalBook(): Boolean {
@@ -171,6 +179,10 @@ data class Book(
         }
     }
 
+    fun setDelTagMask(mask: Long) {
+        config().delTag = mask
+    }
+
     fun getDelTag(tag: Long): Boolean {
         return config().delTag and tag == tag
     }
@@ -201,20 +213,61 @@ data class Book(
     }
 
     fun getLocalFile(): File {
-        if (originName.startsWith(rootDir)) {
-            originName = originName.replaceFirst(rootDir, "")
-        }
+        val base = resolveLocalBookBase() ?: return invalidLocalBookFile()
         logger.info("getLocalFile rootDir: {} originName: {}", rootDir, originName)
-        if (isEpub() && originName.indexOf("localStore") < 0 && originName.indexOf("webdav") < 0) {
-            return FileUtils.getFile(File(rootDir + originName), "index.epub")
+        val origin = originName.replace('\\', '/')
+        if (isEpub() && !origin.contains("localStore", ignoreCase = true) && !origin.contains("webdav", ignoreCase = true)) {
+            return FileUtils.getFile(base, "index.epub")
         }
-        if (isCbz() && originName.indexOf("localStore") < 0 && originName.indexOf("webdav") < 0) {
-            return FileUtils.getFile(File(rootDir + originName), "index.cbz")
+        if (isCbz() && !origin.contains("localStore", ignoreCase = true) && !origin.contains("webdav", ignoreCase = true)) {
+            return FileUtils.getFile(base, "index.cbz")
         }
-        if (isPdf() && originName.indexOf("localStore") < 0 && originName.indexOf("webdav") < 0) {
-            return FileUtils.getFile(File(rootDir + originName), "index.pdf")
+        if (isPdf() && !origin.contains("localStore", ignoreCase = true) && !origin.contains("webdav", ignoreCase = true)) {
+            return FileUtils.getFile(base, "index.pdf")
         }
-        return File(rootDir + originName)
+        return base
+    }
+
+    fun hasSafeLocalBookLocation(): Boolean = resolveLocalBookBase() != null
+
+    private fun resolveLocalBookBase(): File? {
+        val root = File(rootDir.ifBlank { "." }).absoluteFile.toPath().normalize()
+        val raw = originName.trim().replace('\\', '/')
+        if (raw.isEmpty()) return null
+        if (raw.split('/').any { it == ".." }) return null
+        val parsed = runCatching { Paths.get(raw).normalize() }.getOrNull() ?: return null
+        val relative = if (parsed.isAbsolute) {
+            val absolute = parsed.toAbsolutePath().normalize()
+            if (!absolute.startsWith(root)) return null
+            root.relativize(absolute).toString().replace('\\', '/')
+        } else {
+            parsed.toString().replace('\\', '/')
+        }
+        if (relative.isEmpty() || relative.split('/').any { it == ".." }) return null
+        val first = relative.substringBefore('/')
+        if (first !in setOf("storage", "localStore", "webdav")) {
+            val hasSubdir = relative.contains('/')
+            val ext = relative.substringAfterLast('.', "").lowercase()
+            if (hasSubdir || ext !in setOf("txt", "epub", "pdf", "cbz", "umd")) return null
+        }
+        if (relative.startsWith("storage/data/")) {
+            val namespace = relative.removePrefix("storage/data/").substringBefore('/')
+            val boundNamespace = getUserNameSpace()
+            if (boundNamespace.isNotEmpty() && namespace != boundNamespace) return null
+        }
+        val resolved = root.resolve(relative).normalize()
+        if (!resolved.startsWith(root) || resolved == root) return null
+        val canonicalRoot = runCatching { root.toFile().canonicalFile.toPath().normalize() }.getOrNull()
+            ?: return null
+        val canonical = runCatching { resolved.toFile().canonicalFile.toPath().normalize() }.getOrNull()
+            ?: return null
+        if (!canonical.startsWith(canonicalRoot) || canonical == canonicalRoot) return null
+        return resolved.toFile()
+    }
+
+    private fun invalidLocalBookFile(): File {
+        val root = File(rootDir.ifBlank { "." }).absoluteFile
+        return File(root, ".reader-invalid-local-book")
     }
 
     @Transient
@@ -230,12 +283,60 @@ data class Book(
 
     fun getBookDir(): String {
         return FileUtils.getPath(
-            File(rootDir), "storage", "data", _userNameSpace, name + '_' + author
+            File(rootDir),
+            "storage",
+            "data",
+            _userNameSpace,
+            SafePathSegment.forBook(name, author)
         )
     }
 
     fun getSplitLongChapter(): Boolean {
-        return false
+        return config().splitLongChapter
+    }
+
+    fun setSplitLongChapter(splitLongChapter: Boolean) {
+        config().splitLongChapter = splitLongChapter
+    }
+
+    fun getReverseToc(): Boolean {
+        return config().reverseToc
+    }
+
+    fun setReverseToc(reverseToc: Boolean) {
+        config().reverseToc = reverseToc
+    }
+
+    fun getOpenCredits(): Int {
+        return config().openCredits
+    }
+
+    fun setOpenCredits(openCredits: Int) {
+        config().openCredits = openCredits
+    }
+
+    fun getCloseCredits(): Int {
+        return config().closeCredits
+    }
+
+    fun setCloseCredits(closeCredits: Int) {
+        config().closeCredits = closeCredits
+    }
+
+    fun getPlayMode(): Int {
+        return config().playMode
+    }
+
+    fun setPlayMode(playMode: Int) {
+        config().playMode = playMode
+    }
+
+    fun getPlaySpeed(): Float {
+        return config().playSpeed
+    }
+
+    fun setPlaySpeed(playSpeed: Float) {
+        config().playSpeed = playSpeed
     }
 
     fun toSearchBook(): SearchBook {
@@ -262,19 +363,22 @@ data class Book(
 
     fun getEpubRootDir(): String {
         val defaultPath = "OEBPS"
-        val containerRes = File(
-            bookUrl + File.separator + "index" + File.separator + "META-INF" +
-                File.separator + "container.xml"
-        )
+        val root = File(rootDir.ifBlank { "." }).absoluteFile.toPath().normalize()
+        val bookPath = runCatching {
+            val parsed = Paths.get(bookUrl.replace('\\', '/')).normalize()
+            if (parsed.isAbsolute) parsed.toAbsolutePath().normalize()
+            else root.resolve(parsed).normalize()
+        }.getOrNull() ?: return defaultPath
+        if (!bookPath.startsWith(root)) return defaultPath
+        val containerRes = bookPath.resolve("index").resolve("META-INF").resolve("container.xml").toFile()
         if (containerRes.exists()) {
             try {
                 val document = Jsoup.parse(containerRes.readText())
-                val rootFileElement = document.getElementsByTag("rootfiles")[0]
-                    .getElementsByTag("rootfile")[0]
-                val result = rootFileElement.attr("full-path")
-                System.out.println("result: $result")
-                if (result != null && result.isNotEmpty()) {
-                    return File(result).parentFile?.let { it.toString() } ?: ""
+                val rootFileElement = document.getElementsByTag("rootfile").firstOrNull()
+                val result = rootFileElement?.attr("full-path")?.trim().orEmpty()
+                if (result.isNotEmpty()) {
+                    val parent = File(result.replace('\\', '/')).parent ?: ""
+                    return parent.replace('\\', '/').trim('/')
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -291,7 +395,11 @@ data class Book(
                 UmdFile.upBookInfo(this, onlyCover)
             } else if (isCbz()) {
                 CbzFile.upBookInfo(this, onlyCover)
+            } else if (isPdf()) {
+                PdfFile.upBookInfo(this, onlyCover)
             }
+        } catch (e: ZipExtractionException) {
+            // 由导入/目录/正文接口把具体原因返回给前端。
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -311,7 +419,7 @@ data class Book(
         const val imgStyleFull = "FULL"
         const val imgStyleText = "TEXT"
 
-        fun initLocalBook(bookUrl: String, localPath: String, rootDir: String = ""): Book {
+        fun initLocalBook(bookUrl: String, localPath: String, rootDir: String = "", userNameSpace: String = ""): Book {
             val fileName = File(localPath).getName()
             val nameAuthor = LocalBook.analyzeNameAuthor(fileName)
             val book = Book(
@@ -325,6 +433,7 @@ data class Book(
                 it.canUpdate = false
             }
             book.setRootDir(rootDir)
+            book.setUserNameSpace(userNameSpace)
             book.updateFromLocal()
             return book
         }
@@ -357,6 +466,8 @@ data class Book(
                 durChapterIndex = doc.readInt("$.durChapterIndex") ?: 0,
                 durChapterPos = doc.readInt("$.durChapterPos") ?: 0,
                 durChapterTime = doc.readLong("$.durChapterTime") ?: System.currentTimeMillis(),
+                durVolumeIndex = (doc.readInt("$.durVolumeIndex") ?: 0).coerceAtLeast(0),
+                chapterInVolumeIndex = (doc.readInt("$.chapterInVolumeIndex") ?: 0).coerceAtLeast(0),
                 wordCount = doc.readString("$.wordCount"),
                 canUpdate = doc.readBool("$.canUpdate") ?: true,
                 order = doc.readInt("$.order") ?: 0,
@@ -371,11 +482,31 @@ data class Book(
                             reSegment = doc.readBool("$.readConfig.reSegment") ?: false,
                             useReplaceRule = doc.readBool("$.readConfig.useReplaceRule") ?: false,
                             delTag = doc.readLong("$.readConfig.delTag") ?: 0L,
-                            imageStyle = doc.readString("$.readConfig.imageStyle")
+                            imageStyle = doc.readString("$.readConfig.imageStyle"),
+                            splitLongChapter = doc.readBool("$.readConfig.splitLongChapter") ?: true,
+                            pdfImageWidth = when (val value = doc.read<Any>("$.readConfig.pdfImageWidth")) {
+                                is Number -> value.toFloat()
+                                else -> 800f
+                            },
+                            openCredits = (doc.readInt("$.readConfig.openCredits") ?: 0)
+                                .coerceIn(0, 180),
+                            closeCredits = (doc.readInt("$.readConfig.closeCredits") ?: 0)
+                                .coerceIn(0, 180),
+                            playMode = (doc.readInt("$.readConfig.playMode") ?: 0)
+                                .coerceIn(0, 3),
+                            playSpeed = when (
+                                val value = doc.read<Any>("$.readConfig.playSpeed")
+                            ) {
+                                is Number -> value.toFloat()
+                                is String -> value.toFloatOrNull()
+                                else -> null
+                            }?.takeIf { it.isFinite() }?.coerceIn(0.5f, 3.0f) ?: 1.0f
                         )
                     }.getOrNull()
                 } else null,
-                isInShelf = doc.readBool("$.isInShelf") ?: false
+                isInShelf = doc.readBool("$.isInShelf") ?: false,
+                lastCheckError = doc.readString("$.lastCheckError"),
+                lastReadError = doc.readString("$.lastReadError")
             )
         }
 
@@ -401,7 +532,16 @@ data class Book(
         var imageStyle: String? = null,
         var useReplaceRule: Boolean = false,
         var delTag: Long = 0,
-        var pdfImageWidth: Float = 800f
+        var splitLongChapter: Boolean = true,
+        var pdfImageWidth: Float = 800f,
+        /** 音频片头跳过秒数，对应 Android 端 ReadConfig.openCredits。 */
+        var openCredits: Int = 0,
+        /** 音频片尾跳过秒数，对应 Android 端 ReadConfig.closeCredits。 */
+        var closeCredits: Int = 0,
+        /** 0=列表播完停止，1=单章循环，2=随机播放，3=列表循环。 */
+        var playMode: Int = 0,
+        /** 音频/视频播放倍速，范围 0.5x..3.0x。 */
+        var playSpeed: Float = 1.0f
     )
 
     class Converters {

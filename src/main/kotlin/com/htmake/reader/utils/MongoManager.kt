@@ -20,11 +20,36 @@ object MongoManager {
 
     fun connect(uri: String) {
         try {
-            mongoClient = MongoClients.create(uri)
+            mongoClient = MongoClients.create(normalizeMongoUri(uri))
         } catch (e: MongoException) {
             logger.info("mongodb 连接失败，请检查链接({})是否正确", uri)
             e.printStackTrace()
         }
+    }
+
+    /**
+     * MongoDB 官方连接串已普遍使用 tls=true；项目内 Java 驱动 3.8.2
+     * 只识别旧的 ssl 参数，且对未知 tls 参数仅告警后按明文连接。
+     * 在交给驱动前做最小规范化，不改变其余参数与顺序。
+     */
+    internal fun normalizeMongoUri(uri: String): String {
+        val queryIndex = uri.indexOf('?')
+        if (queryIndex < 0 || queryIndex == uri.lastIndex) return uri
+        val prefix = uri.substring(0, queryIndex + 1)
+        val query = uri.substring(queryIndex + 1)
+        val normalized = query.split('&').joinToString("&") { part ->
+            val eq = part.indexOf('=')
+            if (eq <= 0) return@joinToString part
+            val key = part.substring(0, eq)
+            val value = part.substring(eq + 1)
+            val normalizedKey = when (key.lowercase()) {
+                "tls" -> "ssl"
+                "tlsallowinvalidhostnames" -> "sslInvalidHostNameAllowed"
+                else -> key
+            }
+            "$normalizedKey=$value"
+        }
+        return prefix + normalized
     }
 
     fun db(db: String): MongoDatabase? {

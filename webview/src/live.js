@@ -93,11 +93,13 @@ async function attach(ws, opts) {
 
     const saved = state.load(ns, host);
     const contextOptions = buildContextOptions({ userNS: ns, host, saved, egress });
+    const profile = opts.profile
+      || (typeof opts.profileFor === 'function' ? opts.profileFor(ns, egress) : null);
     context = await browser.newContext(contextOptions);
 
     // 反检测注入
     if (opts.applyStealth) {
-      await opts.applyStealth(context, opts.profile || null);
+      await opts.applyStealth(context, profile);
     }
 
     page = await context.newPage();
@@ -153,16 +155,20 @@ async function attach(ws, opts) {
     touch();
 
     // ---- 收输入 ----
-    ws.on('message', async (raw) => {
+    // Playwright 的鼠标/键盘调用都是异步的；如果不按到达顺序串行执行，
+    // 连续 click/text/click 会因各自 await 完成顺序不同而插入到错误焦点。
+    let inputQueue = Promise.resolve();
+    ws.on('message', (raw) => {
       touch();
-      let m;
-      try {
-        m = JSON.parse(raw.toString());
-      } catch (e) {
-        return;
-      }
-
-      try {
+      const text = raw.toString();
+      inputQueue = inputQueue.then(async () => {
+        if (closed) return;
+        let m;
+        try {
+          m = JSON.parse(text);
+        } catch (e) {
+          return;
+        }
         switch (m.t) {
           case 'move':
             await page.mouse.move(m.x, m.y);
@@ -189,8 +195,14 @@ async function attach(ws, opts) {
             await page.keyboard.insertText(m.s || '');
             break;
           case 'nav': {
-            // 允许用户点链接跳转后手动刷新
-            await page.goto(m.url, { timeout: 30000, waitUntil: 'domcontentloaded' }).catch(() => {});
+            // 仅允许 http/https 导航，避免 file:// 或 javascript: 等危险协议
+            let parsedNav = null;
+            try { parsedNav = new URL(String(m.url || '')); } catch (e) {}
+            if (!parsedNav || (parsedNav.protocol !== 'http:' && parsedNav.protocol !== 'https:')) {
+              send({ t: 'err', msg: '仅允许跳转 http/https 地址' });
+              break;
+            }
+            await page.goto(parsedNav.href, { timeout: 30000, waitUntil: 'domcontentloaded' }).catch(() => {});
             break;
           }
           case 'back':
@@ -208,7 +220,11 @@ async function attach(ws, opts) {
             break;
           }
           case 'eval': {
-            // 调试用：在页面里求值并把结果回传。仅限本地排查，不对外暴露能力。
+            // 调试求值默认关闭；仅显式设置 LIVE_ALLOW_EVAL=1 的隔离测试/排查环境启用。
+            if (process.env.LIVE_ALLOW_EVAL !== '1') {
+              send({ t: 'err', msg: '未启用调试求值' });
+              break;
+            }
             const v = await page.evaluate(m.code).catch((e) => '__ERR__' + e.message);
             if (m.code.includes('getElementById')) {
               send({ t: 'pos', ...(v || {}) });
@@ -223,9 +239,9 @@ async function attach(ws, opts) {
           default:
             break;
         }
-      } catch (e) {
+      }).catch((e) => {
         send({ t: 'err', msg: String(e.message || e).slice(0, 160) });
-      }
+      });
     });
 
     ws.on('close', cleanup);

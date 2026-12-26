@@ -22,6 +22,8 @@ const CACHE_TTL_MS = Number(process.env.WEBVIEW_STATE_CACHE_MS || 5 * 60 * 1000)
 
 // key = `<userNS>|<host>` → { state, at }
 const memCache = new Map();
+// 每次保存/导入登录态都会递增，供 cacheFirst 结果缓存判断是否失效。
+const generations = new Map();
 
 function safeName(s) {
   // 用户空间名可能带路径分隔符，全部换掉
@@ -87,6 +89,7 @@ async function save(userNS, host, state) {
   if (!host || !state) return false;
   const key = `${safeName(userNS)}|${host}`;
   memCache.set(key, { state, at: Date.now() });
+  generations.set(key, (generations.get(key) || 0) + 1);
 
   const p = statePath(userNS, host);
   const dir = path.dirname(p);
@@ -115,7 +118,13 @@ async function save(userNS, host, state) {
 
 /** 立刻把缓存丢掉，下次读盘（导入了新 cookie 后调） */
 function invalidate(userNS, host) {
-  memCache.delete(`${safeName(userNS)}|${host}`);
+  const key = `${safeName(userNS)}|${host}`;
+  memCache.delete(key);
+  generations.set(key, (generations.get(key) || 0) + 1);
+}
+
+function generation(userNS, host) {
+  return generations.get(`${safeName(userNS)}|${host}`) || 0;
 }
 
 /**
@@ -237,4 +246,5 @@ module.exports = {
   invalidate,
   normalizeImport,
   listSites,
+  generation,
 };

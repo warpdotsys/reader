@@ -2,8 +2,9 @@ package com.htmake.reader.api.controller
 
 import com.htmake.reader.api.ReturnData
 import com.htmake.reader.db.DB
-import com.htmake.reader.utils.asJsonArray
+import com.htmake.reader.license.LicenseService
 import io.legado.app.data.entities.HttpTTS
+import io.vertx.core.json.JsonArray
 import io.vertx.core.json.JsonObject
 import io.vertx.ext.web.RoutingContext
 import kotlin.coroutines.CoroutineContext
@@ -30,7 +31,27 @@ class HttpTTSController(coroutineContext: CoroutineContext) :
         return var2.name == var1.getString("name")
     }
 
-    override fun beforeSave(var1: HttpTTS, db: DB<HttpTTS>): ReturnData? {
+    override fun preCheck(context: RoutingContext): ReturnData? {
+        if (!LicenseService.policy(context.request().host()).feature("ttsHttp")) {
+            return ReturnData().setErrorMsg("当前许可证未开启 HTTP TTS")
+        }
+        return null
+    }
+
+    override fun checkAddQuota(
+        context: RoutingContext,
+        db: DB<HttpTTS>,
+        existingCount: Int,
+        addingCount: Int
+    ): ReturnData? {
+        val limit = LicenseService.policy(context.request().host()).httpTtsLimit
+        if (limit > 0 && existingCount + addingCount > limit) {
+            return ReturnData().setErrorMsg("已达到 HTTP TTS 配置数上限 $limit")
+        }
+        return null
+    }
+
+    override fun beforeSave(context: RoutingContext, var1: HttpTTS, db: DB<HttpTTS>): ReturnData? {
         val returnData = ReturnData()
         if (var1.name.isEmpty()) {
             return returnData.setErrorMsg("名称不能为空")
@@ -61,17 +82,19 @@ class HttpTTSController(coroutineContext: CoroutineContext) :
          * NullPointerException —— 用户（或调试的人）看到的是
          * 「java.lang.NullPointerException」，既不知道哪个字段缺了，也不知道该怎么办。
          *
-         * 兜一个空实体，把「字段对不对」交给 beforeSave 去判：
-         *   - save：beforeSave 会回「名称不能为空」这类可读错误
-         *   - delete：checker 用 == 比较，空实体匹配不到任何记录，等于什么都没删
+         * 先用原 JsonPath 解析保留 loginUi 数组兼容；只带 name 的删除请求
+         * 或字段不全的保存请求回退到普通字段映射，再交给 checker / beforeSave
+         * 判断，不能因为删除请求缺少 url 而匹配到空实体导致删不掉。
          */
-        return HttpTTS.fromJson(var1.toString()).getOrNull() ?: HttpTTS()
+        return HttpTTS.fromJson(var1.toString()).getOrNull()
+            ?: runCatching { var1.mapTo(HttpTTS::class.java) }.getOrElse { HttpTTS() }
     }
 
     override fun convertToEntityList(var1: String): Array<HttpTTS> {
         val list = ArrayList<HttpTTS>()
-        asJsonArray(var1)?.forEach {
-            list.add(HttpTTS.fromJson(it.toString()).getOrThrow())
+        JsonArray(var1).forEach {
+            val item = it as? JsonObject ?: return@forEach
+            list.add(convertToEntity(item))
         }
         return list.toTypedArray()
     }

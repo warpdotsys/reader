@@ -1,6 +1,7 @@
 package io.legado.app.data.entities
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
+import com.fasterxml.jackson.annotation.JsonIgnore
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.model.analyzeRule.RuleDataInterface
 import io.legado.app.utils.GSON
@@ -17,16 +18,20 @@ data class BookChapter(
     var url: String = "",
     var title: String = "",
     var isVolume: Boolean = false,
+    var isVip: Boolean = false,
+    var isPay: Boolean = false,
     var baseUrl: String = "",
     var bookUrl: String = "",
     var index: Int = 0,
     var resourceUrl: String? = null,
+    var imgUrl: String? = null,
     var tag: String? = null,
     var start: Long? = null,
     var end: Long? = null,
     var startFragmentId: String? = null,
     var endFragmentId: String? = null,
-    var variable: String? = null
+    var variable: String? = null,
+    var wordCount: String? = null
 ) : RuleDataInterface {
 
     @delegate:Transient
@@ -69,6 +74,7 @@ data class BookChapter(
      * 章节 url 后面可能带 `,{...}` 形式的请求参数，绝对化时只把 url 部分拼到 baseUrl 上，
      * 参数原样接在后面。
      */
+    @JsonIgnore
     fun getAbsoluteURL(): String {
         val urlMatcher = AnalyzeUrl.paramPattern.matcher(url)
         val urlBefore = if (urlMatcher.find()) {
@@ -87,6 +93,7 @@ data class BookChapter(
     /**
      * 章节缓存文件名：序号 + 标题的 16 位 MD5。
      */
+    @JsonIgnore
     fun getFileName(): String {
         return String.format("%05d-%s.nb", index, MD5Utils.md5Encode16(title))
     }

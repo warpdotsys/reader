@@ -223,7 +223,7 @@ function searchBookWithConfig(a) {
 function getSearchConfig(o, e) {
   var r = {};
   if (o) {
-    if (r.isMulti = !0, r.bookSourceGroup = "", r.key = o, r.concurrentCount = 4, r.page = 1, r.lastIndex = 0, r.isEnd = !1, 0 < o.indexOf("#")) {
+    if (r.isMulti = !0, r.bookSourceGroup = "", r.key = o, r.concurrentCount = 4, r.page = 1, r.lastIndex = -1, r.isEnd = !1, 0 < o.indexOf("#")) {
       if (r.bookSourceGroup = 0 < o.indexOf("#") ? o.split("#")[0] : "", r.key = 0 < o.indexOf("#") ? o.split("#")[1] : o, !r.bookSourceGroup) return r;
       var t = bookSourceGroupList.filter(function(o) {
         return 0 <= o.name.indexOf(r.bookSourceGroup) || 0 <= o.value.indexOf(r.bookSourceGroup)

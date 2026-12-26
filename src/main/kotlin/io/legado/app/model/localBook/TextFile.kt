@@ -7,10 +7,10 @@ import io.legado.app.help.DefaultData
 import io.legado.app.utils.EncodingDetect
 import io.legado.app.utils.MD5Utils
 import io.legado.app.utils.StringUtils
-import io.legado.app.utils.Utf8BomUtils
 import mu.KLogger
 import mu.KotlinLogging
 import java.io.FileNotFoundException
+import java.io.InputStream
 import java.nio.charset.Charset
 import java.util.ArrayList
 import java.util.regex.Pattern
@@ -31,6 +31,32 @@ class TextFile(private val book: Book) {
 
     private var charset: Charset = book.fileCharset()
 
+    private fun bomLength(bytes: ByteArray, length: Int = bytes.size): Int {
+        if (length >= 3 &&
+            bytes[0] == 0xEF.toByte() &&
+            bytes[1] == 0xBB.toByte() &&
+            bytes[2] == 0xBF.toByte()
+        ) return 3
+        if (length >= 2 &&
+            ((bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()) ||
+                (bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()))
+        ) return 2
+        return 0
+    }
+
+    private fun skipBom(input: InputStream): Long {
+        if (!input.markSupported()) return 0L
+        input.mark(4)
+        val prefix = ByteArray(3)
+        val read = input.read(prefix)
+        val length = bomLength(prefix, read.coerceAtLeast(0))
+        input.reset()
+        if (length > 0) {
+            input.skip(length.toLong())
+        }
+        return length.toLong()
+    }
+
     @Throws(FileNotFoundException::class)
     fun getChapterList(): ArrayList<BookChapter> {
         if (book.charset == null || book.tocUrl.isBlank()) {
@@ -42,7 +68,8 @@ class TextFile(private val book: Book) {
                 }
                 charset = book.fileCharset()
                 if (book.tocUrl.isBlank()) {
-                    val blockContent = String(buffer, 0, length, charset)
+                    val contentStart = bomLength(buffer, length)
+                    val blockContent = String(buffer, contentStart, length - contentStart, charset)
                     book.tocUrl = getTocRule(blockContent)?.pattern() ?: ""
                 }
             }
@@ -64,17 +91,12 @@ class TextFile(private val book: Book) {
         }
         val pat = pattern ?: return analyze()
         val toc = ArrayList<BookChapter>()
-        LocalBook.getBookInputStream(book).use { bis ->
+        LocalBook.getBookInputStream(book).buffered().use { bis ->
             var blockContent: String? = null
-            var curOffset = 0L
+            var curOffset = skipBom(bis)
             var length = 0
             val buffer = ByteArray(bufferSize)
-            var bufferStart = 3
-            bis.read(buffer, 0, 3)
-            if (Utf8BomUtils.hasBom(buffer)) {
-                bufferStart = 0
-                curOffset = 3L
-            }
+            var bufferStart = 0
             while (true) {
                 val readSize = bis.read(buffer, bufferStart, bufferSize - bufferStart)
                 length = readSize
@@ -103,7 +125,11 @@ class TextFile(private val book: Book) {
                     if (book.getSplitLongChapter() &&
                         curOffset + chapterLength - lastStart > maxLengthWithToc
                     ) {
-                        lastChapter?.let { it.end = it.start }
+                        lastChapter?.let {
+                            it.end = it.start
+                            it.isVolume = true
+                            it.tag = null
+                        }
                         val lastTitle = toc.lastOrNull()?.title
                         val lastTitleLength = lastTitle?.toByteArray(charset)?.size ?: 0
                         val chapters = analyze(
@@ -127,12 +153,12 @@ class TextFile(private val book: Book) {
                                 val qyChapter = BookChapter()
                                 qyChapter.title = "前言"
                                 qyChapter.start = curOffset
-                                qyChapter.end = chapterLength.toLong()
+                                qyChapter.end = curOffset + chapterLength.toLong()
                                 toc.add(qyChapter)
                             }
                             val curChapter = BookChapter()
                             curChapter.title = matcher.group()
-                            curChapter.start = chapterLength.toLong()
+                            curChapter.start = curOffset + chapterLength.toLong()
                             toc.add(curChapter)
                         } else {
                             val lastChapter = toc.last()
@@ -175,24 +201,16 @@ class TextFile(private val book: Book) {
         val toc: ArrayList<BookChapter>
         var blockPos = 0
         toc = ArrayList()
-        LocalBook.getBookInputStream(book).use { bis ->
+        LocalBook.getBookInputStream(book).buffered().use { bis ->
             var blockPos = 0
-            var curOffset = 0L
+            var curOffset = if (fileStart == 0L) skipBom(bis) else 0L
             var chapterPos = 0
             var length = 0
             val buffer = ByteArray(bufferSize)
             var bufferStart = 0
-            bufferStart = 3
-            if (fileStart == 0L) {
-                bis.read(buffer, 0, 3)
-                if (Utf8BomUtils.hasBom(buffer)) {
-                    bufferStart = 0
-                    curOffset = 3L
-                }
-            } else {
+            if (fileStart != 0L) {
                 bis.skip(fileStart)
                 curOffset = fileStart
-                bufferStart = 0
             }
             while (fileEnd - curOffset - bufferStart > 0) {
                 val readSize = bis.read(
@@ -290,9 +308,14 @@ class TextFile(private val book: Book) {
             if (book.charset == null) {
                 book.charset = EncodingDetect.getEncode(book.getLocalFile())
             }
-            return String(buffer, book.fileCharset())
-                .substringAfter(bookChapter.title)
-                .replace("^[\\n\\s]+".toRegex(), "　　")
+            val raw = String(buffer, book.fileCharset())
+            val withoutTitle = if (raw.startsWith(bookChapter.title)) {
+                raw.removePrefix(bookChapter.title)
+            } else {
+                raw
+            }
+            val cleaned = withoutTitle.replace("^[\\n\\s]+".toRegex(), "　　")
+            return if (cleaned.isBlank()) "" else cleaned
         }
     }
 }

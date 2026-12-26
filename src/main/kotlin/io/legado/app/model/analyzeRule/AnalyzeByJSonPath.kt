@@ -10,27 +10,25 @@ class AnalyzeByJSonPath(json: Any) {
 
     private var ctx: ReadContext = Companion.parse(json)
 
+    private fun expandTemplates(rule: String, depth: Int = 0): String {
+        if (depth >= 8 || "{$." !in rule) return rule
+        val ruleAnalyzes = RuleAnalyzer(rule, true)
+        val expanded = ruleAnalyzes.innerRule("{$.") { getString(it) }
+        return if (expanded.isEmpty() || expanded == rule) rule else expandTemplates(expanded, depth + 1)
+    }
+
     fun getString(rule: String): String? {
         if (rule.isEmpty()) return null
-        var result: String? = null
-        val ruleAnalyzes = RuleAnalyzer(rule, true)
-        val rules = ruleAnalyzes.splitRule("&&", "||")
+        val expandedRule = expandTemplates(rule)
+        val ruleAnalyzes = RuleAnalyzer(expandedRule, true)
+        val rules = ruleAnalyzes.splitRule("&&", "||").map { it.trim() }
         if (rules.size == 1) {
-            ruleAnalyzes.reSetPos()
-            result = ruleAnalyzes.innerRule("{$.") { getString(it) }
-            if (result.isEmpty()) {
-                try {
-                    val ob = ctx.read<Any>(rule)
-                    result = if (ob is List<*>) {
-                        ob.joinToString("\n")
-                    } else {
-                        ob.toString()
-                    }
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
+            return try {
+                val ob = ctx.read<Any>(expandedRule)
+                if (ob is List<*>) ob.joinToString("\n") else ob.toString()
+            } catch (e: Exception) {
+                null
             }
-            return result
         }
         val textList = arrayListOf<String>()
         for (rl in rules) {
@@ -47,26 +45,18 @@ class AnalyzeByJSonPath(json: Any) {
     fun getStringList(rule: String): List<String> {
         val result = ArrayList<String>()
         if (rule.isEmpty()) return result
-        val ruleAnalyzes = RuleAnalyzer(rule, true)
-        val rules = ruleAnalyzes.splitRule("&&", "||", "%%")
+        val expandedRule = expandTemplates(rule)
+        val ruleAnalyzes = RuleAnalyzer(expandedRule, true)
+        val rules = ruleAnalyzes.splitRule("&&", "||", "%%").map { it.trim() }
         if (rules.size == 1) {
-            ruleAnalyzes.reSetPos()
-            val st = ruleAnalyzes.innerRule("{$.") { getString(it) }
-            if (st.isEmpty()) {
-                try {
-                    val obj = ctx.read<Any>(rule)
-                    if (obj is List<*>) {
-                        for (o in obj) {
-                            result.add(o.toString())
-                        }
-                    } else {
-                        result.add(obj.toString())
-                    }
-                } catch (e: Exception) {
-                    e.printStackTrace()
+            try {
+                val obj = ctx.read<Any>(expandedRule)
+                if (obj is List<*>) {
+                    for (o in obj) result.add(o.toString())
+                } else {
+                    result.add(obj.toString())
                 }
-            } else {
-                result.add(st)
+            } catch (e: Exception) {
             }
             return result
         }
@@ -78,19 +68,15 @@ class AnalyzeByJSonPath(json: Any) {
                 if (temp.isNotEmpty() && ruleAnalyzes.elementsType == "||") break
             }
         }
-        if (results.size > 0) {
+        if (results.isNotEmpty()) {
             if ("%%" == ruleAnalyzes.elementsType) {
                 for (i in results[0].indices) {
                     for (temp in results) {
-                        if (i < temp.size) {
-                            result.add(temp[i])
-                        }
+                        if (i < temp.size) result.add(temp[i])
                     }
                 }
             } else {
-                for (temp in results) {
-                    result.addAll(temp)
-                }
+                for (temp in results) result.addAll(temp)
             }
         }
         return result
@@ -98,53 +84,44 @@ class AnalyzeByJSonPath(json: Any) {
 
     @JvmName("getObject\$reader_pro")
     fun getObject(rule: String): Any {
-        return ctx.read(rule)
+        return ctx.read(expandTemplates(rule))
     }
 
     @JvmName("getList\$reader_pro")
     fun getList(rule: String): ArrayList<Any>? {
         val result = ArrayList<Any>()
         if (rule.isEmpty()) return result
-        val ruleAnalyzes = RuleAnalyzer(rule, true)
-        val rules = ruleAnalyzes.splitRule("&&", "||", "%%")
+        val expandedRule = expandTemplates(rule)
+        val ruleAnalyzes = RuleAnalyzer(expandedRule, true)
+        val rules = ruleAnalyzes.splitRule("&&", "||", "%%").map { it.trim() }
         if (rules.size == 1) {
-            ctx.let {
-                try {
-                    return it.read<ArrayList<Any>>(rules[0])
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
+            try {
+                return ctx.read<ArrayList<Any>>(expandedRule)
+            } catch (e: Exception) {
             }
-        } else {
-            val results = ArrayList<ArrayList<Any>>()
-            for (rl in rules) {
-                val temp = getList(rl)
-                if (temp != null && temp.isNotEmpty()) {
-                    results.add(temp)
-                    if (temp.isNotEmpty() && ruleAnalyzes.elementsType == "||") break
-                }
+            return result
+        }
+        val results = ArrayList<ArrayList<Any>>()
+        for (rl in rules) {
+            val temp = getList(rl)
+            if (temp != null && temp.isNotEmpty()) {
+                results.add(temp)
+                if (temp.isNotEmpty() && ruleAnalyzes.elementsType == "||") break
             }
-            if (results.size > 0) {
-                if ("%%" == ruleAnalyzes.elementsType) {
-                    for (i in 0 until results[0].size) {
-                        for (temp in results) {
-                            if (i < temp.size) {
-                                temp[i]?.let {
-                                    result.add(it)
-                                }
-                            }
-                        }
-                    }
-                } else {
+        }
+        if (results.isNotEmpty()) {
+            if ("%%" == ruleAnalyzes.elementsType) {
+                for (i in results[0].indices) {
                     for (temp in results) {
-                        result.addAll(temp)
+                        if (i < temp.size) temp[i]?.let { result.add(it) }
                     }
                 }
+            } else {
+                for (temp in results) result.addAll(temp)
             }
         }
         return result
     }
-
     companion object {
         fun parse(json: Any): ReadContext {
             return when (json) {

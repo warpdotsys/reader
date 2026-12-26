@@ -11,7 +11,10 @@
 package io.legado.app.model.analyzeRule
 
 import kotlin.text.toPattern
+import com.google.gson.internal.LinkedTreeMap
 import com.script.SimpleBindings
+import io.legado.app.adapters.ReaderAdapterHelper
+import io.legado.app.adapters.RemoteWebviewRequest
 import io.legado.app.constant.AppConst
 import io.legado.app.constant.AppPattern
 import io.legado.app.data.entities.BaseBook
@@ -22,6 +25,8 @@ import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.help.CacheManager
 import io.legado.app.help.JsExtensions
+import io.legado.app.help.SafeScriptEngine
+import io.legado.app.help.SharedJsLibrary
 import io.legado.app.help.http.CookieStore
 import io.legado.app.model.DebugLog
 import io.legado.app.model.webBook.WebBook
@@ -29,20 +34,29 @@ import io.legado.app.utils.GSON
 import io.legado.app.utils.NetworkUtils
 import io.legado.app.utils.StringUtils
 import io.legado.app.utils.TextUtils
+import io.legado.app.utils.fromJsonArray
 import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.isJson
 import io.legado.app.utils.msg
 import io.legado.app.utils.splitNotBlank
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import mu.KLogger
 import mu.KotlinLogging
 import org.jsoup.nodes.Entities
 import org.mozilla.javascript.NativeObject
+import org.mozilla.javascript.Wrapper
 import java.net.URL
+import java.util.LinkedHashMap
 import java.util.regex.Pattern
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 private val logger: KLogger = KotlinLogging.logger { }
+private val htmlEntityPattern = Pattern.compile(
+    "&(?:#[0-9]{1,7}|#[xX][0-9A-Fa-f]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});"
+)
 
 /**
  * 规则求值器：把一条书源规则跑在正文上，返回字符串 / 列表 / 元素。
@@ -53,7 +67,8 @@ private val logger: KLogger = KotlinLogging.logger { }
 class AnalyzeRule(
     var ruleData: RuleDataInterface,
     source: BaseSource? = null,
-    var debugLog: DebugLog? = null
+    var debugLog: DebugLog? = null,
+    private val preUpdateJs: Boolean = false
 ) : JsExtensions {
 
     // 制品把 source 存成私有字段：方法体内走 getfield，lambda 里走 access$getSource$p。
@@ -92,6 +107,33 @@ class AnalyzeRule(
     private var objectChangedJS = false
 
     private var objectChangedJP = false
+
+    private var coroutineContext: CoroutineContext = EmptyCoroutineContext
+
+    fun setCoroutineContext(context: CoroutineContext): AnalyzeRule {
+        coroutineContext = context
+        return this
+    }
+
+    private data class RuleCacheKey(
+        val rule: String,
+        val isJson: Boolean,
+        val regexMode: Boolean
+    )
+
+    private val stringRuleCache =
+        object : LinkedHashMap<RuleCacheKey, List<SourceRule>>(64, 0.75f, true) {
+            override fun removeEldestEntry(
+                eldest: MutableMap.MutableEntry<RuleCacheKey, List<SourceRule>>?
+            ): Boolean = size > 256
+        }
+
+    private val regexCache =
+        object : LinkedHashMap<String, Regex>(64, 0.75f, true) {
+            override fun removeEldestEntry(
+                eldest: MutableMap.MutableEntry<String, Regex>?
+            ): Boolean = size > 256
+        }
 
     val book: BaseBook?
         get() = ruleData as? BaseBook
@@ -187,7 +229,7 @@ class AnalyzeRule(
         if (rule.isNullOrEmpty()) {
             return null
         }
-        val ruleList = splitSourceRule(rule, false)
+        val ruleList = splitSourceRuleCacheString(rule)
         return getStringList(ruleList, mContent, isUrl)
     }
 
@@ -202,7 +244,24 @@ class AnalyzeRule(
         if (content != null && ruleList.isNotEmpty()) {
             result = content
             if (content is NativeObject) {
-                result = content.get(ruleList[0].rule)?.toString()
+                val sourceRule = ruleList.first()
+                putRule(sourceRule.putMap)
+                sourceRule.makeUpRule(result)
+                result = if (sourceRule.getParamSize() > 1) {
+                    sourceRule.rule
+                } else {
+                    content.get(sourceRule.rule)
+                }
+                if (result != null && sourceRule.replaceRegex.isNotEmpty()) {
+                    result = if (result is List<*>) {
+                        result.map { replaceRegex(it.toString(), sourceRule) }
+                    } else {
+                        replaceRegex(result.toString(), sourceRule)
+                    }
+                }
+            } else if (result is LinkedTreeMap<*, *>) {
+                // Gson 反序列化后的对象支持直接按字段名取值。
+                result = result[ruleList.first().rule]
             } else {
                 for (sourceRule in ruleList) {
                     putRule(sourceRule.putMap)
@@ -210,7 +269,10 @@ class AnalyzeRule(
                     val cur = result ?: continue
                     if (sourceRule.rule.isNotEmpty()) {
                         result = when (sourceRule.mode) {
-                            Mode.Js -> evalJS(sourceRule.rule, result)
+                            Mode.WebJs -> getWebJsResult(sourceRule.rule, cur).let {
+                                GSON.fromJsonArray<String>(it).getOrNull() ?: it
+                            }
+                            Mode.Js -> unwrapScriptResult(evalJS(sourceRule.rule, result))
                             Mode.Json -> getAnalyzeByJSonPath(cur)
                                 .getStringList(sourceRule.rule)
 
@@ -239,6 +301,7 @@ class AnalyzeRule(
         if (result == null) {
             return null
         }
+        result = unwrapScriptResult(result)
         if (result is String) {
             result = (result as String).split("\n")
         }
@@ -253,7 +316,7 @@ class AnalyzeRule(
             }
             return urlList
         }
-        return result as? List<String>
+        return (result as? List<*>)?.map { it?.toString() ?: "" }
     }
 
     @JvmOverloads
@@ -265,22 +328,44 @@ class AnalyzeRule(
         if (TextUtils.isEmpty(ruleStr)) {
             return ""
         }
-        val ruleList = splitSourceRule(ruleStr)
+        val ruleList = splitSourceRuleCacheString(ruleStr)
         return getString(ruleList, mContent, isUrl)
+    }
+
+    fun getString(ruleStr: String?, unescape: Boolean): String {
+        if (TextUtils.isEmpty(ruleStr)) {
+            return ""
+        }
+        val ruleList = splitSourceRuleCacheString(ruleStr)
+        return getString(ruleList, unescape = unescape)
     }
 
     @JvmOverloads
     fun getString(
         ruleList: List<SourceRule>,
         mContent: Any? = null,
-        isUrl: Boolean = false
+        isUrl: Boolean = false,
+        unescape: Boolean = true
     ): String {
         var result: Any? = null
         val content = mContent ?: this.content
         if (content != null && ruleList.isNotEmpty()) {
             result = content
             if (content is NativeObject) {
-                result = content.get(ruleList[0].rule)?.toString()
+                val sourceRule = ruleList.first()
+                putRule(sourceRule.putMap)
+                sourceRule.makeUpRule(result)
+                result = if (sourceRule.getParamSize() > 1) {
+                    sourceRule.rule
+                } else {
+                    content.get(sourceRule.rule)?.toString()
+                }
+                if (result != null && sourceRule.replaceRegex.isNotEmpty()) {
+                    result = replaceRegex(result.toString(), sourceRule)
+                }
+            } else if (result is LinkedTreeMap<*, *>) {
+                // Gson 反序列化后的对象支持直接按字段名取值。
+                result = result[ruleList.first().rule]?.toString()
             } else {
                 for (sourceRule in ruleList) {
                     putRule(sourceRule.putMap)
@@ -288,7 +373,8 @@ class AnalyzeRule(
                     val cur = result ?: continue
                     if (sourceRule.rule.isNotBlank() || sourceRule.replaceRegex.isEmpty()) {
                         result = when (sourceRule.mode) {
-                            Mode.Js -> evalJS(sourceRule.rule, cur)
+                            Mode.WebJs -> getWebJsResult(sourceRule.rule, cur)
+                            Mode.Js -> unwrapScriptResult(evalJS(sourceRule.rule, cur))
                             Mode.Json -> getAnalyzeByJSonPath(cur).getString(sourceRule.rule)
                             Mode.XPath -> getAnalyzeByXPath(cur).getString(sourceRule.rule)
                             Mode.Default -> if (isUrl) {
@@ -309,12 +395,17 @@ class AnalyzeRule(
         if (result == null) {
             result = ""
         }
-        val str = runCatching {
-            Entities.unescape(result.toString())
-        }.onFailure {
-            log("Entities.unescape() error\n" + it.localizedMessage)
-        }.getOrElse {
-            result.toString()
+        val rawResult = result.toString()
+        val str = if (unescape) {
+            runCatching {
+                unescapeCompleteHtmlEntities(rawResult)
+            }.onFailure {
+                log("Entities.unescape() error\n" + it.localizedMessage)
+            }.getOrElse {
+                rawResult
+            }
+        } else {
+            rawResult
         }
         if (isUrl) {
             return if (str.isBlank()) baseUrl ?: "" else NetworkUtils.getAbsoluteURL(
@@ -323,6 +414,26 @@ class AnalyzeRule(
             )
         }
         return str
+    }
+
+    /**
+     * Jsoup 的宽松实体解码会把 URL 查询参数 `&timestamp=1700000000` 中的
+     * `&times` 当成乘号实体，解成 `×tamp=...`。规则结果并不一定是 HTML，
+     * 因此只解码以分号完整闭合的实体，保留普通 `&参数名` 字面量。
+     */
+    private fun unescapeCompleteHtmlEntities(input: String): String {
+        if ('&' !in input) return input
+        val matcher = htmlEntityPattern.matcher(input)
+        if (!matcher.find()) return input
+        val builder = StringBuilder(input.length)
+        var lastEnd = 0
+        do {
+            builder.append(input, lastEnd, matcher.start())
+            builder.append(Entities.unescape(matcher.group()))
+            lastEnd = matcher.end()
+        } while (matcher.find())
+        builder.append(input, lastEnd, input.length)
+        return builder.toString()
     }
 
     fun getElement(ruleStr: String): Any? {
@@ -339,12 +450,16 @@ class AnalyzeRule(
                 sourceRule.makeUpRule(result)
                 val cur = result ?: continue
                 result = when (sourceRule.mode) {
+                    Mode.WebJs -> GSON.fromJsonObject<Map<String, Any?>>(
+                        getWebJsResult(sourceRule.rule, cur)
+                    ).getOrNull()
+
                     Mode.Regex -> AnalyzeByRegex.getElement(
                         result.toString(),
                         sourceRule.rule.splitNotBlank("&&")
                     )
 
-                    Mode.Js -> evalJS(sourceRule.rule, cur)
+                    Mode.Js -> unwrapScriptResult(evalJS(sourceRule.rule, cur))
                     Mode.Json -> getAnalyzeByJSonPath(cur).getObject(sourceRule.rule)
                     Mode.XPath -> getAnalyzeByXPath(cur).getElements(sourceRule.rule)
                     else -> getAnalyzeByJSoup(cur).getElements(sourceRule.rule)
@@ -366,12 +481,16 @@ class AnalyzeRule(
                 putRule(sourceRule.putMap)
                 val cur = result ?: continue
                 result = when (sourceRule.mode) {
+                    Mode.WebJs -> GSON.fromJsonArray<Map<String, Any?>>(
+                        getWebJsResult(sourceRule.rule, cur)
+                    ).getOrNull()
+
                     Mode.Regex -> AnalyzeByRegex.getElements(
                         result.toString(),
                         sourceRule.rule.splitNotBlank("&&")
                     )
 
-                    Mode.Js -> evalJS(sourceRule.rule, result)
+                    Mode.Js -> unwrapScriptResult(evalJS(sourceRule.rule, result))
                     Mode.Json -> getAnalyzeByJSonPath(cur).getList(sourceRule.rule)
                     Mode.XPath -> getAnalyzeByXPath(cur).getElements(sourceRule.rule)
                     else -> getAnalyzeByJSoup(cur).getElements(sourceRule.rule)
@@ -380,10 +499,23 @@ class AnalyzeRule(
                 result = replaceRegex(result.toString(), sourceRule)
             }
         }
-        if (result != null) {
-            return result as List<Any>
+        val normalized = unwrapScriptResult(result)
+        val list = ArrayList<Any>()
+        when (normalized) {
+            is Collection<*> -> for (item in normalized) if (item != null) list.add(item)
+            is Array<*> -> for (item in normalized) if (item != null) list.add(item)
         }
-        return ArrayList()
+        return list
+    }
+
+    private fun unwrapScriptResult(result: Any?): Any? {
+        if (result !is Wrapper) return result
+        val unwrapped = result.unwrap()
+        return if (unwrapped is Collection<*> || unwrapped is Array<*> || unwrapped is Map<*, *>) {
+            unwrapped
+        } else {
+            result
+        }
     }
 
     private fun putRule(map: Map<String, String>) {
@@ -405,6 +537,16 @@ class AnalyzeRule(
         return vRuleStr
     }
 
+    private fun cachedRegex(expression: String): Regex {
+        synchronized(regexCache) {
+            regexCache[expression]?.let { return it }
+        }
+        val compiled = Regex(expression)
+        synchronized(regexCache) {
+            return regexCache.getOrPut(expression) { compiled }
+        }
+    }
+
     private fun replaceRegex(result: String, rule: SourceRule): String {
         if (rule.replaceRegex.isEmpty()) {
             return result
@@ -412,11 +554,12 @@ class AnalyzeRule(
         var vResult = result
         vResult = if (rule.replaceFirst) {
             runCatching {
-                val pattern = Pattern.compile(rule.replaceRegex)
+                val regex = cachedRegex(rule.replaceRegex)
+                val pattern = regex.toPattern()
                 val matcher = pattern.matcher(vResult)
                 if (matcher.find()) {
                     val group = matcher.group(0)
-                    Regex(rule.replaceRegex).replaceFirst(group!!, rule.replacement)
+                    regex.replaceFirst(group!!, rule.replacement)
                 } else {
                     ""
                 }
@@ -425,12 +568,62 @@ class AnalyzeRule(
             }
         } else {
             runCatching {
-                Regex(rule.replaceRegex).replace(vResult, rule.replacement)
+                cachedRegex(rule.replaceRegex).replace(vResult, rule.replacement)
             }.getOrElse {
                 vResult.replace(rule.replaceRegex, rule.replacement)
             }
         }
         return vResult
+    }
+
+    private fun splitSourceRuleCacheString(ruleStr: String?): List<SourceRule> {
+        if (ruleStr.isNullOrEmpty()) {
+            return emptyList()
+        }
+        /*
+         * makeUpRule 会把含 {{}}、@get、$n、##替换 的 SourceRule 原地改写，
+         * 这类规则不能跨调用复用；常见纯选择器/静态规则进入 256 项 LRU。
+         */
+        val cacheable = "{{" !in ruleStr &&
+            "##" !in ruleStr &&
+            !ruleStr.contains("@get:", ignoreCase = true) &&
+            '$' !in ruleStr
+        if (!cacheable) {
+            return splitSourceRule(ruleStr)
+        }
+        val key = RuleCacheKey(ruleStr, isJSON, isRegex)
+        synchronized(stringRuleCache) {
+            stringRuleCache[key]?.let { return it }
+        }
+        val parsed = splitSourceRule(ruleStr)
+        synchronized(stringRuleCache) {
+            return stringRuleCache.getOrPut(key) { parsed }
+        }
+    }
+
+    /**
+     * `@webjs:` 规则把当前 DOM、baseUrl 和已求值的中间 result 交给远端 WebView
+     * 执行浏览器脚本；缓存按完整请求内容与登录态 generation 隔离。
+     */
+    private fun getWebJsResult(jsStr: String, result: Any): String {
+        return runBlocking {
+            withTimeout(10_000L) {
+                ReaderAdapterHelper.getAdapter().getStrResponseByRemoteWebview(
+                    RemoteWebviewRequest(
+                        url = baseUrl?.takeIf { it.isNotBlank() } ?: source?.key,
+                        html = content?.toString() ?: "",
+                        tag = source?.key,
+                        headerMap = source?.getHeaderMap(true),
+                        javaScript = jsStr,
+                        userNameSpace = userNameSpace,
+                        debugLog = debugLog,
+                        cacheFirst = true,
+                        ruleResult = GSON.toJson(result),
+                        isRule = true
+                    )
+                )?.body ?: ""
+            }
+        }
     }
 
     fun splitSourceRule(ruleStr: String?, allInOne: Boolean = false): List<SourceRule> {
@@ -460,8 +653,21 @@ class AnalyzeRule(
             ruleList.add(SourceRule(tmp, Mode.Js))
             start = jsMatcher.end()
         }
-        if (ruleStr.length > start) {
-            tmp = ruleStr.substring(start).trim()
+        val remaining = if (start < ruleStr.length) ruleStr.substring(start) else ""
+        val webJsMatcher = AppPattern.WebJS_PATTERN.matcher(remaining)
+        var webStart = 0
+        while (webJsMatcher.find()) {
+            if (webJsMatcher.start() > webStart) {
+                tmp = remaining.substring(webStart, webJsMatcher.start()).trim()
+                if (tmp.isNotEmpty()) {
+                    ruleList.add(SourceRule(tmp, mode))
+                }
+            }
+            ruleList.add(SourceRule(webJsMatcher.group(1) ?: "", Mode.WebJs))
+            webStart = webJsMatcher.end()
+        }
+        if (remaining.length > webStart) {
+            tmp = remaining.substring(webStart).trim()
             if (tmp.isNotEmpty()) {
                 ruleList.add(SourceRule(tmp, mode))
             }
@@ -489,6 +695,10 @@ class AnalyzeRule(
     }
 
     fun evalJS(jsStr: String, result: Any? = null): Any? {
+        return evalJSDetailed(jsStr, result).value
+    }
+
+    fun evalJSDetailed(jsStr: String, result: Any? = null): SafeScriptEngine.Evaluation {
         val bindings = SimpleBindings()
         bindings["java"] = this
         bindings["cookie"] = CookieStore(userNameSpace)
@@ -501,12 +711,25 @@ class AnalyzeRule(
         bindings["title"] = chapter?.title
         bindings["src"] = content
         bindings["nextChapterUrl"] = nextChapterUrl
+        val libraries = try {
+            SharedJsLibrary.resolve(
+                this.source?.jsLib,
+                userNameSpace
+            )
+        } catch (e: Throwable) {
+            return SafeScriptEngine.Evaluation(null, e)
+        }
         /*
          * 走 SafeScriptEngine，不用内置引擎。
          * 内置引擎的黑名单只有 Runtime / File / AccessController 三条，
          * 实测一条普通书源规则就能读 /etc/passwd 并起进程。详见 SafeScriptEngine 注释。
          */
-        return io.legado.app.help.SafeScriptEngine.eval(jsStr, bindings)
+        return SafeScriptEngine.evalDetailed(
+            jsStr,
+            bindings,
+            cancellationCheck = { coroutineContext.ensureActive() },
+            librarySources = libraries
+        )
     }
 
     override fun ajax(urlStr: String): String? = runBlocking {
@@ -536,6 +759,9 @@ class AnalyzeRule(
     }
 
     fun reGetBook() {
+        if (!preUpdateJs) {
+            throw IllegalStateException("reGetBook 只能在 preUpdateJs 中调用")
+        }
         val bookSource = source as? BookSource
         val book = book as? Book
         if (bookSource == null || book == null) {
@@ -574,6 +800,9 @@ class AnalyzeRule(
     }
 
     fun refreshTocUrl() {
+        if (!preUpdateJs) {
+            throw IllegalStateException("refreshTocUrl 只能在 preUpdateJs 中调用")
+        }
         runBlocking {
             val bookSource = source as? BookSource ?: return@runBlocking
             val book = book as? Book ?: return@runBlocking
@@ -590,7 +819,7 @@ class AnalyzeRule(
     }
 
     enum class Mode {
-        XPath, Json, Default, Js, Regex
+        XPath, Json, Default, Js, Regex, WebJs
     }
 
     inner class SourceRule(ruleStr: String, mode: Mode = Mode.Default) {
@@ -629,7 +858,7 @@ class AnalyzeRule(
         private val defaultRuleType = 0
 
         init {
-            rule = if (mode == Mode.Js || mode == Mode.Regex) {
+            rule = if (mode == Mode.Js || mode == Mode.Regex || mode == Mode.WebJs) {
                 ruleStr
             } else if (ruleStr.startsWith("@CSS:", true)) {
                 this.mode = Mode.Default
@@ -658,7 +887,7 @@ class AnalyzeRule(
             val evalMatcher = evalPattern.matcher(rule)
             if (evalMatcher.find()) {
                 tmp = rule.substring(start, evalMatcher.start())
-                if (!(mode == Mode.Js || mode == Mode.Regex ||
+                if (!(mode == Mode.Js || mode == Mode.Regex || mode == Mode.WebJs ||
                         evalMatcher.start() != 0 && tmp.contains("##"))
                 ) {
                     this.mode = Mode.Regex
@@ -691,7 +920,7 @@ class AnalyzeRule(
             val ruleStrArray = ruleStr.split("##")
             val regexMatcher = regexPattern.matcher(ruleStrArray[0])
             if (regexMatcher.find()) {
-                if (mode != Mode.Js && mode != Mode.Regex) {
+                if (mode != Mode.Js && mode != Mode.Regex && mode != Mode.WebJs) {
                     this.mode = Mode.Regex
                 }
                 do {
@@ -764,6 +993,8 @@ class AnalyzeRule(
                 replaceFirst = true
             }
         }
+
+        fun getParamSize(): Int = ruleParam.size
 
         private fun isRule(ruleStr: String): Boolean {
             return ruleStr.startsWith('@') || ruleStr.startsWith("$.") ||

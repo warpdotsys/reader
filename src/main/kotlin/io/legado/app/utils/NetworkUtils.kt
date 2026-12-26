@@ -10,6 +10,9 @@ import java.util.regex.Pattern
 
 object NetworkUtils {
 
+    private val urlOptionPattern: Pattern = Pattern.compile("\\s*,\\s*(?=\\{)")
+    private val urlSchemePattern: Pattern = Pattern.compile("^[a-zA-Z][a-zA-Z0-9+.-]*:")
+
     private val notNeedEncoding: BitSet by lazy {
         BitSet(256).apply {
             for (c in 'a'..'z') set(c.code)
@@ -64,6 +67,9 @@ object NetworkUtils {
         if (relativePath.isNullOrEmpty()) {
             return baseURL
         }
+        if (urlSchemePattern.matcher(relativePath).find()) {
+            return relativePath
+        }
         var relativeUrl = relativePath
         try {
             val absoluteUrl = URL(baseURL.substringBefore(","))
@@ -74,6 +80,16 @@ object NetworkUtils {
             e.printStackTrace()
             return relativeUrl
         }
+    }
+
+    /**
+     * 用于分页/下一章等“是否为同一地址”的比较：保留真实请求 URL 的
+     * `,{"retry":...}` 选项用于发请求，但去重和回路检测必须只看地址本身。
+     */
+    fun getAbsoluteURLWithoutOptions(baseURL: String?, relativePath: String): String {
+        val absolute = getAbsoluteURL(baseURL, relativePath)
+        val matcher = urlOptionPattern.matcher(absolute)
+        return if (matcher.find()) absolute.substring(0, matcher.start()) else absolute
     }
 
     fun getAbsoluteURL(baseURL: URL?, relativePath: String): String {

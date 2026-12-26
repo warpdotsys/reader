@@ -8,6 +8,7 @@ import com.htmake.reader.api.controller.BookmarkController
 import com.htmake.reader.api.controller.FileController
 import com.htmake.reader.api.controller.HttpTTSController
 import com.htmake.reader.api.controller.LicenseController
+import com.htmake.reader.api.controller.MediaPlaybackController
 import com.htmake.reader.api.controller.ReplaceRuleController
 import com.htmake.reader.api.controller.RssSourceController
 import com.htmake.reader.api.controller.UserController
@@ -18,18 +19,23 @@ import com.htmake.reader.init.ReaderAdapter
 import com.htmake.reader.utils.MongoManager
 import com.htmake.reader.utils.RemoteWebview
 import com.htmake.reader.utils.SpringContextUtils
-import com.htmake.reader.utils.getInstalledLicense
+import com.htmake.reader.license.LicenseService
 import com.htmake.reader.utils.getTraceId
 import com.htmake.reader.utils.getWorkDir
 import com.htmake.reader.utils.success
 import com.htmake.reader.verticle.RestVerticle
 import io.legado.app.adapters.ReaderAdapterHelper
+import io.legado.app.help.MediaByteRange
+import io.legado.app.help.MediaProbe
+import io.legado.app.help.MediaRangeResult
+import io.legado.app.help.MediaTypeDetector
+import io.vertx.core.buffer.Buffer
+import io.vertx.core.http.HttpMethod
 import io.vertx.core.net.impl.URIDecoder
 import io.vertx.ext.web.Router
 import io.vertx.ext.web.RoutingContext
 import io.vertx.ext.web.handler.StaticHandler
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.slf4j.MDCContext
 import mu.KLogger
@@ -56,6 +62,7 @@ open class YueduApi : RestVerticle() {
 
     override suspend fun initRouter(router: Router) {
         setupPort()
+        WebviewOriginPolicy.setTrustedProxies(appConfig.trustedProxies)
         if (!appConfig.mongoUri.isNullOrEmpty()) {
             MongoManager.connect(appConfig.mongoUri)
         }
@@ -75,7 +82,7 @@ open class YueduApi : RestVerticle() {
            所以：这两个路径单独注册一条不缓存的 handler，放在兜底的通配路由
            之前（Vert.x 按注册顺序匹配）。其余静态资源文件名带 hash，
            用默认的 immutable 长缓存是正确且高效的。 */
-        val noCacheHeader = io.vertx.core.Handler<RoutingContext> { ctx ->
+        val noStoreHeader = io.vertx.core.Handler<RoutingContext> { ctx ->
             ctx.response().putHeader(
                 "Cache-Control",
                 "no-cache, no-store, must-revalidate"
@@ -83,13 +90,60 @@ open class YueduApi : RestVerticle() {
             ctx.response().putHeader("Pragma", "no-cache")
             ctx.next()
         }
+        val immutableHeader = io.vertx.core.Handler<RoutingContext> { ctx ->
+            ctx.response().putHeader("Cache-Control", "public, max-age=31536000, immutable")
+            ctx.next()
+        }
+        val revalidateHeader = io.vertx.core.Handler<RoutingContext> { ctx ->
+            ctx.response().putHeader("Cache-Control", "no-cache")
+            ctx.next()
+        }
 
         val noCacheStatic = StaticHandler.create("web")
             .setDefaultContentEncoding("UTF-8")
             .setCachingEnabled(false)
-        router.route("/").handler(noCacheHeader).handler(noCacheStatic)
-        router.route("/index.html").handler(noCacheHeader).handler(noCacheStatic)
-        router.route("/service-worker.js").handler(noCacheHeader).handler(noCacheStatic)
+        for (path in listOf("/", "/index.html")) {
+            router.route(path).handler(noStoreHeader).handler(noCacheStatic)
+        }
+        /*
+         * 这些根路径文件没有可保留的通配路径参数；复用 StaticHandler 会被它按
+         * 空路径重定位成 index.html。显式读取打包资源，避免把首页当作 Worker
+         * 或 manifest 返回。
+         */
+        router.route("/sw.js")
+            .handler(noStoreHeader)
+            .handler { ctx ->
+                serveBundledWebResource(ctx, "web/sw.js", "application/javascript; charset=UTF-8")
+            }
+        router.route("/service-worker.js")
+            .handler(noStoreHeader)
+            .handler { ctx ->
+                serveBundledWebResource(ctx, "web/sw.js", "application/javascript; charset=UTF-8")
+            }
+        router.route("/manifest.json")
+            .handler(revalidateHeader)
+            .handler { ctx ->
+                serveBundledWebResource(ctx, "web/manifest.json", "application/manifest+json; charset=UTF-8")
+            }
+        for (path in listOf("/js/*", "/css/*", "/vendor/*")) {
+            router.route(path).handler(immutableHeader).handler(noCacheStatic)
+        }
+        for (path in listOf("/static/*")) {
+            router.route(path).handler(revalidateHeader).handler(noCacheStatic)
+        }
+        /*
+         * StaticHandler 会按当前 Route 的 `*` 参数重写相对路径；如果继续用
+         * `web` 作为根，`/bookSourceDebug/index.html` 会落到 `web/index.html`
+         * 而返回主应用。这里把根限定到独立调试目录，既保留 no-cache，
+         * 也保持原 JAR 的独立调试页面。
+         */
+        router.route("/bookSourceDebug/*")
+            .handler(revalidateHeader)
+            .handler(
+                StaticHandler.create("web/bookSourceDebug")
+                    .setDefaultContentEncoding("UTF-8")
+                    .setCachingEnabled(false)
+            )
         router.route("/*").handler(StaticHandler.create("web").setDefaultContentEncoding("UTF-8"))
         val assetsDir = getWorkDir("storage", "assets")
         val assetsDirFile = File(assetsDir)
@@ -101,21 +155,55 @@ open class YueduApi : RestVerticle() {
         if (!assetsCssFile.exists()) {
             assetsCssFile.writeText("/* 在此处可以编写CSS样式来自定义页面 */")
         }
+        val assetsRoot = try { assetsDirFile.canonicalFile } catch (_: Exception) { assetsDirFile.absoluteFile }
+        val legacyAssetsRoot = try {
+            File(getWorkDir("storage", "data", "assets")).canonicalFile
+        } catch (_: Exception) {
+            File(getWorkDir("storage", "data", "assets")).absoluteFile
+        }
+        if (legacyAssetsRoot.isDirectory) {
+            /*
+             * 兼容旧数据目录：历史上部分封面落盘在 storage/data/assets/<user>/covers，
+             * 但 /assets 路由只读 storage/assets。文件仍在，却会让书架封面全变 404。
+             * 仅当主目录没有该文件时只读回退到 data/assets，不复制、不修改用户目录。
+             */
+            router.route("/assets/*").handler { ctx ->
+                serveLegacyAsset(ctx, assetsRoot, legacyAssetsRoot)
+            }
+        }
         router.route("/assets/*").handler(
             StaticHandler.create().setAllowRootFileSystemAccess(true).setWebRoot(assetsDir)
                 .setDefaultContentEncoding("UTF-8")
         )
         var dataDir = getWorkDir("storage", "data")
-        router.route("/book-assets/*").handler { it ->
-            var path = it.request().path().replace("/book-assets/", "/", true)
+        router.route("/book-assets/*").handler { ctx ->
+            var path = ctx.request().path().replace("/book-assets/", "/", true)
             path = URIDecoder.decodeURIComponent(path, false)
-            if (path.endsWith("html", true) || path.endsWith("htm", true)) {
-                val filePath = File(dataDir + path)
-                if (filePath.exists()) {
-                    BookConfig.injectJavascriptToEpubChapter(filePath.toString())
+            val file = resolveBookAsset(dataDir, path)
+            if (file != null && file.isFile) {
+                val method = ctx.request().method().name()
+                if (method == "GET" || method == "HEAD") {
+                    val probe = MediaTypeDetector.detect(file)
+                    if (probe != null && probe.isStreamableMedia) {
+                        serveMediaAsset(ctx, file, probe)
+                        return@handler
+                    }
+                }
+                if (path.endsWith("html", true) || path.endsWith("htm", true)) {
+                    if (ctx.queryParam("__reader_sandbox").firstOrNull() == "1") {
+                        val original = file.readText()
+                        val cleaned = BookConfig.stripInjectedJavascript(original)
+                        if (cleaned != original) {
+                            serveSandboxedHtml(ctx, file, cleaned)
+                            return@handler
+                        }
+                    } else {
+                        /* 保留旧 WebView/原版前端的注入 postMessage 协议。 */
+                        BookConfig.injectJavascriptToEpubChapter(file.toString())
+                    }
                 }
             }
-            it.next()
+            ctx.next()
         }
         router.route("/book-assets/*").handler(
             StaticHandler.create().setAllowRootFileSystemAccess(true).setWebRoot(dataDir)
@@ -149,14 +237,11 @@ open class YueduApi : RestVerticle() {
             }
         }
         router.route("/simple-web/*").handler { it ->
-            val license = getInstalledLicense()
-            var simpleWebExpiredAt = 0L
-            if (license.validHost(it.request().host())) {
-                simpleWebExpiredAt = license.simpleWebExpiredAt
-            }
-            if (simpleWebExpiredAt != 0L && simpleWebExpiredAt < System.currentTimeMillis()) {
+            val policy = LicenseService.policy(it.request().host())
+            if (!policy.feature("simpleWeb")) {
                 it.response().putHeader("content-type", "text/html; charset=UTF-8")
-                    .setStatusCode(403).end("<html><head><title>未激活该功能</title></head><body><div style='text-align: center;padding: 30px 0;'>未激活该功能，请加<a href='https://t.me/+pQ8HDlANPZ84ZWNl'>TG群</a>激活</div></body></html>")
+                    .setStatusCode(403)
+                    .end("<html><head><title>未开启简易网页版</title></head><body><div style='text-align:center;padding:30px 0;'>当前许可证未开启简易网页版 / Kindle 端功能。</div></body></html>")
             } else {
                 it.next()
             }
@@ -164,6 +249,45 @@ open class YueduApi : RestVerticle() {
         router.route("/simple-web/*").handler(
             StaticHandler.create("simple-web").setDefaultContentEncoding("UTF-8")
         )
+        router.route("/reader3/*").handler { ctx ->
+            val path = ctx.request().path()
+            if (path.startsWith("/reader3/license/")) {
+                ctx.next()
+                return@handler
+            }
+            val policy = LicenseService.policy(ctx.request().host())
+            val origin = ctx.request().getHeader("Origin")
+            if (!LicenseService.originAllowed(policy, origin)) {
+                ctx.response().setStatusCode(403)
+                    .putHeader("Content-Type", "application/json; charset=UTF-8")
+                    .end("{\"isSuccess\":false,\"errorMsg\":\"当前许可证不允许该 Origin\",\"data\":null}")
+                return@handler
+            }
+            if (policy.requireHttps && !isHttpsRequest(ctx)) {
+                ctx.response().setStatusCode(426)
+                    .putHeader("Content-Type", "application/json; charset=UTF-8")
+                    .end("{\"isSuccess\":false,\"errorMsg\":\"当前许可证要求使用 HTTPS\",\"data\":null}")
+                return@handler
+            }
+            val remoteIp = ctx.request().remoteAddress()?.host()
+            if (!LicenseService.ipAllowed(policy, remoteIp)) {
+                ctx.response().setStatusCode(403)
+                    .putHeader("Content-Type", "application/json; charset=UTF-8")
+                    .end("{\"isSuccess\":false,\"errorMsg\":\"当前许可证不允许该访问 IP\",\"data\":null}")
+                return@handler
+            }
+            if (policy.maxApiRequestsPerMinute > 0 && ctx.request().method().name() != "OPTIONS") {
+                val username = runCatching { ctx.session()?.get<String>("username") }.getOrNull()
+                val rateKey = listOf(username.orEmpty().ifEmpty { remoteIp ?: "unknown" }, ctx.request().host() ?: "").joinToString("|")
+                if (!LicenseService.tryConsumeApiRequest(rateKey, policy.maxApiRequestsPerMinute)) {
+                    ctx.response().setStatusCode(429)
+                        .putHeader("Content-Type", "application/json; charset=UTF-8")
+                        .end("{\"isSuccess\":false,\"errorMsg\":\"已达到许可证规定的每分钟 API 请求上限\",\"data\":null}")
+                    return@handler
+                }
+            }
+            ctx.next()
+        }
         router.get("/reader3/getSystemInfo").coroutineHandler { it ->
             getSystemInfo(it)
         }
@@ -180,6 +304,7 @@ open class YueduApi : RestVerticle() {
         val fileController = FileController(coroutineContext)
         val licenseController = LicenseController(coroutineContext)
         val httpTTSController = HttpTTSController(coroutineContext)
+        val mediaPlaybackController = MediaPlaybackController(coroutineContext)
         router.post("/reader3/saveBookSource").coroutineHandler { it ->
             bookSourceController.saveBookSource(it)
         }
@@ -278,6 +403,15 @@ open class YueduApi : RestVerticle() {
         }
         router.post("/reader3/getBookContent").coroutineHandler { it ->
             bookController.getBookContent(it)
+        }
+        router.post("/reader3/payAction").coroutineHandler { it ->
+            bookController.runPayAction(it)
+        }
+        router.post("/reader3/callBack").coroutineHandler { it ->
+            bookController.dispatchSourceCallback(it)
+        }
+        router.get("/reader3/mediaPlayback/pull").coroutineHandler { it ->
+            mediaPlaybackController.pullMediaPlaybackEvent(it)
         }
         router.post("/reader3/saveBookContent").coroutineHandler { it ->
             bookController.saveBookContent(it)
@@ -426,37 +560,14 @@ open class YueduApi : RestVerticle() {
         router.get("/reader3/user/downloadBackupFile").coroutineHandlerWithoutRes { it ->
             userController.downloadBackupFile(it)
         }
-        router.get("/reader3/getLicense").coroutineHandler { it ->
-            licenseController.getLicense(it)
+        router.get("/reader3/license/status").coroutineHandler { it ->
+            licenseController.getStatus(it)
         }
-        router.post("/reader3/importLicense").coroutineHandlerWithoutRes { it ->
+        router.post("/reader3/license/import").coroutineHandler { it ->
             licenseController.importLicense(it)
         }
-        // 签发接口不在此暴露：generateKeys / generateLicense 属于签发端，
-        // 私钥与签发逻辑不进 jar。签发用仓库外独立工具。
-        router.get("/reader3/isHostValid").coroutineHandler { it ->
-            licenseController.isHostValid(it)
-        }
-        router.post("/reader3/isHostValid").coroutineHandler { it ->
-            licenseController.isHostValid(it)
-        }
-        router.post("/reader3/activateLicense").coroutineHandler { it ->
-            licenseController.activateLicense(it)
-        }
-        router.get("/reader3/isLicenseValid").coroutineHandler { it ->
-            licenseController.isLicenseValid(it)
-        }
-        router.post("/reader3/isLicenseValid").coroutineHandler { it ->
-            licenseController.isLicenseValid(it)
-        }
-        router.post("/reader3/decryptLicense").coroutineHandler { it ->
-            licenseController.decryptLicense(it)
-        }
-        router.post("/reader3/sendCodeToEmail").coroutineHandler { it ->
-            licenseController.sendCodeToEmail(it)
-        }
-        router.post("/reader3/supplyLicense").coroutineHandler { it ->
-            licenseController.supplyLicense(it)
+        router.post("/reader3/license/remove").coroutineHandler { it ->
+            licenseController.removeLicense(it)
         }
         router.post("/reader3/backupToWebdav").coroutineHandler { it ->
             webdavController.backupToWebdav(it)
@@ -569,12 +680,48 @@ open class YueduApi : RestVerticle() {
 
     }
 
+    private fun serveBundledWebResource(
+        ctx: RoutingContext,
+        resourcePath: String,
+        contentType: String
+    ) {
+        val bytes = runCatching {
+            javaClass.classLoader.getResourceAsStream(resourcePath)?.use { it.readBytes() }
+        }.getOrNull()
+        if (bytes == null) {
+            ctx.response().setStatusCode(404).end()
+            return
+        }
+        ctx.response()
+            .putHeader("Content-Type", contentType)
+            .end(Buffer.buffer(bytes))
+    }
+
     open suspend fun setupPort() {
         logger.info("port: {}", port)
         val serverPort = env.getProperty("reader.server.port", Int::class.java)
         logger.info("serverPort: {}", serverPort)
         if (serverPort != null && serverPort > 0) {
             port = serverPort
+        }
+    }
+
+    private fun serveSandboxedHtml(ctx: RoutingContext, file: File, content: String) {
+        val body = content.toByteArray(Charsets.UTF_8)
+        val contentType = if (file.extension.equals("xhtml", ignoreCase = true)) {
+            "application/xhtml+xml; charset=UTF-8"
+        } else {
+            "text/html; charset=UTF-8"
+        }
+        val response = ctx.response()
+            .putHeader("Content-Type", contentType)
+            .putHeader("Content-Length", body.size.toString())
+            .putHeader("X-Content-Type-Options", "nosniff")
+            .putHeader("Cache-Control", "no-store")
+        if (ctx.request().method().name() == "HEAD") {
+            response.end()
+        } else {
+            response.end(Buffer.buffer(body))
         }
     }
 
@@ -609,6 +756,122 @@ open class YueduApi : RestVerticle() {
         logger.error("应用启动失败，请检查" + port + "端口是否被占用")
         SpringContextUtils.getApplicationContext()
             .publishEvent(SpringEvent(this, "START_ERROR", "应用启动失败，请检查" + port + "端口是否被占用"))
+    }
+
+    /**
+     * 只读回退到旧版 storage/data/assets 封面目录。
+     * 路径必须规范化并确认仍位于回退根目录内，避免借编码后的 ../ 读取其它数据。
+     */
+    private fun serveLegacyAsset(ctx: RoutingContext, primaryRoot: File, legacyRoot: File) {
+        val method = ctx.request().method().name()
+        if (method != "GET" && method != "HEAD") {
+            ctx.next()
+            return
+        }
+        val normalized = ctx.normalizedPath() ?: ""
+        if (!normalized.startsWith("/assets/")) {
+            ctx.next()
+            return
+        }
+        val relative = normalized.substring("/assets/".length)
+        if (relative.isEmpty()) {
+            ctx.next()
+            return
+        }
+        try {
+            val primaryFile = File(primaryRoot, relative).canonicalFile
+            if (primaryFile.toPath().startsWith(primaryRoot.toPath()) && primaryFile.isFile) {
+                ctx.next()
+                return
+            }
+            val legacyFile = File(legacyRoot, relative).canonicalFile
+            if (!legacyFile.toPath().startsWith(legacyRoot.toPath()) || !legacyFile.isFile || legacyFile.length() <= 0L) {
+                ctx.next()
+                return
+            }
+            val contentType = sniffImageContentType(legacyFile)
+            ctx.response().putHeader("Cache-Control", "public, max-age=86400")
+            if (contentType != null) ctx.response().putHeader("Content-Type", contentType)
+            if (method == "HEAD") {
+                ctx.response().putHeader("Content-Length", legacyFile.length().toString()).end()
+            } else {
+                ctx.response().sendFile(legacyFile.path)
+            }
+        } catch (_: Exception) {
+            ctx.next()
+        }
+    }
+
+    private fun resolveBookAsset(dataDir: String, decodedPath: String): File? {
+        return try {
+            val root = File(dataDir).canonicalFile
+            val target = File("$dataDir$decodedPath").canonicalFile
+            if (!target.toPath().startsWith(root.toPath())) null else target
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun serveMediaAsset(ctx: RoutingContext, file: File, probe: MediaProbe) {
+        val total = file.length()
+        val response = ctx.response()
+        response.putHeader("Accept-Ranges", "bytes")
+        response.putHeader("Content-Type", probe.mimeType)
+        response.putHeader("Cache-Control", "public, max-age=3600")
+        val head = ctx.request().method().name() == "HEAD"
+        when (val range = MediaByteRange.parse(ctx.request().getHeader("Range"), total)) {
+            MediaRangeResult.Unsatisfiable -> {
+                response.setStatusCode(416)
+                    .putHeader("Content-Range", "bytes */$total")
+                    .end()
+            }
+            MediaRangeResult.Full -> {
+                response.putHeader("Content-Length", total.toString())
+                if (head) response.end() else response.sendFile(file.path)
+            }
+            is MediaRangeResult.Partial -> {
+                val length = range.end - range.start + 1L
+                response.setStatusCode(206)
+                    .putHeader("Content-Range", "bytes ${range.start}-${range.end}/$total")
+                    .putHeader("Content-Length", length.toString())
+                if (head) response.end() else response.sendFile(file.path, range.start, length)
+            }
+        }
+    }
+
+    private fun sniffImageContentType(file: File): String? {
+        val head = ByteArray(12)
+        val count = try {
+            file.inputStream().use { it.read(head) }
+        } catch (_: Exception) {
+            -1
+        }
+        if (count >= 3 && head[0] == 0xFF.toByte() && head[1] == 0xD8.toByte() && head[2] == 0xFF.toByte()) {
+            return "image/jpeg"
+        }
+        if (count >= 8 && head[0] == 0x89.toByte() && head[1] == 0x50.toByte() &&
+            head[2] == 0x4E.toByte() && head[3] == 0x47.toByte()
+        ) {
+            return "image/png"
+        }
+        if (count >= 6 && head[0] == 0x47.toByte() && head[1] == 0x49.toByte() && head[2] == 0x46.toByte()) {
+            return "image/gif"
+        }
+        if (count >= 12 && head[0] == 0x52.toByte() && head[1] == 0x49.toByte() &&
+            head[8] == 0x57.toByte() && head[9] == 0x45.toByte() &&
+            head[10] == 0x42.toByte() && head[11] == 0x50.toByte()
+        ) {
+            return "image/webp"
+        }
+        return when (file.extension.lowercase()) {
+            "jpg", "jpeg" -> "image/jpeg"
+            "png" -> "image/png"
+            "gif" -> "image/gif"
+            "webp" -> "image/webp"
+            "svg" -> "image/svg+xml"
+            "bmp" -> "image/bmp"
+            else -> null
+        }
     }
 
     /**
@@ -704,6 +967,24 @@ open class YueduApi : RestVerticle() {
 
     override fun onHandlerError(ctx: RoutingContext, error: Exception) {
         val returnData = ReturnData()
+        if (isMalformedRequestBody(ctx, error)) {
+            /*
+             * 请求体解析失败和本地数据文件损坏都会抛 DecodeException，但处理方式完全不同：
+             * 前者是客户端参数错误，重试无意义，也不能把原始请求体（可能含口令）写进日志；
+             * 后者才需要提醒用户从 .backup.json 恢复。
+             */
+            logger.info(
+                "请求 JSON 参数错误: {} {}",
+                ctx.request().method(),
+                ctx.request().path()
+            )
+            if (!ctx.response().headWritten()) {
+                ctx.success(returnData.setErrorMsg("参数错误"))
+            } else {
+                ctx.response().end("参数错误")
+            }
+            return
+        }
         logger.error("onHandlerError: ", error)
         val human = humanError(error)
         if (!ctx.response().headWritten()) {
@@ -711,6 +992,34 @@ open class YueduApi : RestVerticle() {
         } else {
             ctx.response().end(human)
         }
+    }
+
+    private fun isMalformedRequestBody(context: RoutingContext, error: Throwable): Boolean {
+        val method = context.request().method()
+        val contentType = context.request().getHeader("Content-Type").orEmpty()
+        val rawBody = context.body()?.asString()?.trim().orEmpty()
+        if ((method == HttpMethod.POST ||
+                method == HttpMethod.PUT ||
+                method == HttpMethod.PATCH) &&
+            contentType.contains("application/json", ignoreCase = true) &&
+            (rawBody.isEmpty() || rawBody.equals("null", ignoreCase = true))
+        ) {
+            return true
+        }
+        val seen = HashSet<Throwable>()
+        var current: Throwable? = error
+        while (current != null && seen.add(current)) {
+            if (current.stackTrace.any { frame ->
+                    frame.className == "io.vertx.ext.web.RoutingContext" &&
+                        (frame.methodName == "getBodyAsJson" ||
+                            frame.methodName == "getBodyAsJsonArray")
+                }
+            ) {
+                return true
+            }
+            current = current.cause
+        }
+        return false
     }
 
     private suspend fun getSystemInfo(context: RoutingContext): ReturnData {
@@ -777,8 +1086,11 @@ open class YueduApi : RestVerticle() {
         )
     }
 
-    @Scheduled(cron = "0 0/10 * * * ?")
+    @Scheduled(cron = "\${reader.app.shelfUpdateCron:0 0/10 * * * ?}")
     fun shelfUpdateJob() {
+        if (!LicenseService.policy().feature("autoShelfUpdate")) {
+            return
+        }
         if (appConfig.shelfUpdateInteval <= 0) {
             return
         }
@@ -809,8 +1121,11 @@ open class YueduApi : RestVerticle() {
         }
     }
 
-    @Scheduled(cron = "0 0/10 * * * ?")
+    @Scheduled(cron = "\${reader.app.remoteBookSourceUpdateCron:0 0/10 * * * ?}")
     fun remoteBookSourceSubUpdateJob() {
+        if (!SourceSubscriptionPolicy.scheduledUpdateEnabled(LicenseService.policy())) {
+            return
+        }
         if (appConfig.remoteBookSourceUpdateInterval <= 0) {
             return
         }
@@ -859,8 +1174,11 @@ open class YueduApi : RestVerticle() {
         }
     }
 
-    @Scheduled(cron = "0 50 23 * * ?")
+    @Scheduled(cron = "\${reader.app.autoBackupCron:0 50 23 * * ?}")
     fun autoBackup() {
+        if (!LicenseService.policy().feature("autoBackup")) {
+            return
+        }
         if (!appConfig.autoBackupUserData) {
             return
         }
@@ -888,24 +1206,10 @@ open class YueduApi : RestVerticle() {
     fun autoGC() {
         System.gc()
     }
-
-    @Scheduled(cron = "0 4/15 7-23 * * ?")
-    fun checkLicense() {
-        val license = getInstalledLicense(true)
-        if ("default".equals(license.type)) {
-            return
-        }
-        MDC.put("traceId", getTraceId())
-        launch(MDCContext() + Dispatchers.IO) {
-            delay((10..120).random() * 1000L)
-            delay((1..10).random() * 1000L)
-            try {
-                logger.info("开始检查授权是否正常")
-                val licenseController = LicenseController(coroutineContext)
-                licenseController.checkLicense(license)
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-        }
-    }
 }
+
+private fun isHttpsRequest(context: RoutingContext): Boolean =
+    WebviewOriginPolicy.transportIsSecure(
+        isSsl = context.request().isSSL,
+        remoteIp = context.request().remoteAddress()?.host()
+    ) { name -> context.request().getHeader(name) }

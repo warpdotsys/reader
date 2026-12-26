@@ -3,8 +3,7 @@
 // 供阅读器处理「需要真实浏览器执行 JavaScript 才能取到正文」的书源。
 //
 // 与 reader 服务端的契约见 docs/ANALYSIS.md：POST /render.html（JSON），GET /health。
-// 十个请求字段与原实现保持一致：url / html / headers / js_source / proxy /
-// http_method / body / encode / tag / sourceRegex。
+// 兼容原有十个字段，并增加 cacheFirst / overrideUrlRegex / delayTime / resultMode。
 
 const http = require('http');
 const { URL } = require('url');
@@ -13,6 +12,7 @@ const { applyStealth } = require('./stealth');
 const state = require('./state');
 const { profileFor } = require('./profiles');
 const live = require('./live');
+const { RenderCache } = require('./render-cache');
 
 // ---------------------------------------------------------------------------
 // 配置
@@ -34,6 +34,13 @@ const config = {
   maxBodyBytes: Number(process.env.MAX_BODY_BYTES || 2 * 1024 * 1024),
   // 排队上限，超过直接拒绝，避免请求堆着把内存吃光
   maxQueue: Number(process.env.MAX_QUEUE || 64),
+  // cacheFirst 结果缓存
+  cacheFirstTtlMs: Number(process.env.CACHE_FIRST_TTL_MS || 5 * 60 * 1000),
+  cacheFirstMaxEntries: Number(process.env.CACHE_FIRST_MAX_ENTRIES || 128),
+  cacheFirstMaxBytes: Number(process.env.CACHE_FIRST_MAX_BYTES || 1024 * 1024),
+  // 无显式 delayTime 时的兼容等待：纯页面 900ms，带 JS 100ms
+  defaultSettleDelayMs: Number(process.env.DEFAULT_SETTLE_DELAY_MS || 900),
+  jsSettleDelayMs: Number(process.env.JS_SETTLE_DELAY_MS || 100),
 };
 
 // ---------------------------------------------------------------------------
@@ -44,6 +51,12 @@ let renderingCount = 0; // 正在渲染
 let renderedCount = 0; // 累计完成
 let queuedCount = 0; // 排队中
 let rejectedCount = 0; // 因过载被拒
+
+const renderCache = new RenderCache({
+  ttlMs: config.cacheFirstTtlMs,
+  maxEntries: config.cacheFirstMaxEntries,
+  maxBytes: config.cacheFirstMaxBytes,
+});
 
 // ---------------------------------------------------------------------------
 // 并发闸门
@@ -177,8 +190,85 @@ function detectJson(body) {
 
 const BLOCKED_RESOURCE = /\.(png|jpe?g|gif|webp|ico|bmp|svg|mp4|m4v|webm|mov|mp3|m4a|aac|ogg|wav)(\?|$)/i;
 
-// 真正的渲染主体（render 去掉 finally 里的 cookie 收集，改由外部传入数组）
-async function renderInto(payload, setCookies) {
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function normalizeRenderPayload(payload) {
+  const value = payload && typeof payload === 'object' ? payload : {};
+  const url = typeof value.url === 'string' ? value.url.trim() : '';
+  const html = typeof value.html === 'string' ? value.html : '';
+  if (!url && !html) throw new Error('either url or html is required');
+
+  const rawDelay = Number(value.delayTime);
+  const delayTime = Number.isFinite(rawDelay) && rawDelay > 0
+    ? Math.min(Math.floor(rawDelay), config.renderTimeoutMs)
+    : 0;
+  const sourceRegex = typeof value.sourceRegex === 'string' && value.sourceRegex
+    ? value.sourceRegex
+    : null;
+  const overrideUrlRegex = typeof value.overrideUrlRegex === 'string' && value.overrideUrlRegex
+    ? value.overrideUrlRegex
+    : null;
+  const ruleResult = typeof value.result === 'string'
+    ? value.result
+    : value.result == null ? '' : JSON.stringify(value.result);
+
+  // 提前编译，非法正则在启动浏览器前以明确错误返回。
+  const sourceRe = sourceRegex ? new RegExp(sourceRegex) : null;
+  const overrideRe = overrideUrlRegex ? new RegExp(overrideUrlRegex) : null;
+
+  return {
+    ...value,
+    url,
+    html,
+    sourceRegex,
+    overrideUrlRegex,
+    sourceRe,
+    overrideRe,
+    cacheFirst: value.cacheFirst === true || value.cacheFirst === 'true',
+    delayTime,
+    resultMode: value.resultMode === 'url' ? 'url' : 'body',
+    ruleResult,
+    isRule: value.isRule === true || value.isRule === 'true',
+    userNS: value.userNS || 'default',
+    sourceHost: value.sourceHost || state.hostOf(url) || '',
+  };
+}
+
+function buildJsEvaluator(jsSource, isRule, ruleResult) {
+  if (!isRule) {
+    return {
+      fn: new Function(jsSource),
+      arg: undefined,
+    };
+  }
+  let parsed;
+  if (typeof ruleResult === 'string' && ruleResult.length) {
+    try {
+      parsed = JSON.parse(ruleResult);
+    } catch (e) {
+      parsed = ruleResult;
+    }
+  }
+  return { fn: new Function('result', jsSource), arg: parsed };
+}
+
+function settleDelayFor(options, hasJs) {
+  if (options.delayTime > 0) return options.delayTime;
+  if (hasJs) return Math.max(0, config.jsSettleDelayMs);
+  if (options.sourceRegex || options.overrideUrlRegex) return 0;
+  return Math.max(0, config.defaultSettleDelayMs);
+}
+
+/**
+ * 真正的渲染主体。
+ *
+ * 原实现只有 sourceRegex 一种监听模式；这里把 sourceRegex 响应截获与
+ * overrideUrlRegex 跳转截获合并成一个可中止的 capture Promise，并让
+ * delayTime 在页面加载完成且执行 js_source 前生效。
+ */
+async function renderWithBrowser(options, setCookies) {
   const {
     url,
     html: rawHtml,
@@ -189,11 +279,14 @@ async function renderInto(payload, setCookies) {
     body,
     encode,
     sourceRegex,
-    userNS,
-    sourceHost,
-  } = payload || {};
-
-  if (!url && !rawHtml) throw new Error('either url or html is required');
+    overrideUrlRegex,
+    sourceRe,
+    overrideRe,
+    resultMode,
+    ruleResult,
+    isRule,
+  } = options;
+  const jsEvaluator = jsSource ? buildJsEvaluator(jsSource, isRule, ruleResult) : null;
 
   let html = rawHtml;
 
@@ -203,9 +296,27 @@ async function renderInto(payload, setCookies) {
   // 挪到 page 建好之后，用页面内的 fetch 发，TLS 指纹就跟着浏览器走。
 
   const browser = await getBrowser();
+  const ns = options.userNS;
+  const host = options.sourceHost;
+  const stealthProfile = profileFor(ns, proxy || 'direct');
+  const explicitUserAgent = headers && typeof headers['User-Agent'] === 'string'
+    ? headers['User-Agent']
+    : '';
+  const effectiveProfile = explicitUserAgent
+    ? {
+        ...stealthProfile,
+        userAgent: explicitUserAgent,
+        appVersion: explicitUserAgent.replace(/^Mozilla\//, ''),
+      }
+    : stealthProfile;
 
   const contextOptions = {
     ...devices['Desktop Safari'],
+    userAgent: effectiveProfile.userAgent,
+    screen: {
+      width: effectiveProfile.screen[0],
+      height: effectiveProfile.screen[1],
+    },
     acceptDownloads: false,
     bypassCSP: true,
     ignoreHTTPSErrors: true,
@@ -222,8 +333,6 @@ async function renderInto(payload, setCookies) {
   // ---- 会话状态 ----
   // 同一用户 + 同一站点复用 cookie / localStorage，登录一次后续免登。
   // 不同用户、不同站点互相隔离（存储按 /<用户>/<域名哈希>.json 分）。
-  const ns = userNS || 'default';
-  const host = sourceHost || state.hostOf(url) || '';
   const savedState = state.load(ns, host);
   if (savedState) {
     contextOptions.storageState = savedState;
@@ -231,18 +340,57 @@ async function renderInto(payload, setCookies) {
 
   const context = await browser.newContext(contextOptions);
   try {
-    // 反自动化检测。用本次实际生效的 UA 推该报的 languages / platform / GPU
-    const ua = (headers && headers['User-Agent']) || contextOptions.userAgent || ''
+    // 反自动化检测。显式 User-Agent 头只覆盖 UA，其余平台/语言/GPU 仍跟随稳定 profile。
     if (process.env.STEALTH !== '0') {
-      await applyStealth(context, ua);
+      await applyStealth(context, effectiveProfile);
     }
 
     const page = await context.newPage();
     page.setDefaultTimeout(config.loadTimeoutMs);
 
+    let captureSettled = false;
+    let captureResolve = null;
+    let captureReject = null;
+    let captureTimer = null;
+    let overrideArmed = httpMethod !== 'POST';
+    const capturePromise = sourceRegex || overrideUrlRegex
+      ? new Promise((resolve, reject) => {
+          captureResolve = resolve;
+          captureReject = reject;
+          captureTimer = setTimeout(() => {
+            if (captureSettled) return;
+            captureSettled = true;
+            reject(new Error('sourceRegex/overrideUrlRegex not matched within timeout'));
+          }, config.loadTimeoutMs);
+        })
+      : null;
+
+    const finishCapture = (value) => {
+      if (captureSettled) return false;
+      captureSettled = true;
+      if (captureTimer) clearTimeout(captureTimer);
+      if (captureResolve) captureResolve(value);
+      return true;
+    };
+
+    const matchOverride = (candidate) => {
+      if (!overrideRe || !overrideArmed || captureSettled) return false;
+      if (!overrideRe.test(candidate)) return false;
+      finishCapture(candidate);
+      return true;
+    };
+
     await page.route('**/*', (route) => {
-      if (BLOCKED_RESOURCE.test(route.request().url())) return route.abort();
+      const request = route.request();
+      if (request.isNavigationRequest() && matchOverride(request.url())) {
+        return route.abort();
+      }
+      if (BLOCKED_RESOURCE.test(request.url())) return route.abort();
       return route.continue();
+    });
+
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame()) matchOverride(frame.url());
     });
 
     const loadOptions = { timeout: config.loadTimeoutMs, waitUntil: 'load' };
@@ -274,7 +422,26 @@ async function renderInto(payload, setCookies) {
       );
       if (!fetched.ok) throw new Error(`预请求失败: ${fetched.err}`);
       html = fetched.text;
+      overrideArmed = true;
       if (fetched.setCookie && fetched.setCookie.length) setCookies.push(...fetched.setCookie);
+    }
+
+    if (sourceRe) {
+      page.on('response', (response) => {
+        try {
+          const responseUrl = response.request().url();
+          if (!sourceRe.test(responseUrl)) return;
+          if (resultMode === 'url') {
+            finishCapture(responseUrl);
+            return;
+          }
+          response.text()
+            .then((text) => finishCapture(text))
+            .catch(() => {});
+        } catch (e) {
+          /* skip a broken response and keep waiting */
+        }
+      });
     }
 
     const navigate = async () => {
@@ -282,45 +449,52 @@ async function renderInto(payload, setCookies) {
       else await page.goto(url, loadOptions);
     };
 
-    if (sourceRegex) {
-      const re = new RegExp(sourceRegex);
-      const matched = new Promise((resolve) => {
-        page.on('response', async (response) => {
-          try {
-            if (re.test(response.request().url())) resolve(await response.text());
-          } catch (e) {
-            /* skip */
-          }
-        });
-      });
-      await navigate();
-      if (jsSource) page.evaluate(jsSource).catch(() => {});
-      return await Promise.race([
-        matched,
-        new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('sourceRegex not matched within timeout')), config.loadTimeoutMs)
-        ),
-      ]);
+    if (capturePromise) {
+      const navigation = navigate().then(
+        () => ({ ok: true }),
+        (err) => ({ ok: false, err })
+      );
+      const captureSettledSignal = capturePromise.then(() => null, () => null);
+      const first = await Promise.race([navigation, captureSettledSignal]);
+
+      if (!captureSettled) {
+        if (first && first.ok === false) throw first.err;
+        const delay = settleDelayFor(options, Boolean(jsSource));
+        if (delay > 0) await sleep(delay);
+        if (jsSource && !captureSettled) {
+          page.evaluate(jsEvaluator.fn, jsEvaluator.arg).catch(() => {});
+        }
+      }
+      return await capturePromise;
     }
 
+    await navigate();
+    const delay = settleDelayFor(options, Boolean(jsSource));
+    if (delay > 0) await sleep(delay);
+
     if (jsSource) {
-      await navigate();
       for (let i = 0; i < config.jsSourceMaxTries; i++) {
         let result;
         try {
-          result = await page.evaluate(jsSource);
+          result = await page.evaluate(jsEvaluator.fn, jsEvaluator.arg);
         } catch (e) {
           result = null;
         }
         if (result !== null && result !== undefined && result !== '' && result !== 'null') {
-          return typeof result === 'string' ? result : JSON.stringify(result);
+          if (typeof result === 'string') return result;
+          try {
+            return JSON.stringify(result);
+          } catch (e) {
+            return String(result);
+          }
         }
-        await new Promise((r) => setTimeout(r, config.jsSourceIntervalMs));
+        if (i + 1 < config.jsSourceMaxTries) {
+          await sleep(config.jsSourceIntervalMs);
+        }
       }
       throw new Error('js_source returned nothing before timeout');
     }
 
-    await navigate();
     return await page.content();
   } finally {
     try {
@@ -347,6 +521,32 @@ async function renderInto(payload, setCookies) {
 
     await context.close().catch(() => {});
   }
+}
+
+async function renderInto(payload, setCookies) {
+  const cookieSink = Array.isArray(setCookies) ? setCookies : [];
+  const options = normalizeRenderPayload(payload);
+
+  let cacheKey = null;
+  if (options.cacheFirst) {
+    cacheKey = renderCache.keyFor(options);
+    const hit = renderCache.get(cacheKey, state.generation(options.userNS, options.sourceHost));
+    if (hit) {
+      cookieSink.push(...hit.cookies);
+      return hit.value;
+    }
+  }
+
+  const result = await renderWithBrowser(options, cookieSink);
+  if (cacheKey) {
+    renderCache.put(
+      cacheKey,
+      state.generation(options.userNS, options.sourceHost),
+      result,
+      cookieSink
+    );
+  }
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -424,6 +624,9 @@ const server = http.createServer(async (req, res) => {
       queuedCount,
       rejectedCount,
       maxConcurrent: config.maxConcurrent,
+      cacheEntries: renderCache.entries.size,
+      cacheHits: renderCache.hits,
+      cacheMisses: renderCache.misses,
     });
     return;
   }
@@ -552,12 +755,6 @@ server.on('clientError', (err, socket) => {
   if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
 });
 
-server.on('error', (err) => {
-  console.error('[server] error', err && err.message);
-  process.exitCode = 1;
-  closeBrowser().finally(() => process.exit(1));
-});
-
 // ---------------------------------------------------------------------------
 // 浏览器直通
 //
@@ -588,29 +785,46 @@ live.mount(server, {
   applyStealth,
 });
 
-server.listen(config.port, '0.0.0.0', () => {
-  console.log(
-    `Server listening on http://0.0.0.0:${config.port} ` +
-      `(concurrency=${config.maxConcurrent}, loadTimeout=${config.loadTimeoutMs}ms)`
-  );
-});
+if (require.main === module) {
+  server.on('error', (err) => {
+    console.error('[server] error', err && err.message);
+    process.exitCode = 1;
+    closeBrowser().finally(() => process.exit(1));
+  });
 
-// 优雅退出
-for (const sig of ['SIGINT', 'SIGTERM']) {
-  process.on(sig, async () => {
-    console.log(`[server] ${sig} received, shutting down`);
-    server.close();
-    await closeBrowser();
-    process.exit(0);
+  server.listen(config.port, '0.0.0.0', () => {
+    console.log(
+      `Server listening on http://0.0.0.0:${config.port} ` +
+        `(concurrency=${config.maxConcurrent}, loadTimeout=${config.loadTimeoutMs}ms)`
+    );
+  });
+
+  // 优雅退出
+  for (const sig of ['SIGINT', 'SIGTERM']) {
+    process.on(sig, async () => {
+      console.log(`[server] ${sig} received, shutting down`);
+      server.close();
+      await closeBrowser();
+      process.exit(0);
+    });
+  }
+
+  process.on('uncaughtException', (err) => {
+    console.error('[fatal] uncaughtException', err);
+  });
+
+  process.on('unhandledRejection', (err) => {
+    console.error('[fatal] unhandledRejection', err);
   });
 }
 
-process.on('uncaughtException', (err) => {
-  console.error('[fatal] uncaughtException', err);
-});
-
-process.on('unhandledRejection', (err) => {
-  console.error('[fatal] unhandledRejection', err);
-});
-
-module.exports = { server, renderInto };
+module.exports = {
+  server,
+  closeBrowser,
+  renderInto,
+  renderWithBrowser,
+  normalizeRenderPayload,
+  buildJsEvaluator,
+  renderCache,
+  config,
+};

@@ -5,9 +5,9 @@
 | 层 | 技术 |
 |---|---|
 | 后端 | Kotlin 2.0.21 / Java，Spring Boot 3.4.1 + Vert.x 4.5.13，JDK 21 |
-| 前端 | Vue 2 + Vuex + Vue Router + ElementUI |
-| 渲染服务 | Node 20 + Playwright（WebKit） |
-| 桌面端 | Tauri 2（Rust） |
+| 前端 | Vue 3（无构建静态 SPA：`web/js/` + `web/css/skin-koodo.css`，`node web/build.mjs` 同步产物） |
+| 渲染服务 | Node 20 + Playwright（WebKit，含渲染缓存与 `live.js` 安全策略） |
+| 桌面端 | Tauri 2（Rust）+ NSIS 安装包 |
 
 ## 目录
 
@@ -22,7 +22,7 @@ src/main/resources/
   bookSourceDebug/            书源调试页
 build.gradle.kts              Gradle 构建脚本
 gradle.properties            构建参数
-Dockerfile                    镜像构建（两阶段，JDK 21）
+Dockerfile                    镜像构建（三阶段：Node 同步前端 → JDK 21 bootJar → JRE 21 运行）
 docker-compose.yml            部署编排（主服务 + 渲染服务）
 .env.example                  环境变量模板
 web/                          前端源码工程
@@ -34,11 +34,12 @@ desktop/                      桌面客户端（Tauri 2）
 
 ### 构建
 
-需 JDK 21。
+需 JDK 21（以及 Node 20 用于同步前端静态资源）。
 
 ```bash
+node web/build.mjs
 ./gradlew bootJar
-# 产物：build/libs/reader-pro-3.2.17.jar
+# 产物：build/libs/reader-3.2.29.jar
 ```
 
 `bootJar` 结束后会自动把产物同步到 `desktop/resources/reader.jar`（`syncDesktopJar` 任务），
@@ -47,14 +48,14 @@ desktop/                      桌面客户端（Tauri 2）
 ### 运行
 
 ```bash
-java -jar build/libs/reader-pro-3.2.17.jar
+java -jar build/libs/reader-3.2.29.jar
 # 默认 http://localhost:8080
 ```
 
 指定端口与数据目录：
 
 ```bash
-java -jar reader-pro-3.2.17.jar \
+java -jar reader-3.2.29.jar \
   --reader.server.port=8080 \
   --reader.app.workDir=/path/to/work
 ```
@@ -124,6 +125,7 @@ java -jar reader-pro-3.2.17.jar \
 | 变量 | 默认 | 说明 |
 |---|---|---|
 | `READER_APP_REMOTEWEBVIEWAPI` | 空 | 渲染服务地址，如 `http://readerwebview:8050`。留空则 webview 类书源不可用 |
+| `READER_APP_TRUSTEDPROXIES` | 空 | 可信反向代理 IP/CIDR 列表。配置后仅允许白名单代理透传 `X-Forwarded-Proto: https` |
 
 #### 数据库
 
@@ -149,47 +151,58 @@ java -jar reader-pro-3.2.17.jar \
 | `/simple-web` | `simple-web/` | 电子墨水屏界面 |
 | `/assets/*` `/book-assets/*` `/epub/*` | 挂载自 `storage/` | 用户资源与书籍内容 |
 
+### 封面代理
+
+`GET /reader3/cover?path=<图片 URL>[&origin=<书源 URL>][&bookUrl=<书籍 URL>]` 在许可证开启 `coverProxy` 时读取远程封面并返回图片字节。`path` 只接受 HTTP(S)、协议相对地址或由当前请求协议补全的地址；`data:` 地址由前端直接消费，空值和非 HTTP(S) 返回 404。
+
+`origin` 与 `bookUrl` 用于把封面请求绑定到正确的书源上下文：前端 `serverProxy` 模式会自动携带二者，服务端也可在未提供 `bookUrl` 时按书架中的封面地址反查书籍。若对应书源配置了 `coverDecodeJs`，代理先执行脚本（绑定 `result` 原始字节、`src` 图片地址与 `book`），确认结果是合法图片后才写入缓存；脚本失败或返回非字节数组时不会缓存密文。缓存键包含 `bookSourceUrl + 图片地址`，不同书源的同名 URL 不会互相复用解密结果。旧调用只传 `path` 仍然兼容。
+
+### 书源事件与购买动作
+
+`POST /reader3/callBack` 执行书源的 `ruleContent.callBackJs`。请求体传 `event`，并用 `url`（可附带 0-based `index`）指向书架书籍，或用 `bookSourceUrl` 指向书源级事件；`result` 会原样绑定给脚本。只有 `eventListener=true` 且配置了回调脚本的书源才会执行，响应 `data.ran` 表示实际执行状态。支持的事件名为：
+
+`clickAuthor`、`longClickAuthor`、`clickBookName`、`longClickBookName`、`clickCustomButton`、`longClickCustomButton`、`clickShareBook`、`clickClearCache`、`clickCopyBookUrl`、`clickCopyTocUrl`、`clickCopyPlayUrl`、`clickBookLabel`、`longClickBookLabel`、`addBookShelf`、`delBookShelf`、`saveRead`、`startRead`、`endRead`、`startShelfRefresh`、`endShelfRefresh`。
+
+脚本绑定 `event/result/book/chapter/source/java`；回调缺少 `result` 时以 JavaScript `null` 存在。`jsLib` 可写纯 JavaScript，也可写 `{ "名称": "https://.../helper.js" }`，远程脚本按用户空间和 URL 缓存 24 小时，单脚本上限 2 MB。
+
+`POST /reader3/payAction` 接收 `{ "url": "<书架书籍链接>", "index": <章节序号> }`，执行当前书源的 `ruleContent.payAction`。成功响应有三种动作：`url` 返回已校验为 HTTP(S) 的购买链接，`reload` 表示购买成功并已清理该章服务端与本地章节缓存，`completed` 表示脚本已完成站内购买且无需跳转。文件类书源还可在 `ruleBookInfo.downloadUrls` 中配置下载地址规则；结果会解析为绝对 URL、去空并去重后保存到 `Book.downloadUrls`。
+
+### 媒体播放桥
+
+书源脚本可调用 `java.openAudioPlayer(url, title[, isFloat])` 与 `java.openVideoPlayer(url, title[, isFloat])`。Android 端直接交给宿主播放器；Web 端把请求写入按用户命名空间隔离的进程内有界队列（每用户最多 16 条待播放事件、3 分钟 TTL、重复请求合并、满队列淘汰最旧），再由当前标签页消费：
+
+- `GET /reader3/mediaPlayback/pull?waitMs=15000`：登录/会话鉴权后一次性消费指定命名空间的下一条事件；`data` 为事件对象或 `null`。事件包含 `id/url/title/isAudio/isFloat/sourceKey/sourceName/createdAt/expiresAt`。`waitMs` 支持 0–20 秒长轮询，新事件到达会立即唤醒，客户端断开可取消等待。
+- 仅接受 `http://`、`https://`、根相对 `/...` 与 `__API_ROOT__/...` 媒体地址；`javascript:`、`file:`、`data:`、协议相对 `//...` 等不会入队，非法 `userNS` 被拒绝。`secure=true` 时未登录返回 `NEED_LOGIN`，不同用户的队列互不可见。
+- 前端 `web/js/media.js` 收到事件后按 `isFloat` 打开弹窗或悬浮播放器：音频使用自定义进度/播放控制与 `<audio>`，视频使用原生 `<video controls>` 并按需加载 HLS.js/DASH.js/flv.js；支持自动播放受限提示、错误重试、关闭与会话切换清理，并在弹窗关闭后归还焦点。
+
+### 音视频书源播放器
+
+`type=1` 音频书与 `type=4` 视频书使用同一套 `Book`/`ReadConfig` 媒体状态。`POST /reader3/book/saveBookConfig` 可稀疏保存 `openCredits/closeCredits`（0–180 秒）、`playMode`（列表停播、单章循环、随机、列表循环）和 `playSpeed`（0.5–3.0×）；`POST /reader3/saveBookProgress` 额外保存 `durChapterPos/durVolumeIndex/chapterInVolumeIndex`。旧客户端和缺字段 JSON 保持兼容。
+
+阅读器提供歌词当前行与前后行、片头片尾、四模式、倍速、音量、视频卷/线路/剧集、清晰度、弹幕显隐、自动下一章/下一集和刷新恢复。书源 `subContent` 的音频结果写入章节歌词元数据、视频结果写入弹幕元数据；`getBookContent` 改变章节标题、图片或副文后会立即回写目录，无需再次刷新书源。DPlayer 所需的 URL、DPlayer JSON 与 MPD 清单会保留并以真实媒体 URL 交付；`/book-assets/*` 对音视频返回嗅探后的 Content-Type 与 `206/416` Range 响应。
+
 ## 前端
 
-源码在 `web/`，产物在 `src/main/resources/web/`，构建后由服务端托管。
+现役前端为 `web/` 下的无构建 Vue 3 静态 SPA（`web/index.html`、`web/js/`、`web/css/skin-koodo.css`），通过 `node web/build.mjs` 同步至 `src/main/resources/web/` 并注入内容哈希版本号，随后由服务端托管。`web/src/` 与 `webpack.prod.js` 为历史遗留工程，不再影响现役界面。
 
 ### 开发
 
 ```bash
-cd web
-npm install
-npm run serve          # 默认 8081，可用 --port 改
+node web/serve.mjs     # 本地预览，直读 web/ 并代理 /reader3/ 等接口
+cd web && node --test test/*.test.mjs   # 前端单元测试（49/49）
 ```
-
-`web/vue.config.js` 的 `devServer.proxy` 决定接口转发到哪个后端，改这里即可切换。
 
 ### 构建
 
 ```bash
-cd web
-node node_modules/webpack-cli/bin/cli.js --config webpack.prod.js
+node web/build.mjs
 ```
 
-产物直接写入 `src/main/resources/web/`，随后 `bootJar` 会把它打进 jar 的
-`BOOT-INF/classes/web/`。
+产物写入 `src/main/resources/web/`（已加入 `.gitignore`，由 CI 与 Dockerfile 自动生成），随后 `bootJar` 会把它打进 JAR 的 `BOOT-INF/classes/web/`。
 
-构建链路的几个约定：
-
-- 入口 `src/main.js` → `js/main.[hash].js`
-- 依赖拆包 → `js/chunk-vendors.[hash].js`
-- 路由懒加载拆包 → `js/{index,reader,setting}.[hash].js`
-- 两个路由共用的模块单独拆成 `js/index~reader.[hash].js`
-- 样式抽离 → `css/*.css`
-- `DefinePlugin` 注入三项：
-  - `process.env.BASE_URL` = `/`（不注入会让 router 的 base 变成 `undefined`，
-    Service Worker 注册路径也会拼错）
-  - `process.env.VUE_APP_APP_VERSION` = `v` + `build.gradle.kts` 里的 `version`
-    （页面左上角显示的就是这个，跟着发布版本走）
-  - `process.env.VUE_APP_BUILD_VERSION` = `v` + 前端工程版本 + 时间戳
-- Service Worker 由 `workbox-webpack-plugin` 生成：`exclude: index.html`、
-  `importScripts: sw.js`、首页 network-first
-- `CleanWebpackPlugin` 只清本次产物（含路由动态 chunk 的通配），
-  `bg/ img/ fonts/ bookSourceDebug/` 等静态资源不动
+- `web/build.mjs` 会清空并重建 `src/main/resources/web/`，同步 `index.html`、`vendor/`、`js/`、`css/`、`static/`、`bookSourceDebug/` 及 `public/`（排除旧 `public/index.html` 与 `public/bookSourceDebug/`）。
+- 自动计算产物内容哈希并注入 `window.__READER_ASSET_VER__`、`?v=` 查询参数及 Service Worker 缓存版本号。
+- 详情见 [`web/README.md`](web/README.md)。
 
 ### 页面
 
@@ -221,10 +234,11 @@ docker run -d --name readerwebview --network reader-net \
 
 | 端点 | 说明 |
 |---|---|
-| `POST /render.html` | 渲染入口，JSON body：`url` `html` `headers` `js_source` `proxy` `http_method` `body` `encode` `tag` `sourceRegex` |
-| `GET /health` | `{renderingCount, renderedCount, queuedCount, rejectedCount, maxConcurrent}` |
+| `POST /render.html` | 渲染入口，JSON body：`url` `html` `headers` `js_source` `proxy` `http_method` `body` `encode` `tag` `sourceRegex`，以及扩展字段 `cacheFirst` `overrideUrlRegex` `delayTime` `resultMode` `result` `isRule` |
+| `GET /health` | `{renderingCount, renderedCount, queuedCount, rejectedCount, maxConcurrent, cacheEntries, cacheHits, cacheMisses}` |
 
-响应体按请求内容三选一：命中 `sourceRegex` 的网络响应、`js_source` 的求值结果、整页 HTML。
+响应体按请求内容三选一：命中 `sourceRegex` 的网络响应、命中 `overrideUrlRegex` 的跳转 URL、`js_source` 的求值结果或整页 HTML。`resultMode=url` 时 `sourceRegex` 返回命中的资源 URL；默认 `body` 保持返回响应体，兼容正文规则。`isRule=true` 时 `js_source` 以浏览器函数体执行，解析后的 `result` 作为同名参数传入；普通书源脚本保持原字符串求值语义。`result/isRule` 会进入渲染缓存键，避免不同中间结果串缓存。
+`delayTime` 在页面加载后、执行 `js_source` 前等待指定毫秒；`cacheFirst=true` 在 TTL 内复用完整渲染结果，登录态导入或保存后自动失效。
 目标站与浏览器侧的 Cookie 通过 `Set-Cookie` 响应头带回，供服务端维持会话。
 
 ### 参数
@@ -238,8 +252,13 @@ docker run -d --name readerwebview --network reader-net \
 | `LOAD_TIMEOUT_MS` | `15000` | 页面加载超时 |
 | `JS_SOURCE_MAX_TRIES` | `30` | `js_source` 轮询次数 |
 | `MAX_BODY_BYTES` | `2097152` | 请求体上限 |
+| `DEFAULT_SETTLE_DELAY_MS` | `900` | 无 `delayTime` 且无 JS 时的默认等待，与 Android WebView 对齐 |
+| `JS_SETTLE_DELAY_MS` | `100` | 有 JS 但未指定 `delayTime` 时的默认等待 |
+| `CACHE_FIRST_TTL_MS` | `300000` | `cacheFirst` 结果缓存 TTL |
+| `CACHE_FIRST_MAX_ENTRIES` | `128` | `cacheFirst` 结果缓存条目上限 |
+| `CACHE_FIRST_MAX_BYTES` | `1048576` | 单条可缓存的渲染结果大小上限 |
 
-渲染用 WebKit，桌面 Safari 指纹，图片与音视频一律不下载。
+渲染用 WebKit，桌面 Safari 指纹，图片与音视频一律不下载。实时交互代理 `webview/src/live.js` 已加固：`nav` 仅放行 `http:` / `https:` 协议，`eval` 默认关闭（仅隔离测试显式设置 `LIVE_ALLOW_EVAL=1` 时开启）。
 
 ## 桌面客户端
 
@@ -271,9 +290,11 @@ spawn java -jar reader.jar --server.port=N [...]
 | `save_config` | `{ config }` | `bool` |
 | `check_java` | `{ javaPath }` | `bool` |
 | `stop_server` | — | `bool` |
+| `relaunch_app` | — | `Result<(), String>` |
 | `server_url` | — | `String` |
+| `server_status` | — | `{ ready, url, owned, error }` |
 
-字段与 `web/src/views/Setting.vue` 的表单一一对应，改一处必须同步另一处。
+启动日志通过 `server.rs` 中的 `redact_args_for_log` 自动脱敏 `secureKey`/`password`/`secret`/`token`/`apikey`/`cookie` 等敏感参数。详情见 [`desktop/README.md`](desktop/README.md)。
 
 ### 构建
 
@@ -342,9 +363,19 @@ docker run -d --name reader \
   reader:3.2.29
 ```
 
+### 测试基线（v3.2.29 / r132）
+
+| 层 | 命令 | 结果 |
+|---|---|---|
+| 后端 Kotlin / Java | `./gradlew test` | 68 suites / 337 tests / 0 fail |
+| 前端 SPA | `cd web && node --test test/*.test.mjs` | 49 / 49 |
+| 桌面端 Tauri (Rust) | `cargo test --offline`（`desktop/src-tauri`） | 16 / 16 |
+| WebView 渲染服务 | `cd webview && npm test` | 6 / 6 |
+| 许可证签发端（独立仓） | `node --test`（`reader-license-issuer`） | 9 / 9 |
+
 ### 镜像构成
 
-两阶段构建，`eclipse-temurin:21-jdk` 打 bootJar，`eclipse-temurin:21-jre` 运行。
+三阶段构建：`node:20-alpine` 执行 `node web/build.mjs` 同步前端静态资源，`eclipse-temurin:21-jdk` 打 bootJar，`eclipse-temurin:21-jre` 运行。
 
 ```
 /app/bin/reader.jar     服务端

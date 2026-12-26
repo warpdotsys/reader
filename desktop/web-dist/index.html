@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Reader · 启动中</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --paper: #f4f0e8;
+      --surface: #fffdf8;
+      --ink: #24231f;
+      --muted: #6d6a61;
+      --line: #ddd7ca;
+      --accent: #252b27;
+      --accent-ink: #f8f5ed;
+      --ok: #2f6c4f;
+      --danger: #9a3b32;
+      --shadow: 0 24px 70px rgba(53, 45, 32, .13);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #171815;
+        --surface: #20221e;
+        --ink: #eeeae0;
+        --muted: #aaa69c;
+        --line: #393b35;
+        --accent: #e6dfcf;
+        --accent-ink: #20211e;
+        --ok: #80ba98;
+        --danger: #e08b80;
+        --shadow: 0 28px 80px rgba(0, 0, 0, .4);
+      }
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body { min-height: 100%; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 28px;
+      background:
+        radial-gradient(circle at 16% 10%, rgba(178, 147, 95, .14), transparent 32rem),
+        var(--paper);
+      color: var(--ink);
+      font-family: "Noto Sans SC", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .shell {
+      width: min(760px, 100%);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin: 0 0 22px 4px;
+    }
+    .mark {
+      width: 44px;
+      height: 44px;
+      display: grid;
+      place-items: center;
+      border-radius: 14px;
+      background: var(--accent);
+      color: var(--accent-ink);
+      font: italic 700 24px/1 Georgia, "Times New Roman", serif;
+    }
+    .brand-copy strong {
+      display: block;
+      font: italic 700 22px/1.1 Georgia, "Noto Serif SC", serif;
+      letter-spacing: -.2px;
+    }
+    .brand-copy span {
+      display: block;
+      margin-top: 5px;
+      color: var(--muted);
+      font-size: 12px;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+    .card {
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 28px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+    }
+    .hero {
+      display: grid;
+      grid-template-columns: 56px minmax(0, 1fr);
+      gap: 20px;
+      padding: 38px 40px 34px;
+    }
+    .status-orb {
+      width: 56px;
+      height: 56px;
+      display: grid;
+      place-items: center;
+      border-radius: 19px;
+      background: color-mix(in srgb, var(--ok) 13%, var(--surface));
+      color: var(--ok);
+      font-size: 26px;
+      font-weight: 700;
+    }
+    .status-orb.error {
+      background: color-mix(in srgb, var(--danger) 13%, var(--surface));
+      color: var(--danger);
+    }
+    .spinner {
+      width: 24px;
+      height: 24px;
+      border: 2.5px solid color-mix(in srgb, var(--ok) 24%, transparent);
+      border-top-color: var(--ok);
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+    h1 {
+      margin: 1px 0 10px;
+      font: 700 clamp(25px, 4vw, 34px)/1.25 "Noto Serif SC", "Songti SC", Georgia, serif;
+      letter-spacing: -.02em;
+    }
+    .lead {
+      margin: 0;
+      max-width: 52ch;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.75;
+    }
+    .recovery {
+      padding: 0 40px 38px;
+    }
+    .divider {
+      height: 1px;
+      margin-bottom: 26px;
+      background: var(--line);
+    }
+    .field {
+      display: grid;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+    .field label {
+      font-size: 13px;
+      font-weight: 650;
+    }
+    .field small {
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.55;
+    }
+    input {
+      width: 100%;
+      height: 44px;
+      padding: 0 13px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      outline: none;
+      background: var(--paper);
+      color: var(--ink);
+      font: 13px/1.4 ui-monospace, "Cascadia Code", Consolas, monospace;
+      transition: border-color .15s ease, box-shadow .15s ease;
+    }
+    input:focus-visible {
+      border-color: var(--ok);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 18%, transparent);
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 24px;
+    }
+    button {
+      min-height: 42px;
+      padding: 0 18px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: transparent;
+      color: var(--ink);
+      font: 650 13px/1 inherit;
+      cursor: pointer;
+      transition: transform .15s ease, background .15s ease, opacity .15s ease;
+    }
+    button.primary {
+      border-color: var(--accent);
+      background: var(--accent);
+      color: var(--accent-ink);
+    }
+    button:hover:not(:disabled) { transform: translateY(-1px); }
+    button:focus-visible {
+      outline: 2px solid var(--ok);
+      outline-offset: 3px;
+    }
+    button:disabled { cursor: wait; opacity: .55; }
+    .form-error {
+      margin: 14px 0 0;
+      color: var(--danger);
+      font-size: 12px;
+      line-height: 1.6;
+    }
+    .hint {
+      margin: 22px 0 0;
+      padding-top: 18px;
+      border-top: 1px dashed var(--line);
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.7;
+    }
+    code {
+      color: var(--ink);
+      font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+      overflow-wrap: anywhere;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (max-width: 560px) {
+      body { padding: 16px; }
+      .hero { grid-template-columns: 1fr; padding: 28px 24px 24px; }
+      .recovery { padding: 0 24px 28px; }
+      .status-orb { width: 48px; height: 48px; border-radius: 16px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: .001ms !important;
+        transition-duration: .001ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="brand">
+      <div class="mark" aria-hidden="true">R</div>
+      <div class="brand-copy">
+        <strong>Reader</strong>
+        <span>Desktop launcher</span>
+      </div>
+    </header>
+
+    <section class="card" aria-live="polite">
+      <div class="hero">
+        <div class="status-orb" id="statusOrb" aria-hidden="true">
+          <span class="spinner" id="spinner"></span>
+          <span id="statusGlyph" hidden>!</span>
+        </div>
+        <div>
+          <h1 id="statusTitle">正在启动 Reader</h1>
+          <p class="lead" id="statusDetail">正在等待本地阅读服务就绪，通常只需要几秒钟。</p>
+        </div>
+      </div>
+
+      <form class="recovery" id="recovery" hidden>
+        <div class="divider"></div>
+        <div class="field">
+          <label for="javaPath">Java 可执行文件路径</label>
+          <input id="javaPath" name="javaPath" type="text" autocomplete="off"
+                 spellcheck="false" placeholder="留空时从 JAVA_HOME / PATH 自动查找">
+          <small>例如 <code>D:\Tools\java\bin\java.exe</code>。留空会尝试系统环境。</small>
+        </div>
+        <div class="field">
+          <label for="serverPort">本地服务端口</label>
+          <input id="serverPort" name="serverPort" type="number" min="1" max="65535"
+                 inputmode="numeric" required>
+          <small>仅监听本机回环地址；修改后会自动重启客户端。</small>
+        </div>
+        <div class="actions">
+          <button class="primary" id="saveRetry" type="submit">保存并重试</button>
+          <button id="recheck" type="button">重新检测服务</button>
+        </div>
+        <p class="form-error" id="formError" role="alert" hidden></p>
+        <p class="hint">
+          尚未安装 Java？可使用 Java 8 或更高版本。下载页：
+          <code>https://www.123pan.com/s/Xcl8Vv-Vjkxv.html</code><br>
+          也可以关闭本窗口，检查安装目录中是否包含 <code>reader.jar</code> 后重新打开。
+        </p>
+      </form>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+      const $ = id => document.getElementById(id);
+      const title = $('statusTitle');
+      const detail = $('statusDetail');
+      const orb = $('statusOrb');
+      const spinner = $('spinner');
+      const glyph = $('statusGlyph');
+      const recovery = $('recovery');
+      const javaPath = $('javaPath');
+      const serverPort = $('serverPort');
+      const saveButton = $('saveRetry');
+      const formError = $('formError');
+
+      function invoke(command, args) {
+        const tauri = window.__TAURI__;
+        if (tauri && tauri.core && typeof tauri.core.invoke === 'function') {
+          return tauri.core.invoke(command, args || {});
+        }
+        if (tauri && typeof tauri.invoke === 'function') {
+          return tauri.invoke(command, args || {});
+        }
+        if (window.__TAURI_INTERNALS__ && typeof window.__TAURI_INTERNALS__.invoke === 'function') {
+          return window.__TAURI_INTERNALS__.invoke(command, args || {});
+        }
+        return Promise.reject(new Error('当前页面不在 Reader 桌面客户端中'));
+      }
+
+      function showLoading(message) {
+        title.textContent = '正在启动 Reader';
+        detail.textContent = message || '正在等待本地阅读服务就绪，通常只需要几秒钟。';
+        spinner.hidden = false;
+        glyph.hidden = true;
+        orb.classList.remove('error');
+        recovery.hidden = true;
+      }
+
+      function showError(message, status) {
+        title.textContent = '暂时没能启动本地服务';
+        detail.textContent = message || 'Reader 服务没有在预期时间内就绪。';
+        spinner.hidden = true;
+        glyph.hidden = false;
+        orb.classList.add('error');
+        recovery.hidden = false;
+        formError.hidden = true;
+        if (status && Number.isInteger(status.port) && status.port > 0) {
+          serverPort.value = String(status.port);
+        }
+      }
+
+      function showInlineError(message) {
+        formError.textContent = message;
+        formError.hidden = !message;
+      }
+
+      async function hydrateForm() {
+        try {
+          const cfg = await invoke('get_config');
+          if (cfg && typeof cfg === 'object') {
+            javaPath.value = String(cfg.java_path || '');
+            serverPort.value = String(cfg.server_port || 8080);
+          }
+        } catch (error) {
+          showInlineError('读取启动配置失败：' + (error && error.message ? error.message : String(error)));
+        }
+      }
+
+      async function checkStatus() {
+        try {
+          const status = await invoke('server_status');
+          if (status && status.ready && status.url) {
+            title.textContent = 'Reader 已就绪';
+            detail.textContent = '正在打开书架…';
+            window.location.replace(status.url);
+            return true;
+          }
+          if (status && status.error) {
+            if (recovery.hidden) await hydrateForm();
+            showError(status.error, status);
+            return false;
+          }
+          showLoading(status && status.owned
+            ? '本地服务进程已启动，正在等待端口响应…'
+            : '正在等待本地阅读服务就绪，通常只需要几秒钟。');
+          return false;
+        } catch (error) {
+          if (recovery.hidden) await hydrateForm();
+          showError('无法读取桌面启动状态：' + (error && error.message ? error.message : String(error)));
+          return false;
+        }
+      }
+
+      async function poll() {
+        const settled = await checkStatus();
+        if (!settled) window.setTimeout(poll, 450);
+      }
+
+      saveButton.addEventListener('click', async function (event) {
+        event.preventDefault();
+        if (saveButton.disabled) return;
+        showInlineError('');
+        const port = Number(serverPort.value);
+        if (!Number.isInteger(port) || port < 1 || port > 65535) {
+          showInlineError('端口必须是 1–65535 的整数。');
+          return;
+        }
+        saveButton.disabled = true;
+        try {
+          const cfg = await invoke('get_config');
+          cfg.java_path = javaPath.value.trim();
+          cfg.server_port = port;
+          const javaOk = await invoke('check_java', { javaPath: cfg.java_path });
+          if (!javaOk) {
+            showInlineError('没有检测到可用的 Java。请安装 Java 8+，或填写 java.exe 的完整路径。');
+            return;
+          }
+          const saved = await invoke('save_config', { config: cfg });
+          if (!saved) {
+            showInlineError('启动配置保存失败，请检查路径、端口和其他参数。');
+            return;
+          }
+          title.textContent = '正在重新启动 Reader';
+          detail.textContent = '启动配置已保存，正在重新拉起本地服务…';
+          recovery.hidden = true;
+          spinner.hidden = false;
+          glyph.hidden = true;
+          orb.classList.remove('error');
+          await invoke('relaunch_app');
+        } catch (error) {
+          showInlineError('保存或重启失败：' + (error && error.message ? error.message : String(error)));
+        } finally {
+          saveButton.disabled = false;
+        }
+      });
+
+      $('recheck').addEventListener('click', function () {
+        showInlineError('');
+        checkStatus();
+      });
+
+      poll();
+    })();
+  </script>
+</body>
+</html>

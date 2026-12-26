@@ -1,5 +1,6 @@
 package io.legado.app.utils
 
+import io.legado.app.adapters.ReaderAdapterHelper
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
@@ -116,7 +117,7 @@ object FileUtils {
     }
 
     fun getCachePath(): String {
-        throw Exception("Not implemented")
+        return ReaderAdapterHelper.getAdapter().getCacheDir()
     }
 
     fun separator(path: String): String {
@@ -310,17 +311,15 @@ object FileUtils {
     fun copy(src: File, tar: File): Boolean {
         try {
             if (src.isFile) {
-                val inputStream = FileInputStream(src)
-                val out = FileOutputStream(tar)
-                val bis = BufferedInputStream(inputStream)
-                val bos = BufferedOutputStream(out)
-                val bt = ByteArray(8192)
-                var len: Int
-                while (bis.read(bt).also { len = it } != -1) {
-                    bos.write(bt, 0, len)
+                BufferedInputStream(FileInputStream(src)).use { bis ->
+                    BufferedOutputStream(FileOutputStream(tar)).use { bos ->
+                        val bt = ByteArray(8192)
+                        var len: Int
+                        while (bis.read(bt).also { len = it } != -1) {
+                            bos.write(bt, 0, len)
+                        }
+                    }
                 }
-                bis.close()
-                bos.close()
             } else if (src.isDirectory) {
                 tar.mkdirs()
                 src.listFiles()?.forEach { file ->
@@ -535,7 +534,40 @@ object FileUtils {
     }
 
     fun getMimeType(pathOrUrl: String): String {
-        throw Exception("Not implemented")
+        val ext = getFileExtetion(pathOrUrl).lowercase(Locale.ROOT)
+        return when (ext) {
+            "epub" -> "application/epub+zip"
+            "cbz" -> "application/vnd.comicbook+zip"
+            "zip" -> "application/zip"
+            "pdf" -> "application/pdf"
+            "txt", "log" -> "text/plain"
+            "html", "htm" -> "text/html"
+            "xhtml", "xht" -> "application/xhtml+xml"
+            "css" -> "text/css"
+            "js", "mjs" -> "application/javascript"
+            "json" -> "application/json"
+            "xml" -> "application/xml"
+            "png" -> "image/png"
+            "jpg", "jpeg" -> "image/jpeg"
+            "gif" -> "image/gif"
+            "webp" -> "image/webp"
+            "bmp" -> "image/bmp"
+            "svg" -> "image/svg+xml"
+            "ico" -> "image/x-icon"
+            "mp3" -> "audio/mpeg"
+            "wav" -> "audio/wav"
+            "ogg", "oga" -> "audio/ogg"
+            "m4a" -> "audio/mp4"
+            "mp4", "m4v" -> "video/mp4"
+            "webm" -> "video/webm"
+            "flv" -> "video/x-flv"
+            "avi" -> "video/x-msvideo"
+            "ttf" -> "font/ttf"
+            "otf" -> "font/otf"
+            "woff" -> "font/woff"
+            "woff2" -> "font/woff2"
+            else -> "application/octet-stream"
+        }
     }
 
     @JvmOverloads

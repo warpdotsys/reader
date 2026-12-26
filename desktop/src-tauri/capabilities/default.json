@@ -1,0 +1,22 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "reader-launcher",
+  "description": "Allow the main Reader desktop window and its loopback service page to call the launcher commands.",
+  "windows": ["main"],
+  "local": true,
+  "remote": {
+    "urls": [
+      "http://127.0.0.1:*",
+      "http://localhost:*"
+    ]
+  },
+  "permissions": [
+    "allow-get-config",
+    "allow-save-config",
+    "allow-check-java",
+    "allow-stop-server",
+    "allow-relaunch-app",
+    "allow-server-url",
+    "allow-server-status"
+  ]
+}

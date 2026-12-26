@@ -36,9 +36,10 @@ object BookList {
         body ?: throw Exception("error_get_web_content")
         debugLog?.log(bookSource.bookSourceUrl, "≡获取成功:${analyzeUrl.ruleUrl}")
         val analyzeRule = AnalyzeRule(variableBook, bookSource, debugLog)
+        analyzeRule.setCoroutineContext(coroutineContext)
         analyzeRule.setContent(body).setBaseUrl(baseUrl)
         analyzeRule.setRedirectUrl(baseUrl)
-        bookSource.bookUrlPattern?.let {
+        if (isSearch) bookSource.bookUrlPattern?.let {
             coroutineContext.ensureActive()
             if (baseUrl.matches(it.toRegex())) {
                 debugLog?.log(bookSource.bookSourceUrl, "≡链接为详情页")
@@ -104,6 +105,9 @@ object BookList {
                 bookList.add(searchBook)
             }
         }
+        val uniqueBooks = LinkedHashSet(bookList)
+        bookList.clear()
+        bookList.addAll(uniqueBooks)
         if (reverse) {
             bookList.reverse()
         }
@@ -120,7 +124,9 @@ object BookList {
         debugLog: DebugLog? = null
     ): SearchBook? {
         val book = Book(variable = variable)
-        book.bookUrl = analyzeUrl.ruleUrl
+        // baseUrl 是响应链的最终地址；无论搜索是否经历 302，都应把当前详情页的
+        // 规范化 URL 作为书身份，避免把原始搜索地址或未编码模板写入书架。
+        book.bookUrl = baseUrl
         book.origin = bookSource.bookSourceUrl
         book.originName = bookSource.bookSourceName
         book.originOrder = bookSource.customOrder
@@ -188,6 +194,7 @@ object BookList {
                     debugLog?.log(bookSource.bookSourceUrl, "└${searchBook.kind}")
                 }
             } catch (e: Exception) {
+                coroutineContext.ensureActive()
                 if (log) {
                     debugLog?.log(bookSource.bookSourceUrl, "└${e.localizedMessage}")
                 }
@@ -202,6 +209,7 @@ object BookList {
                     debugLog?.log(bookSource.bookSourceUrl, "└${searchBook.wordCount}")
                 }
             } catch (e: Exception) {
+                coroutineContext.ensureActive()
                 if (log) {
                     debugLog?.log(bookSource.bookSourceUrl, "└${e.localizedMessage}")
                 }
@@ -216,6 +224,7 @@ object BookList {
                     debugLog?.log(bookSource.bookSourceUrl, "└${searchBook.latestChapterTitle}")
                 }
             } catch (e: Exception) {
+                coroutineContext.ensureActive()
                 if (log) {
                     debugLog?.log(bookSource.bookSourceUrl, "└${e.localizedMessage}")
                 }
@@ -230,6 +239,7 @@ object BookList {
                     debugLog?.log(bookSource.bookSourceUrl, "└${searchBook.intro}")
                 }
             } catch (e: Exception) {
+                coroutineContext.ensureActive()
                 if (log) {
                     debugLog?.log(bookSource.bookSourceUrl, "└${e.localizedMessage}")
                 }
@@ -248,6 +258,7 @@ object BookList {
                     debugLog?.log(bookSource.bookSourceUrl, "└${searchBook.coverUrl}")
                 }
             } catch (e: Exception) {
+                coroutineContext.ensureActive()
                 if (log) {
                     debugLog?.log(bookSource.bookSourceUrl, "└${e.localizedMessage}")
                 }

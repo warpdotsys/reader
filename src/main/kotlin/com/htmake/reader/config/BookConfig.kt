@@ -5,6 +5,7 @@ import java.io.File
 object BookConfig {
 
     val javascriptVersion = "reader-inject-javascript-1.9.0"
+    private const val injectedScriptMarker = "// reader-inject-javascript-"
 
     val epubInjectJavascript = """
     //<![CDATA[
@@ -185,6 +186,23 @@ object BookConfig {
                 )
                 file.writeText(content)
             }
+        }
+    }
+
+    /**
+     * 旧 Web 客户端依赖注入脚本的 postMessage 协议；新版 Web 阅读器使用可同源读取的
+     * `sandbox="allow-same-origin"` iframe，不需要也不能执行章节脚本。仅在响应中剥离
+     * 历史遗留的注入块，磁盘上的章节仍保留给旧客户端按原协议使用。
+     */
+    fun stripInjectedJavascript(content: String): String {
+        var cleaned = content
+        while (true) {
+            val marker = cleaned.indexOf(injectedScriptMarker)
+            if (marker < 0) return cleaned
+            val start = cleaned.lastIndexOf("<script", marker)
+            val end = cleaned.indexOf("</script>", marker)
+            if (start < 0 || end < 0) return cleaned
+            cleaned = cleaned.removeRange(start, end + "</script>".length)
         }
     }
 }

@@ -31,7 +31,7 @@ node build.mjs --minify   # 压缩产物
 
 ## 与主 SPA 的区别
 
-- 主 SPA：`web/`（Vue 2，源码在 `D:/Projects/reader-web-recovered/src/`）
+- 主 SPA：`web/`（现役为无构建 Vue 3 静态 SPA，详见 `web/README.md`）
 - 电纸书 UI：本目录（Zepto + 命令式 DOM，面向墨水屏，带 3 套中文字体）
 
 ## 访问
