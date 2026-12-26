@@ -2506,7 +2506,7 @@ dependencies = [
 
 [[package]]
 name = "reader-desktop"
-version = "3.2.29"
+version = "3.3.0"
 dependencies = [
  "serde",
  "serde_json",

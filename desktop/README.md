@@ -80,7 +80,7 @@ npm run build          # 产出 NSIS 安装包
 ```
 
 Windows 需要 WebView2 运行时（Win10 1803+ 自带，本机已确认 `159.0.4402.78`）。
-Windows GNU 目标需要 Rust/LLD 与 MinGW；已验证并验收 **v3.2.29 (r132)** `Reader_3.2.29_x64-setup.exe`（`83,855,900 B`，SHA-256 `5ECC4175DED8BB3A93DE9E2C14FC0ED163384788D9BDA4F5B858C79B6138F6E1`），内嵌 `_up_/resources/reader.jar` 与发布 JAR 同哈希（`7FB978B2CF199E9E5D27F1A777C1F89FF5ACCD6BF2476FF535A9FCBBA4D6619C`），release 构建不会读取仓库里的开发 JAR。
+Windows GNU 目标需要 Rust/LLD 与 MinGW；已构建 **v3.3.0 (r132 基线)** `Reader_3.3.0_x64-setup.exe`（`83,854,926 B`，SHA-256 `D563345E1D136A88D9B511238DD668EE7489E0DA099F1661F2D6528AB78D0FB6`），内嵌 `_up_/resources/reader.jar` 与发布 JAR 同哈希（`23A2EE995EA8E2B4FEE62447B06EC5FE81A0EE1D5A6C4E4623C5D6E64A6A3DE0`）；r132 隔离安装与卸载全流程验收已通过，release 构建不会读取仓库里的开发 JAR。
 
 - `cargo test --offline`（`desktop/src-tauri`）：**16/16** 通过。
 - `lib.rs` 仅在 `cfg.debug == true` 时合并透传 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` 调试参数，避免 release 被外部覆盖。

@@ -47,7 +47,7 @@ object LicenseService {
                 properties.load(it)
                 properties.getProperty("version", "").trim()
             }
-        }.getOrNull()?.takeIf { it.isNotEmpty() } ?: "3.2.29"
+        }.getOrNull()?.takeIf { it.isNotEmpty() } ?: "3.3.0"
     }
 
     fun inspect(host: String? = null, now: Long = System.currentTimeMillis()): LicenseStatusView {

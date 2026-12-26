@@ -127,7 +127,7 @@
     failureSources: [],
     failureIncludeTimeout: false,
     miniInterface: window.innerWidth <= 750,
-    version: "v3.2.29"
+    version: "v3.3.0"
   });
   R.store = store;
 

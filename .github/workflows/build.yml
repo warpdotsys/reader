@@ -101,7 +101,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: bootJar
-        run: ./gradlew bootJar --no-daemon --console=plain
+        run: |
+          chmod +x ./gradlew
+          ./gradlew bootJar --no-daemon --console=plain
 
       - name: 校验产物
         run: |

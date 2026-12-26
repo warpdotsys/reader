@@ -6,7 +6,7 @@
 # 否则 src/main/resources/web/ 里只有 bg/img/fonts 等源资源，jar 里没有界面。
 #
 # 构建：
-#   docker build -t reader:3.2.29 .
+#   docker build -t reader:3.3.0 .
 #
 # 敏感配置（secureKey / inviteCode / 账号 / 代理密码）一律不进镜像，
 # 运行时用 -e 或 compose 的 env_file 传入。参见 README「部署」一节。
@@ -66,7 +66,7 @@ ENV TZ=Asia/Shanghai \
 
 WORKDIR /app
 
-# 不写死版本号：之前硬编码 3.2.17，而 gradle.properties 已经到 3.2.29，
+# 不写死版本号：之前硬编码 3.2.17，现直接匹配 build/libs/reader-*.jar。
 # docker build 会因找不到文件而失败
 COPY --from=build /src/build/libs/ /tmp/libs/
 RUN mkdir -p /app/bin \
